@@ -61,6 +61,10 @@ environment:
       path:
         - homePath: [tool, plum]
 
+    - tool: rime
+      path:
+        - home: [.rime, bin]
+
     - tool: raycast
       path:
         - homePath: [tool, raycast]
