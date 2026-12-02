@@ -8,7 +8,11 @@ echo "󰯁 Skip Rime Ice: {{ $plum_dir }} is not installed yet"
 {{- else }}
 
 echo "󰯁 Update Rime Ice with {{ output "git" "-C" $plum_dir "rev-parse" "HEAD" }}"
+# rime-ice is still a YAML recipe, so stay on plum v1. That entrypoint is
+# nounset, and an unset rime_frontend aborts before it can guess Squirrel.
+export plum_legacy=1
 export rime_dir=""
+export rime_frontend="${rime_frontend-}"
 {{ joinPath $plum_dir "rime-install" | quote }} iDvel/rime-ice:others/recipes/full
 {{ joinPath $plum_dir "rime-install" | quote }} iDvel/rime-ice:others/recipes/config:schema=double_pinyin_flypy
 {{- end }}
