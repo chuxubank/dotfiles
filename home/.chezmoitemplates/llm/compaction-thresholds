@@ -1,16 +1,17 @@
 {{- /* llm/compaction-thresholds — Shared compaction rules.
        Input: root context (.llm.compaction.thresholds, .llm.models).
-       Output: JSON list of {match, stem, regex, percent|reserve_tokens}.
+       Output: JSON list of {match, stem, regex, percent|reserve_tokens|trigger_tokens}.
 
        match is a double-star prefix plus a final-segment name and a
        trailing star, tested against provider/id. The double star crosses
        slashes; the trailing star consumes the rest of the last segment.
        ${name} expands from llm.models before that check. stem is that
-       name. regex is the same rule for regexMatch. A rule is either a
-       percent of the window (1–99) or an absolute reserve_tokens value. */ -}}
-{{- $rules := dig "compaction" "thresholds" (list) .llm -}}
-{{- if eq (len $rules) 0 -}}
-  {{- fail "llm.compaction.thresholds is empty" -}}
+       name. regex is the same rule for regexMatch. A rule is one of: a
+       percent of the window (1–99), an absolute reserve_tokens value, or
+       trigger_tokens, the used-token count where compaction starts. */ -}}
+{{- $rules := dig "compaction" "thresholds" nil .llm -}}
+{{- if not (kindIs "slice" $rules) -}}
+  {{- fail "llm.compaction.thresholds must be a list" -}}
 {{- end -}}
 {{- $aliases := default dict .llm.models -}}
 {{- $out := list -}}
@@ -22,8 +23,13 @@
   {{- end -}}
   {{- $hasPercent := hasKey $rule "percent" -}}
   {{- $hasReserve := hasKey $rule "reserve_tokens" -}}
-  {{- if or (and $hasPercent $hasReserve) (not (or $hasPercent $hasReserve)) -}}
-    {{- fail (printf "llm.compaction.thresholds %q needs percent or reserve_tokens, not both" $match) -}}
+  {{- $hasTrigger := hasKey $rule "trigger_tokens" -}}
+  {{- $kinds := 0 -}}
+  {{- if $hasPercent -}}{{- $kinds = add $kinds 1 -}}{{- end -}}
+  {{- if $hasReserve -}}{{- $kinds = add $kinds 1 -}}{{- end -}}
+  {{- if $hasTrigger -}}{{- $kinds = add $kinds 1 -}}{{- end -}}
+  {{- if ne $kinds 1 -}}
+    {{- fail (printf "llm.compaction.thresholds %q needs exactly one of percent, reserve_tokens, trigger_tokens" $match) -}}
   {{- end -}}
   {{- $stem := trimSuffix "*" (trimPrefix "**/" $match) -}}
   {{- $quoted := $stem -}}
@@ -37,6 +43,12 @@
       {{- fail (printf "llm.compaction.thresholds percent %v is outside 1–99" $percent) -}}
     {{- end -}}
     {{- $_ := set $entry "percent" $percent -}}
+  {{- else if $hasTrigger -}}
+    {{- $trigger := int (index $rule "trigger_tokens") -}}
+    {{- if le $trigger 0 -}}
+      {{- fail (printf "llm.compaction.thresholds trigger_tokens %v must be positive" $trigger) -}}
+    {{- end -}}
+    {{- $_ := set $entry "trigger_tokens" $trigger -}}
   {{- else -}}
     {{- $reserve := int (index $rule "reserve_tokens") -}}
     {{- if le $reserve 0 -}}

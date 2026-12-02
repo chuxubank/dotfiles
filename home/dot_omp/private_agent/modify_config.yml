@@ -45,29 +45,26 @@
 {{- /* OMP accepts provider/id or a prefix whose only star is the last
        character. Each shared rule becomes alias/name* for every alias,
        plus alias/dirs/name* when a catalog id has directories before
-       that final segment. The percent comes from llm.compaction.
-       reserve_tokens is an absolute Pi reserve, so OMP skips that rule. */ -}}
+       that final segment. A percent is stored as N%. trigger_tokens is
+       the exact used-token trigger, stored as fN. reserve_tokens is an
+       absolute Pi reserve, so OMP skips that rule. */ -}}
 {{- $rules := includeTemplate "llm/compaction-thresholds" . | fromJson -}}
 {{- $thresholds := dict -}}
-{{- range $rule := $rules -}}
-  {{- if hasKey $rule "percent" -}}
-    {{- $pct := printf "%v%%" (int $rule.percent) -}}
-    {{- range $alias, $_ := $cfg.providers -}}
-      {{- $_ := set $thresholds (printf "%s/%s*" $alias $rule.stem) $pct -}}
-    {{- end -}}
-  {{- end -}}
-{{- end -}}
 {{- $catalog := includeTemplate "llm/custom-providers" (merge (dict "tool" "omp") .) | fromJson -}}
-{{- range $alias, $provider := $catalog -}}
-  {{- range $model := default (list) (index $provider "models") -}}
-    {{- $id := printf "%v" (index $model "id") -}}
-    {{- $key := printf "%s/%s" $alias $id -}}
-    {{- range $rule := $rules -}}
-      {{- if and (hasKey $rule "percent") (regexMatch $rule.regex $key) -}}
-        {{- $head := initial (splitList "/" $id) -}}
-        {{- $dir := "" -}}
-        {{- if gt (len $head) 0 -}}{{- $dir = printf "%s/" (join "/" $head) -}}{{- end -}}
-        {{- $_ := set $thresholds (printf "%s/%s%s*" $alias $dir $rule.stem) (printf "%v%%" (int $rule.percent)) -}}
+{{- range $rule := $rules -}}
+  {{- if hasKey $rule "reserve_tokens" -}}{{- continue -}}{{- end -}}
+  {{- $point := "" -}}
+  {{- if hasKey $rule "trigger_tokens" -}}
+    {{- $point = printf "f%d" (int $rule.trigger_tokens) -}}
+  {{- else -}}
+    {{- $point = printf "%d%%" (int $rule.percent) -}}
+  {{- end -}}
+  {{- range $alias, $_ := $cfg.providers -}}
+    {{- $_ := set $thresholds (printf "%s/%s*" $alias $rule.stem) $point -}}
+    {{- range $model := dig $alias "models" (list) $catalog -}}
+      {{- if and (contains "/" $model.id) (regexMatch $rule.regex $model.id) -}}
+        {{- $prefix := trimSuffix (base $model.id) $model.id -}}
+        {{- $_ := set $thresholds (printf "%s/%s%s*" $alias $prefix $rule.stem) $point -}}
       {{- end -}}
     {{- end -}}
   {{- end -}}

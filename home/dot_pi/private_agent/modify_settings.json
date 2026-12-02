@@ -97,9 +97,12 @@
 {{- end -}}
 {{- /* Pi stores a fixed reserveTokens. A percent rule says when, as a
        share of the window; the reserve is the rest. reserve_tokens is
-       already that reserve. Windows come from the catalogs this apply
-       already writes: declared Pi models, a Cursor @256k/@500k id, and
-       the xAI models.dev card.
+       already that reserve. trigger_tokens is the used count where
+       compaction starts, so the reserve is the window minus that count,
+       or one token when the trigger does not fit. That form needs a
+       window; unknown ids are ignored. Windows come from the catalogs
+       this apply already writes: declared Pi models, a Cursor
+       @256k/@500k id, and the xAI models.dev card.
        The next apply picks up a window or threshold change. Cards under
        128k are image or video, not a chat window. */ -}}
 {{- $rules := includeTemplate "llm/compaction-thresholds" . | fromJson -}}
@@ -143,18 +146,26 @@
 {{- range $key, $window := $windows -}}
   {{- $percent := 0 -}}
   {{- $reserve := 0 -}}
+  {{- $trigger := 0 -}}
   {{- $best := 0 -}}
   {{- range $rule := $rules -}}
     {{- if and (regexMatch $rule.regex $key) (gt (len $rule.match) $best) -}}
       {{- $best = len $rule.match -}}
       {{- $percent = 0 -}}
       {{- $reserve = 0 -}}
+      {{- $trigger = 0 -}}
       {{- if hasKey $rule "reserve_tokens" -}}
         {{- $reserve = int $rule.reserve_tokens -}}
+      {{- else if hasKey $rule "trigger_tokens" -}}
+        {{- $trigger = int $rule.trigger_tokens -}}
       {{- else -}}
         {{- $percent = int $rule.percent -}}
       {{- end -}}
     {{- end -}}
+  {{- end -}}
+  {{- if gt $trigger 0 -}}
+    {{- $reserve = sub (int $window) $trigger -}}
+    {{- if lt $reserve 1 -}}{{- $reserve = 1 -}}{{- end -}}
   {{- end -}}
   {{- if gt $reserve 0 -}}
     {{- $_ := set $modelOverrides $key (dict "reserveTokens" $reserve) -}}
@@ -180,21 +191,45 @@
 {{- if gt (len $in) 0 -}}
   {{- $prior = default dict ($in | fromJson) -}}
 {{- end -}}
-{{- /* Drop the unused percent table and any earlier Grok reserve, then
-       let the computed overrides replace them. Other models stay. */ -}}
 {{- $compaction := dig "compaction" (dict) $prior -}}
-{{- $_ := unset $compaction "modelThresholds" -}}
 {{- $priorOverrides := dig "modelOverrides" (dict) $compaction -}}
-{{- $drop := list -}}
-{{- range $key, $_ := $priorOverrides -}}
-  {{- range $rule := $rules -}}
-    {{- if and (hasKey $rule "percent") (regexMatch $rule.regex $key) -}}{{- $drop = append $drop $key -}}{{- end -}}
+{{- $previous := dig "chezmoiManagedReserves" (dict) $prior -}}
+{{- /* Before ownership was recorded, percent rules swept matching legacy
+       entries, and GPT-6.2 Sol had a 650000 reserve even on catalog-less aliases. */ -}}
+{{- if not (hasKey $prior "chezmoiManagedReserves") -}}
+  {{- range $key, $override := $priorOverrides -}}
+    {{- if and (not (hasKey $modelOverrides $key)) (hasKey $override "reserveTokens") -}}
+      {{- $alias := first (splitList "/" $key) -}}
+      {{- if and (hasKey $cfg.providers $alias) (eq $key (printf "%s/gpt-6.2-sol" $alias)) (eq (int $override.reserveTokens) 650000) -}}
+        {{- $_ := set $previous $key $override.reserveTokens -}}
+      {{- else if hasKey $compaction "modelThresholds" -}}
+        {{- range $rule := $rules -}}
+          {{- if and (hasKey $rule "percent") (regexMatch $rule.regex $key) -}}
+            {{- $_ := set $previous $key $override.reserveTokens -}}
+          {{- end -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
   {{- end -}}
 {{- end -}}
-{{- range $key := $drop -}}{{- $_ := unset $priorOverrides $key -}}{{- end -}}
+{{- $_ := unset $compaction "modelThresholds" -}}
+{{- /* A retired rule owns only the value it last wrote. A later edit to
+       that reserve and sibling settings such as keepRecentTokens survive. */ -}}
+{{- range $key, $value := $previous -}}
+  {{- $override := index $priorOverrides $key -}}
+  {{- if and (not (hasKey $modelOverrides $key)) $override (deepEqual (index $override "reserveTokens") $value) -}}
+    {{- $_ := unset $override "reserveTokens" -}}
+    {{- if eq (len $override) 0 -}}{{- $_ := unset $priorOverrides $key -}}{{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $reserves := dict -}}
+{{- range $key, $override := $modelOverrides -}}
+  {{- $_ := set $reserves $key $override.reserveTokens -}}
+{{- end -}}
 {{- includeTemplate "config/merge" (dict
   "format" "json"
   "input" ($prior | toJson)
   "managed" $managed
+  "replace" (dict "chezmoiManagedReserves" $reserves)
   "remove" $remove
 ) -}}

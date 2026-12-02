@@ -195,6 +195,9 @@ def check_compaction(home, discovered):
     compaction_llm["compaction"] = {"thresholds": [
         {"match": "**/${grok_primary}*", "percent": 80},
         {"match": "**/${gpt_primary}*", "reserve_tokens": 424242},
+        # Used-token trigger. The 240k fixture window is smaller, so Pi keeps
+        # one token; OMP stores the fixed trigger and does not scale it.
+        {"match": "**/supported-levels*", "trigger_tokens": 350000},
     ]}
     compaction_llm["tools"] = {
         "pi": {"model": "magpie/auto/model@wide"},
@@ -213,32 +216,61 @@ def check_compaction(home, discovered):
     pi = json.loads(render(pi_path, compaction_llm, home, stdin=json.dumps(prior_compaction)))
     assert pi["runtimeOnly"] is True
     assert "modelThresholds" not in pi["compaction"]
-    assert old_grok not in pi["compaction"]["modelOverrides"]
+    assert pi["compaction"]["modelOverrides"][old_grok] == {"keepRecentTokens": 4321}
     assert pi["compaction"]["modelOverrides"]["other/model"] == {"reserveTokens": 12345}
     gpt_overrides = {
         key: value for key, value in pi["compaction"]["modelOverrides"].items()
         if key.endswith("/gpt-fixture")
     }
     assert gpt_overrides == {"magpie/gpt-fixture": {"reserveTokens": 424242}}
+    assert pi["compaction"]["modelOverrides"]["magpie/vendor/supported-levels"] == {"reserveTokens": 1}
+    assert "magpie/supported-levels" not in pi["compaction"]["modelOverrides"]
     assert json.loads(render(pi_path, compaction_llm, home, stdin=json.dumps(pi))) == pi
     prior_compaction["compaction"]["modelOverrides"][old_grok].pop("keepRecentTokens")
     pi = json.loads(render(pi_path, compaction_llm, home, stdin=json.dumps(prior_compaction)))
     assert old_grok not in pi["compaction"]["modelOverrides"]
+    # Migrate a live override, then retire the rules using the previous output.
+    wide = "magpie/auto/model@wide"
+    legacy = copy.deepcopy(prior_compaction)
+    legacy["compaction"]["modelOverrides"][wide] = {"reserveTokens": 650000, "keepRecentTokens": 4321}
+    legacy["compaction"]["modelOverrides"]["magpie/gpt-6.2-sol"] = {"reserveTokens": 650000, "keepRecentTokens": 9876}
+    policy = copy.deepcopy(compaction_llm)
+    policy["compaction"]["thresholds"].append({"match": "**/model*", "trigger_tokens": 350000})
+    migrated = json.loads(render(pi_path, policy, home, stdin=json.dumps(legacy)))
+    assert migrated["compaction"]["modelOverrides"][wide] == {"reserveTokens": 150000, "keepRecentTokens": 4321}
+    assert migrated["compaction"]["modelOverrides"]["magpie/gpt-6.2-sol"] == {"keepRecentTokens": 9876}
+    assert json.loads(render(pi_path, policy, home, stdin=json.dumps(migrated))) == migrated
+    edited = "magpie/gpt-fixture"
+    migrated["compaction"]["modelOverrides"][edited]["reserveTokens"] = 23456
+    policy["compaction"]["thresholds"] = []
+    retired = json.loads(render(pi_path, policy, home, stdin=json.dumps(migrated)))
+    assert retired["compaction"]["modelOverrides"] == {
+        wide: {"keepRecentTokens": 4321},
+        edited: {"reserveTokens": 23456},
+        "magpie/gpt-6.2-sol": {"keepRecentTokens": 9876},
+        "other/model": {"reserveTokens": 12345},
+    }
+    assert json.loads(render(pi_path, policy, home, stdin=json.dumps(retired))) == retired
     omp_path = "home/dot_omp/private_agent/modify_config.yml"
     prior_omp = {**prior_compaction, "update": {"auto": True, "channel": "canary"}}
     omp = json.loads(render(omp_path, compaction_llm, home, yaml=True, stdin=json.dumps(prior_omp)))
     assert omp["update"] == {"auto": False, "channel": "canary"}
-    assert omp["compaction"]["modelThresholds"] == {"magpie/grok-fixture*": "80%"}
+    assert omp["compaction"]["modelThresholds"] == {
+        "magpie/grok-fixture*": "80%",
+        "magpie/supported-levels*": "f350000",
+        "magpie/vendor/supported-levels*": "f350000",
+    }
     assert omp["compaction"]["modelOverrides"]["other/model"] == {"reserveTokens": 12345}
     assert omp["runtimeOnly"] is True
     assert json.loads(render(omp_path, compaction_llm, home, yaml=True, stdin=json.dumps(omp))) == omp
     return compaction_llm
 
 def check_codex(home, compaction_llm, model_cache, rows):
-    # Codex stores Pi's trigger: the window minus the reserve. A percent
-    # reserve is the rest of the window. An absolute reserve that consumes
-    # the window compacts at the first token. Unmatched and sub-128k
-    # entries keep Codex's own default.
+    # Codex stores Pi's trigger: the window minus the reserve, or
+    # trigger_tokens itself. A percent reserve is the rest of the window.
+    # An absolute reserve that consumes the window compacts at the first
+    # token. A trigger past 90% of the window is clamped to that. Unmatched
+    # and sub-128k entries keep Codex's own default.
     model_cache.write_text(json.dumps({"data": [
         {"id": "grok/grok-fixture@500k", "context_length": 500000, "tool_call": True,
          "reasoning": True, "reasoning_levels": ["low", "medium", "high", "xhigh"]},
@@ -247,6 +279,8 @@ def check_codex(home, compaction_llm, model_cache, rows):
              {"effort": "high"}, {"effort": "xhigh"}, {"effort": "nope"}]},
         {"id": "gpt-fixture", "context_length": 1000000, "tool_call": True, "reasoning": True},
         {"id": "gpt-fixture-small", "context_length": 200000, "tool_call": True},
+        {"id": "supported-levels", "context_length": 500000, "tool_call": True, "reasoning": True},
+        {"id": "supported-levels-small", "context_length": 200000, "tool_call": True},
         {"id": "vendor/bare", "tool_call": False},
     ]}))
     codex_llm = copy.deepcopy(compaction_llm)
@@ -310,6 +344,8 @@ def check_codex(home, compaction_llm, model_cache, rows):
     assert by_slug["grok-fixture"]["auto_compact_token_limit"] == 204800
     assert by_slug["gpt-fixture"]["auto_compact_token_limit"] == 575758
     assert by_slug["gpt-fixture-small"]["auto_compact_token_limit"] == 1
+    assert by_slug["supported-levels"]["auto_compact_token_limit"] == 350000
+    assert by_slug["supported-levels-small"]["auto_compact_token_limit"] == 180000
     assert "auto_compact_token_limit" not in by_slug["vendor/bare"]
     assert by_slug["vendor/bare"]["context_window"] == 32768
     model_cache.write_text(json.dumps({"data": rows}))
