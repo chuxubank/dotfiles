@@ -3,7 +3,10 @@
 
 import copy
 import json
+import re
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from _testlib import capture, context_overlay
@@ -51,24 +54,43 @@ for defaults in (["gateway"], {"gateway": {"provider": "gateway"}}):
     assert set(result["providers"]) == {"gateway"}
     assert result["enabled_models"] == ["first", "gateway/*"]
 
-# Floors are opt-in. A family glob loses its own digits; * / ** become those
-# families only; a pattern that names no floor is unchanged. Disabled aliases
-# still contribute nothing, so this fixture's gateway/* does expand.
-gpt = "gpt-{6.[2-9]*,6.[1-9][0-9]*,[7-9]*,[1-9][0-9]*}"
-opus = "claude-opus-{5,5[!0-9.-]*,5.*,5-*,[6-9]*,[1-9][0-9]*}"
+# Exercise brace alternatives, character classes and ** against a small catalog.
+# zsh is already required by verify and expands this common picker glob subset.
+def matched_models(patterns, catalog):
+    with tempfile.TemporaryDirectory() as tmp:
+        for model in catalog:
+            path = Path(tmp) / model
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        commands = ["setopt NULL_GLOB"]
+        for pattern in patterns:
+            assert re.fullmatch(r"[a-zA-Z0-9./@_*,?{}\[\]!-]+", pattern), pattern
+            commands.append(f"print -r -- {pattern}")
+        output = subprocess.check_output(["zsh", "-fc", "\n".join(commands)], cwd=tmp, text=True)
+        return [catalog.intersection(line.split()) for line in output.splitlines()]
+
+
 data = copy.deepcopy(fixture)
 data["model_floors"] = [
-    {"stem": "gpt-", "min": "6.2"},
-    {"stem": "claude-opus-", "min": "5", "seps": [".", "-"]},
+    {"stem": "gpt-", "min": "6"},
+    {"stem": "grok-", "min": "4.7"},
+    {"stem": "claude-opus-", "min": "5.2", "seps": [".", "-"]},
 ]
 data["default_providers"] = ["gateway"]
-data["tools"]["fixture"]["enabled_models"] = ["gpt-*", "composer-2.5*", "gateway/claude-opus-*"]
-assert render(data)["enabled_models"] == [
-    "**/" + gpt,
-    "composer-2.5*",
-    "gateway/**/" + opus,
-    "gateway/**/{%s,%s}" % (gpt, opus),
-]
+data["tools"]["fixture"]["enabled_models"] = ["gpt-7*", "default", "gateway/claude-opus-*", "gpt-*"]
+gpt = {"other/gpt-6-sol", "gateway/gpt-6", "gateway/vendor/gpt-6.2-sol", "gateway/gpt-10"}
+opus = {"gateway/claude-opus-5.2", "gateway/vendor/claude-opus-5-10"}
+grok = {"gateway/vendor/grok-4.7", "gateway/grok-4.10", "gateway/grok-5"}
+catalog = gpt | opus | grok | {
+    "default", "gateway/gpt-5.9", "gateway/grok-4.6", "gateway/claude-opus-5-1",
+    "other/claude-opus-5-2", "gateway/unrelated",
+}
+patterns = render(data)["enabled_models"]
+gateway_gpt = {model for model in gpt if model.startswith("gateway/")}
+assert matched_models(patterns, catalog) == [gpt, {"default"}, opus, gateway_gpt | opus | grok]
+data["model_floors"] = [{"stem": "gpt-", "min": "6.0"}]
+data["tools"]["fixture"]["enabled_models"] = []
+assert matched_models(render(data)["enabled_models"], catalog) == [gateway_gpt]
 data["model_floors"] = [{"stem": "gpt-", "min": "6.21"}]
 render(data, error="model floor")
 
@@ -246,8 +268,9 @@ for host in ("iv", "personal", "ci"):
             assert cfg["providers"]["iv-cc"]["type"] == "anthropic-messages"
             assert cfg["providers"]["iv-anthropic"]["type"] == "anthropic-messages"
         if tool in ("pi", "omp"):
-            gpt = "gpt-{6,6[!0-9.]*,6.*,[7-9]*,[1-9][0-9]*}"
-            assert any(gpt in p for p in cfg["patterns"]), (tool, cfg["patterns"])
+            candidates = {"iv-codex/gpt-6-sol", "magpie/codex/gpt-6.2-sol", "iv-codex/gpt-5.9"}
+            admitted = set().union(*matched_models(cfg["patterns"], candidates))
+            assert admitted == candidates - {"iv-codex/gpt-5.9"}, (tool, admitted)
             assert not any(p in {"*", "**", alias + "/*", alias + "/**"} for alias in (*expected, "magpie") for p in cfg["patterns"]), (tool, cfg["patterns"])
 
 print("ok LLM providers: defaults, precedence, exclusions, protocol negotiation, IV client/host matrix and picker policy")
