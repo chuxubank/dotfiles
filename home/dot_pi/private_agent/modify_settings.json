@@ -180,43 +180,17 @@
 {{- end -}}
 {{- $compaction := dig "compaction" (dict) $prior -}}
 {{- $priorOverrides := dig "modelOverrides" (dict) $compaction -}}
-{{- $previous := dig "chezmoiManagedReserves" (dict) $prior -}}
-{{- /* Before ownership was recorded, percent rules swept matching legacy
-       entries, and GPT-6.2 Sol had a 650000 reserve even on catalog-less aliases. */ -}}
-{{- if not (hasKey $prior "chezmoiManagedReserves") -}}
-  {{- range $key, $override := $priorOverrides -}}
-    {{- if and (not (hasKey $modelOverrides $key)) (hasKey $override "reserveTokens") -}}
-      {{- $alias := first (splitList "/" $key) -}}
-      {{- if and (hasKey $cfg.providers $alias) (eq $key (printf "%s/gpt-6.2-sol" $alias)) (eq (int $override.reserveTokens) 650000) -}}
-        {{- $_ := set $previous $key $override.reserveTokens -}}
-      {{- else if hasKey $compaction "modelThresholds" -}}
-        {{- range $rule := $rules -}}
-          {{- if and (hasKey $rule "percent") (regexMatch $rule.regex $key) -}}
-            {{- $_ := set $previous $key $override.reserveTokens -}}
-          {{- end -}}
-        {{- end -}}
-      {{- end -}}
-    {{- end -}}
-  {{- end -}}
-{{- end -}}
-{{- $_ := unset $compaction "modelThresholds" -}}
-{{- /* A retired rule owns only the value it last wrote. A later edit to
-       that reserve and sibling settings such as keepRecentTokens survive. */ -}}
-{{- range $key, $value := $previous -}}
-  {{- $override := index $priorOverrides $key -}}
-  {{- if and (not (hasKey $modelOverrides $key)) $override (deepEqual (index $override "reserveTokens") $value) -}}
+{{- /* Shared rules own only reserveTokens within each global model override. */ -}}
+{{- range $key, $override := $priorOverrides -}}
+  {{- if hasKey $override "reserveTokens" -}}
     {{- $_ := unset $override "reserveTokens" -}}
     {{- if eq (len $override) 0 -}}{{- $_ := unset $priorOverrides $key -}}{{- end -}}
   {{- end -}}
 {{- end -}}
-{{- $reserves := dict -}}
-{{- range $key, $override := $modelOverrides -}}
-  {{- $_ := set $reserves $key $override.reserveTokens -}}
-{{- end -}}
+{{- $_ := unset $compaction "modelThresholds" -}}
 {{- includeTemplate "config/merge" (dict
   "format" "json"
   "input" ($prior | toJson)
   "managed" $managed
-  "replace" (dict "chezmoiManagedReserves" $reserves)
-  "remove" $remove
+  "remove" (append $remove "chezmoiManagedReserves")
 ) -}}

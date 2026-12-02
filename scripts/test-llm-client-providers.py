@@ -188,8 +188,6 @@ def check_pen(home, discovered):
 
 def check_compaction(home, discovered):
     # Compaction follows the fixture rules and model aliases, not a pinned id.
-    # Pi drops the percent table and matching reserves. OMP replaces the
-    # threshold table with one selector per alias.
     compaction_llm = copy.deepcopy(discovered)
     compaction_llm["models"] = {"grok_primary": "grok-fixture", "gpt_primary": "gpt-fixture"}
     compaction_llm["compaction"] = {"thresholds": [
@@ -206,6 +204,7 @@ def check_compaction(home, discovered):
     old_grok = "magpie/grok/grok-fixture-old@500k"
     prior_compaction = {"compaction": {
         "enabled": True,
+        "reserveTokens": 32768,
         "modelThresholds": {"other/model": 65},
         "modelOverrides": {
             old_grok: {"reserveTokens": 100000, "keepRecentTokens": 4321},
@@ -217,7 +216,9 @@ def check_compaction(home, discovered):
     assert pi["runtimeOnly"] is True
     assert "modelThresholds" not in pi["compaction"]
     assert pi["compaction"]["modelOverrides"][old_grok] == {"keepRecentTokens": 4321}
-    assert pi["compaction"]["modelOverrides"]["other/model"] == {"reserveTokens": 12345}
+    assert "other/model" not in pi["compaction"]["modelOverrides"]
+    assert pi["compaction"]["reserveTokens"] == 32768
+    assert "chezmoiManagedReserves" not in pi
     gpt_overrides = {
         key: value for key, value in pi["compaction"]["modelOverrides"].items()
         if key.endswith("/gpt-fixture")
@@ -232,11 +233,13 @@ def check_compaction(home, discovered):
     # Migrate a live override, then retire the rules using the previous output.
     wide = "magpie/auto/model@wide"
     legacy = copy.deepcopy(prior_compaction)
+    legacy["chezmoiManagedReserves"] = {wide: 650000}
     legacy["compaction"]["modelOverrides"][wide] = {"reserveTokens": 650000, "keepRecentTokens": 4321}
     legacy["compaction"]["modelOverrides"]["magpie/gpt-6.2-sol"] = {"reserveTokens": 650000, "keepRecentTokens": 9876}
     policy = copy.deepcopy(compaction_llm)
     policy["compaction"]["thresholds"].append({"match": "**/model*", "trigger_tokens": 350000})
     migrated = json.loads(render(pi_path, policy, home, stdin=json.dumps(legacy)))
+    assert "chezmoiManagedReserves" not in migrated
     assert migrated["compaction"]["modelOverrides"][wide] == {"reserveTokens": 150000, "keepRecentTokens": 4321}
     assert migrated["compaction"]["modelOverrides"]["magpie/gpt-6.2-sol"] == {"keepRecentTokens": 9876}
     assert json.loads(render(pi_path, policy, home, stdin=json.dumps(migrated))) == migrated
@@ -246,9 +249,7 @@ def check_compaction(home, discovered):
     retired = json.loads(render(pi_path, policy, home, stdin=json.dumps(migrated)))
     assert retired["compaction"]["modelOverrides"] == {
         wide: {"keepRecentTokens": 4321},
-        edited: {"reserveTokens": 23456},
         "magpie/gpt-6.2-sol": {"keepRecentTokens": 9876},
-        "other/model": {"reserveTokens": 12345},
     }
     assert json.loads(render(pi_path, policy, home, stdin=json.dumps(retired))) == retired
     omp_path = "home/dot_omp/private_agent/modify_config.yml"
