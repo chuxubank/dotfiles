@@ -263,6 +263,30 @@ def check_compaction(home, discovered):
     assert omp["compaction"]["modelOverrides"]["other/model"] == {"reserveTokens": 12345}
     assert omp["runtimeOnly"] is True
     assert json.loads(render(omp_path, compaction_llm, home, yaml=True, stdin=json.dumps(omp))) == omp
+    # Two providers advertise the same nested id through the offline catalog.
+    scoped = copy.deepcopy(compaction_llm)
+    scoped["providers"]["mirror"] = copy.deepcopy(scoped["providers"]["magpie"])
+    scoped["default_providers"].append("mirror")
+    scoped["compaction"]["thresholds"] = [
+        {"match": "magpie/*/model@*", "trigger_tokens": 400000},
+        {"match": "**/model*", "trigger_tokens": 350000},
+        {"match": "mirror/model*", "trigger_tokens": 100000},
+        {"match": "*/vendor/*levels", "percent": 75},
+        {"match": "**/vendor*", "percent": 20},
+        {"match": "*", "percent": 50},
+    ]
+    pi = json.loads(render(pi_path, scoped, home))["compaction"]["modelOverrides"]
+    omp = json.loads(render(omp_path, scoped, home, yaml=True))["compaction"]["modelThresholds"]
+    assert pi[wide]["reserveTokens"] == 100000 and omp[wide] == "f400000"
+    assert pi["mirror/auto/model@wide"]["reserveTokens"] == 150000
+    assert omp["mirror/auto/model*"] == "f350000"
+    for alias in ("magpie", "mirror"):
+        key = f"{alias}/vendor/supported-levels"
+        assert pi[key]["reserveTokens"] == 60000 and omp[key] == "75%"
+        assert omp[f"{alias}/vendor/bare"] == "50%"
+        assert f"{alias}/vendor*" not in omp
+    scoped["compaction"]["thresholds"][0]["match"] = "magpie/**oops/model"
+    render(pi_path, scoped, home, error="** must occupy a whole segment")
     return compaction_llm
 
 def check_codex(home, compaction_llm, model_cache, rows):
@@ -279,11 +303,16 @@ def check_codex(home, compaction_llm, model_cache, rows):
              {"effort": "high"}, {"effort": "xhigh"}, {"effort": "nope"}]},
         {"id": "gpt-fixture", "context_length": 1000000, "tool_call": True, "reasoning": True},
         {"id": "gpt-fixture-small", "context_length": 200000, "tool_call": True},
+        {"id": "vendor/deeper/gpt-fixture-small", "context_length": 200000, "tool_call": True},
+        {"id": "gpt-fixture-mini", "context_length": 200000, "tool_call": True},
         {"id": "supported-levels", "context_length": 500000, "tool_call": True, "reasoning": True},
         {"id": "supported-levels-small", "context_length": 200000, "tool_call": True},
         {"id": "vendor/bare", "tool_call": False},
     ]}))
     codex_llm = copy.deepcopy(compaction_llm)
+    codex_llm["compaction"]["thresholds"].insert(0, {
+        "match": "magpie/**/${gpt_primary}*small", "trigger_tokens": 150000,
+    })
     codex_llm["path_models"] = []
     codex_llm["tools"] = {"codex": {
         "model": "magpie/grok/grok-fixture@500k",
@@ -343,7 +372,9 @@ def check_codex(home, compaction_llm, model_cache, rows):
     assert by_slug["grok/grok-fixture@500k"]["auto_compact_token_limit"] == 400000
     assert by_slug["grok-fixture"]["auto_compact_token_limit"] == 204800
     assert by_slug["gpt-fixture"]["auto_compact_token_limit"] == 575758
-    assert by_slug["gpt-fixture-small"]["auto_compact_token_limit"] == 1
+    assert by_slug["gpt-fixture-small"]["auto_compact_token_limit"] == 150000
+    assert by_slug["vendor/deeper/gpt-fixture-small"]["auto_compact_token_limit"] == 150000
+    assert by_slug["gpt-fixture-mini"]["auto_compact_token_limit"] == 1
     assert by_slug["supported-levels"]["auto_compact_token_limit"] == 350000
     assert by_slug["supported-levels-small"]["auto_compact_token_limit"] == 180000
     assert "auto_compact_token_limit" not in by_slug["vendor/bare"]

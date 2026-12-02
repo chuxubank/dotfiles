@@ -398,39 +398,18 @@
     {{- $id := index $entry "model" -}}
     {{- if not (and (eq (kindOf $id) "string") $id) -}}{{- $id = index $entry "slug" -}}{{- end -}}
     {{- $key := printf "%s/%s" (index $entry "provider") $id -}}
-    {{- $best := 0 -}}
-    {{- $percent := 0 -}}
-    {{- $reserve := 0 -}}
-    {{- $trigger := 0 -}}
     {{- range $rule := $rules -}}
-      {{- if and (regexMatch $rule.regex $key) (gt (len $rule.match) $best) -}}
-        {{- $best = len $rule.match -}}
-        {{- $percent = 0 -}}
-        {{- $reserve = 0 -}}
-        {{- $trigger = 0 -}}
-        {{- if hasKey $rule "reserve_tokens" -}}
-          {{- $reserve = int $rule.reserve_tokens -}}
-        {{- else if hasKey $rule "trigger_tokens" -}}
-          {{- $trigger = int $rule.trigger_tokens -}}
-        {{- else -}}
-          {{- $percent = int $rule.percent -}}
-        {{- end -}}
-      {{- end -}}
-    {{- end -}}
-    {{- if gt $best 0 -}}
+      {{- if not (regexMatch $rule.regex $key) -}}{{- continue -}}{{- end -}}
       {{- $limit := 0 -}}
-      {{- if gt $trigger 0 -}}
-        {{- $limit = $trigger -}}
+      {{- if hasKey $rule "trigger_tokens" -}}
+        {{- $limit = int $rule.trigger_tokens -}}
+      {{- else if hasKey $rule "reserve_tokens" -}}
+        {{- $limit = sub $ctx (int $rule.reserve_tokens) -}}
       {{- else -}}
-        {{- if gt $percent 0 -}}
-          {{- $reserve = div (mul $ctx (sub 100 $percent)) 100 -}}
-        {{- end -}}
-        {{- $limit = sub $ctx $reserve -}}
+        {{- $limit = sub $ctx (div (mul $ctx (sub 100 (int $rule.percent))) 100) -}}
       {{- end -}}
-      {{- $cap := div (mul $ctx 9) 10 -}}
-      {{- if gt $limit $cap -}}{{- $limit = $cap -}}{{- end -}}
-      {{- if lt $limit 1 -}}{{- $limit = 1 -}}{{- end -}}
-      {{- $_ := set $entry "auto_compact_token_limit" $limit -}}
+      {{- $_ := set $entry "auto_compact_token_limit" (max 1 (min $limit (div (mul $ctx 9) 10))) -}}
+      {{- break -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}

@@ -44,8 +44,10 @@ llm:
 
   # One rule is a percent of the window, a free reserve, or the used-token
   # count where compaction starts. match is tested against provider/id.
-  # The only form is **/name*: ** crosses slashes, and * is the rest of
-  # the final segment. ${name} expands from llm.models. Pi stores the
+  # * stays within a segment, ** spans whole segments, and a bare name
+  # or glob matches the final segment on any provider. ${name} expands
+  # from llm.models. Literal providers win, then more literal characters,
+  # fewer stars, and finally the first rule in file order. Pi stores the
   # free reserve: the rest of a percent, the reserve itself, or the
   # window minus trigger_tokens (one token when that trigger does not
   # fit). OMP stores a percent or a fixed trigger and skips a reserve.

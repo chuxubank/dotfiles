@@ -142,47 +142,34 @@
     {{- end -}}
   {{- end -}}
 {{- end -}}
-{{- $modelOverrides := dict -}}
-{{- range $key, $window := $windows -}}
-  {{- $percent := 0 -}}
-  {{- $reserve := 0 -}}
-  {{- $trigger := 0 -}}
-  {{- $best := 0 -}}
-  {{- range $rule := $rules -}}
-    {{- if and (regexMatch $rule.regex $key) (gt (len $rule.match) $best) -}}
-      {{- $best = len $rule.match -}}
-      {{- $percent = 0 -}}
-      {{- $reserve = 0 -}}
-      {{- $trigger = 0 -}}
-      {{- if hasKey $rule "reserve_tokens" -}}
-        {{- $reserve = int $rule.reserve_tokens -}}
-      {{- else if hasKey $rule "trigger_tokens" -}}
-        {{- $trigger = int $rule.trigger_tokens -}}
-      {{- else -}}
-        {{- $percent = int $rule.percent -}}
-      {{- end -}}
+{{- /* An absolute reserve also works without a catalog window. Include
+       literal keys and the bare ids previously seeded for model families. */ -}}
+{{- range $rule := $rules -}}
+  {{- if not (hasKey $rule "reserve_tokens") -}}{{- continue -}}{{- end -}}
+  {{- range $alias, $_ := $cfg.providers -}}
+    {{- $key := $rule.match -}}
+    {{- if hasKey $rule "stem" -}}{{- $key = printf "%s/%s" $alias $rule.stem -}}{{- end -}}
+    {{- if and (hasPrefix (print $alias "/") $key) (not (contains "*" $key)) (not (hasKey $windows $key)) -}}
+      {{- $_ := set $windows $key 0 -}}
     {{- end -}}
-  {{- end -}}
-  {{- if gt $trigger 0 -}}
-    {{- $reserve = sub (int $window) $trigger -}}
-    {{- if lt $reserve 1 -}}{{- $reserve = 1 -}}{{- end -}}
-  {{- end -}}
-  {{- if gt $reserve 0 -}}
-    {{- $_ := set $modelOverrides $key (dict "reserveTokens" $reserve) -}}
-  {{- else if gt $percent 0 -}}
-    {{- $_ := set $modelOverrides $key (dict "reserveTokens" (div (mul (int $window) (sub 100 $percent)) 100)) -}}
   {{- end -}}
 {{- end -}}
-{{- /* No catalog window, so the reserve cannot be derived. Pi keys are
-       exact provider/id; unknown ids are ignored. */ -}}
-{{- range $rule := $rules -}}
-  {{- if hasKey $rule "reserve_tokens" -}}
-    {{- range $alias, $_ := $cfg.providers -}}
-      {{- $key := printf "%s/%s" $alias $rule.stem -}}
-      {{- if not (hasKey $modelOverrides $key) -}}
-        {{- $_ := set $modelOverrides $key (dict "reserveTokens" (int $rule.reserve_tokens)) -}}
+{{- $modelOverrides := dict -}}
+{{- range $key, $window := $windows -}}
+  {{- range $rule := $rules -}}
+    {{- if not (regexMatch $rule.regex $key) -}}{{- continue -}}{{- end -}}
+    {{- $reserve := 0 -}}
+    {{- if hasKey $rule "reserve_tokens" -}}
+      {{- $reserve = int $rule.reserve_tokens -}}
+    {{- else if gt $window 0 -}}
+      {{- if hasKey $rule "trigger_tokens" -}}
+        {{- $reserve = max 1 (sub $window (int $rule.trigger_tokens)) -}}
+      {{- else -}}
+        {{- $reserve = div (mul $window (sub 100 (int $rule.percent))) 100 -}}
       {{- end -}}
     {{- end -}}
+    {{- if gt $reserve 0 -}}{{- $_ := set $modelOverrides $key (dict "reserveTokens" $reserve) -}}{{- end -}}
+    {{- break -}}
   {{- end -}}
 {{- end -}}
 {{- $_ := set $managed "compaction" (dict "modelOverrides" $modelOverrides) -}}

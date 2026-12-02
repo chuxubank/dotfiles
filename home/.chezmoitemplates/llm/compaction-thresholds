@@ -1,61 +1,46 @@
-{{- /* llm/compaction-thresholds — Shared compaction rules.
-       Input: root context (.llm.compaction.thresholds, .llm.models).
-       Output: JSON list of {match, stem, regex, percent|reserve_tokens|trigger_tokens}.
-
-       match is a double-star prefix plus a final-segment name and a
-       trailing star, tested against provider/id. The double star crosses
-       slashes; the trailing star consumes the rest of the last segment.
-       ${name} expands from llm.models before that check. stem is that
-       name. regex is the same rule for regexMatch. A rule is one of: a
-       percent of the window (1–99), an absolute reserve_tokens value, or
-       trigger_tokens, the used-token count where compaction starts. */ -}}
+{{- /* Expand aliases and compile provider/id globs in descending priority.
+       stem marks an unqualified family prefix that OMP can also project
+       onto bundled models absent from the catalog. */ -}}
 {{- $rules := dig "compaction" "thresholds" nil .llm -}}
-{{- if not (kindIs "slice" $rules) -}}
-  {{- fail "llm.compaction.thresholds must be a list" -}}
-{{- end -}}
-{{- $aliases := default dict .llm.models -}}
-{{- $out := list -}}
-{{- range $rule := $rules -}}
-  {{- $raw := printf "%v" (index $rule "match") -}}
-  {{- $match := includeTemplate "llm/resolve-model-alias" (dict "model" $raw "aliases" $aliases) -}}
-  {{- if not (regexMatch "^\\*\\*/[A-Za-z0-9][A-Za-z0-9._-]*\\*$" $match) -}}
-    {{- fail (printf "llm.compaction.thresholds match %q must look like **/name*" $match) -}}
+{{- if not (kindIs "slice" $rules) -}}{{- fail "llm.compaction.thresholds must be a list" -}}{{- end -}}
+{{- $ranked := dict -}}
+{{- range $i, $rule := $rules -}}
+  {{- $match := includeTemplate "llm/resolve-model-alias" (dict "model" $rule.match "aliases" (default dict $.llm.models)) -}}
+  {{- if not (regexMatch `^[A-Za-z0-9@._:*-]+(/[A-Za-z0-9@._:*-]+)*$` $match) -}}
+    {{- fail (printf "invalid compaction glob %q" $match) -}}
   {{- end -}}
-  {{- $hasPercent := hasKey $rule "percent" -}}
-  {{- $hasReserve := hasKey $rule "reserve_tokens" -}}
-  {{- $hasTrigger := hasKey $rule "trigger_tokens" -}}
-  {{- $kinds := 0 -}}
-  {{- if $hasPercent -}}{{- $kinds = add $kinds 1 -}}{{- end -}}
-  {{- if $hasReserve -}}{{- $kinds = add $kinds 1 -}}{{- end -}}
-  {{- if $hasTrigger -}}{{- $kinds = add $kinds 1 -}}{{- end -}}
-  {{- if ne $kinds 1 -}}
+  {{- if not (contains "/" $match) -}}{{- $match = printf "**/%s" $match -}}{{- end -}}
+  {{- $segments := splitList "/" $match -}}
+  {{- $regex := "^" -}}
+  {{- range $j, $segment := $segments -}}
+    {{- $last := eq $j (sub (len $segments) 1) -}}
+    {{- if eq $segment "**" -}}
+      {{- $regex = print $regex (ternary ".*" "([^/]+/)*" $last) -}}
+    {{- else -}}
+      {{- if contains "**" $segment -}}{{- fail (printf "** must occupy a whole segment in %q" $match) -}}{{- end -}}
+      {{- $regex = print $regex (replace `\*` "[^/]*" (regexQuoteMeta $segment)) (ternary "" "/" $last) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $values := pick $rule "percent" "reserve_tokens" "trigger_tokens" -}}
+  {{- if ne (len $values) 1 -}}
     {{- fail (printf "llm.compaction.thresholds %q needs exactly one of percent, reserve_tokens, trigger_tokens" $match) -}}
   {{- end -}}
-  {{- $stem := trimSuffix "*" (trimPrefix "**/" $match) -}}
-  {{- $quoted := $stem -}}
-  {{- range $char := list "." "+" "?" "(" ")" "[" "]" "{" "}" "|" "^" "$" -}}
-    {{- $quoted = replace $char (printf "\\%s" $char) $quoted -}}
+  {{- $entry := dict "match" $match "regex" (print $regex "$") -}}
+  {{- range $kind, $value := $values -}}
+    {{- $n := int $value -}}
+    {{- if or (le $n 0) (and (eq $kind "percent") (ge $n 100)) -}}{{- fail (printf "invalid %s %v in %q" $kind $value $match) -}}{{- end -}}
+    {{- $_ := set $entry $kind $n -}}
   {{- end -}}
-  {{- $entry := dict "match" $match "stem" $stem "regex" (printf "(^|.*/)%s[^/]*$" $quoted) -}}
-  {{- if $hasPercent -}}
-    {{- $percent := int (index $rule "percent") -}}
-    {{- if or (le $percent 0) (ge $percent 100) -}}
-      {{- fail (printf "llm.compaction.thresholds percent %v is outside 1–99" $percent) -}}
-    {{- end -}}
-    {{- $_ := set $entry "percent" $percent -}}
-  {{- else if $hasTrigger -}}
-    {{- $trigger := int (index $rule "trigger_tokens") -}}
-    {{- if le $trigger 0 -}}
-      {{- fail (printf "llm.compaction.thresholds trigger_tokens %v must be positive" $trigger) -}}
-    {{- end -}}
-    {{- $_ := set $entry "trigger_tokens" $trigger -}}
-  {{- else -}}
-    {{- $reserve := int (index $rule "reserve_tokens") -}}
-    {{- if le $reserve 0 -}}
-      {{- fail (printf "llm.compaction.thresholds reserve_tokens %v must be positive" $reserve) -}}
-    {{- end -}}
-    {{- $_ := set $entry "reserve_tokens" $reserve -}}
+  {{- if regexMatch `^\*\*/[^*/]+\*$` $match -}}
+    {{- $_ := set $entry "stem" (trimSuffix "*" (last $segments)) -}}
   {{- end -}}
-  {{- $out = append $out $entry -}}
+  {{- $literal := replace "*" "" $match -}}
+  {{- $stars := sub (len $match) (len $literal) -}}
+  {{- /* Separators around a recursive wildcard add no literal specificity. */ -}}
+  {{- $letters := len (replace "/" "" $literal) -}}
+  {{- $rank := printf "%t:%08d:%08d:%08d" (not (contains "*" (first $segments))) $letters (sub 99999999 $stars) (sub (len $rules) $i) -}}
+  {{- $_ := set $ranked $rank $entry -}}
 {{- end -}}
+{{- $out := list -}}
+{{- range $rank := keys $ranked | sortAlpha | reverse -}}{{- $out = append $out (index $ranked $rank) -}}{{- end -}}
 {{- toJson $out -}}
