@@ -259,6 +259,17 @@ tools:
       - paths:
           - "Library/Preferences/dev.herdr.app.plist"
 
+  # Replaces rustup's cargo at $CARGO_HOME/bin/cargo. The rest of that
+  # directory is cargo-installed crates, so these are exact paths: a string
+  # purge would ignore the shared bin directory. While this is off, apply
+  # trashes the file and Homebrew's rustup proxy is the one on PATH.
+  huacnlee-cargo:
+    when: *disabled
+    purge:
+      - paths:
+          - ".local/share/cargo/bin/cargo"
+          - ".local/share/cargo/bin/cargo.exe"
+
   # Mac App Store app installed through brew mas, plus the managed config and
   # the macOS import helper. The helper is a bin/ script, so it is gated in
   # its template rather than listed here.

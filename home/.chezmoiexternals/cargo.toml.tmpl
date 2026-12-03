@@ -1,8 +1,8 @@
-{{- /* huacnlee/cargo replaces rustup's cargo. $CARGO_HOME/bin is already ahead
-       of Homebrew's proxy, so the proxy stays in the prefix. The binary
-       updates itself; refresh weekly as a backstop. Official rustup's
-       `self update` can write its proxy over this file; the next refresh
-       puts the fork back. Windows releases are x86_64 only. */ -}}
+{{- /* Installed only while huacnlee-cargo is enabled. $CARGO_HOME/bin is ahead
+       of Homebrew's rustup proxy. The binary updates itself; refresh weekly
+       as a backstop. rustup self update can write its proxy over this file.
+       Windows releases are x86_64 only. */ -}}
+{{- if includeTemplate "tool/enabled" (merge (dict "tool" "huacnlee-cargo" "require" true) .) | fromJson -}}
 {{- if ne .host_env "ci" -}}
 {{- $triple := "" -}}
 {{- $ext := "tar.gz" -}}
@@ -25,6 +25,7 @@
     path = {{ $member | quote }}
     executable = true
     refreshPeriod = "168h"
+{{- end }}
 {{- end }}
 {{- end }}
 {{- end -}}
