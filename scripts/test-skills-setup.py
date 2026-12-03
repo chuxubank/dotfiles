@@ -113,13 +113,17 @@ if args[0] == "list":
 elif args[0] == "add" and "--list" in args:
     if mode == "resolve-failure":
         sys.exit(9)
-    if args[1].endswith("/codex/skills"):
-        print("│    apple-current\\n│    apple-new")
-    else:
-        print("│    category-a\\n│    category-b")
+    print("│    category-a\\n│    category-b")
 elif args[0] == "add":
     if mode in ("install-failure", "xcode-add-failure"):
         sys.exit(10)
+    if "--json" in args:
+        entries = [{"status": "installed", "path": "/fixture/" + name}
+                   for name in ("apple-current", "apple-new")]
+        if mode == "xcode-partial":
+            entries[-1] = {"status": "skipped", "name": "apple-new"}
+        if mode != "xcode-no-output":
+            print(json.dumps([] if mode == "xcode-empty" else entries))
 elif args[0] == "update":
     sys.exit(int(os.environ.get("MOCK_UPDATE_STATUS", "0")))
 elif args[0] != "remove":
@@ -263,14 +267,17 @@ elif args[0] != "remove":
     script.write_text(new_script)
     subprocess.run(["zsh", "-n", str(script)], check=True)
 
-    result, calls = run("xcode-add-failure")
-    assert result.returncode != 0, result.stderr
-    assert not any(call[0] == "remove" for call in calls), calls
+    for mode in ("xcode-add-failure", "xcode-partial", "xcode-empty", "xcode-no-output"):
+        result, calls = run(mode)
+        assert result.returncode != 0, (mode, result.stderr)
+        assert not any(call[0] == "remove" for call in calls), calls
     result, calls = run("xcode")
     assert result.returncode == 0, result.stderr
-    assert ["add", str(new / "skills"), "--global", "--yes", "--json",
-            "--skill", "apple-current", "--skill", "apple-new", "--agent",
-            "pi", "fixture-agent"] in calls, calls
+    assert [call for call in calls if call[0] == "add"] == [
+        ["add", str(new / "skills"), "--global", "--yes", "--json",
+         "--skill", "*", "--agent", "pi", "fixture-agent"]
+    ], calls
+    assert not any(call[:2] == ["remove", "apple-current"] for call in calls), calls
     assert ["remove", "apple-retired", "-g", "--yes"] in calls, calls
     assert not any(call[0] == "update" for call in calls), calls
 

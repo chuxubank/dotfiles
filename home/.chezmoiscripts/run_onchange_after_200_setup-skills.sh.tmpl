@@ -115,18 +115,68 @@ skill_has_agent() {
     >/dev/null < "$agent_state"
 }
 
+reconcile_skills() {
+  local mode=$1 source=$2 full_depth=$3
+  shift 3
+  local -a patterns=("$@") names skill_args
+  local listing name agent result snapshot_names
+  local needs_install=false
+
+  if [[ $mode == snapshot ]] && (( ${patterns[(Ie)*]} )); then
+    names=('*')
+  else
+    listing=$(resolve_skill_names "$source" "$full_depth" "${patterns[@]}") || return 1
+    names=(${(f)listing})
+    if (( ! ${#names[@]} )); then
+      print -u2 -- "No skills matched ${patterns[*]} in $source"
+      return 1
+    fi
+  fi
+
+  if [[ $full_depth == true ]]; then
+    skill_args+=(--full-depth)
+  fi
+  for name in "${names[@]}"; do
+    skill_args+=(--skill "$name")
+  done
+
+  if [[ $mode == snapshot ]]; then
+    result=$(skills add "$source" --global --yes --json "${skill_args[@]}" --agent "${agents[@]}") || return 1
+    snapshot_names=$(jq -er '
+      if type == "array" and length > 0 and all(.[]; .status == "installed" and (.path | type == "string" and length > 0))
+      then .[].path | split("/")[-1]
+      else error("Incomplete skill installation") end' <<< "$result") || return 1
+    [[ -n $snapshot_names ]] || return 1
+    local_skills+=(${(f)snapshot_names})
+    return 0
+  fi
+
+  managed+=("${names[@]}")
+  for name in "${names[@]}"; do
+    for agent in "${agents[@]}"; do
+      skill_has_agent "$name" "$agent"
+      case $? in
+        0) ;;
+        1) needs_install=true; break 2 ;;
+        *) return 1 ;;
+      esac
+    done
+  done
+  if $needs_install; then
+    skills add "$source" --global --yes "${skill_args[@]}" --agent "${agents[@]}" || return 1
+  fi
+}
+
 {{- range $skill := includeTemplate "skills/providers" . | fromJson }}
   {{- $agents := includeTemplate "skills/when" (merge (dict "skill" $skill) $) | fromJson }}
-  {{- if gt (len $agents) 0 }}
-    {{- $source := $skill.source -}}
-    {{- $xcode := eq $source "xcrun://agent-plugin/codex/skills" -}}
-    {{- if $xcode -}}
-      {{- $plugin := includeTemplate "xcode/plugin-path" (merge (dict "format" "codex") $) -}}
-      {{- $source = "" -}}
-      {{- if $plugin -}}{{- $source = joinPath $plugin "skills" -}}{{- end -}}
-    {{- end -}}
-    {{- if not $source }}
-# CLT or an older Xcode can be selected temporarily. Keep existing snapshots.
+  {{- if not $agents }}{{ continue }}{{ end }}
+  {{- $mode := "managed" -}}
+  {{- $source := $skill.source -}}
+  {{- if eq $source "xcrun://agent-plugin/codex/skills" -}}
+    {{- $mode = "snapshot" -}}
+    {{- $plugin := includeTemplate "xcode/plugin-path" (merge (dict "format" "codex") $) -}}
+    {{- if not $plugin }}
+# A temporarily unavailable Xcode export must not retire installed snapshots.
 if xcode_installed=$(jq -r '.[] | select(.sourceType == "local")
   | select((.sourceUrl // "") | test("/Library/Developer/Xcode/CodingAssistant/ExportedPlugins/[^/]+/codex/skills$"))
   | (.path // "") | select(length > 0) | split("/")[-1]' <<< "$installed_json"); then
@@ -136,71 +186,18 @@ else
   had_errors=true
 fi
       {{- continue -}}
-    {{- end }}
-
-patterns=({{- if kindIs "slice" $skill.name }}{{ range $i, $name := $skill.name }}{{ if $i }} {{ end }}{{ $name | quote }}{{ end }}{{ else }}{{ $skill.name | quote }}{{ end }})
-full_depth={{ if and (hasKey $skill "full_depth") $skill.full_depth }}true{{ else }}false{{ end }}
-skill_source={{ $source | shellQuote }}
-if ! resolved_output=$(resolve_skill_names "$skill_source" "$full_depth" "${patterns[@]}"); then
+    {{- end -}}
+    {{- $source = joinPath $plugin "skills" -}}
+  {{- end -}}
+  {{- $patterns := $skill.name -}}
+  {{- if not (kindIs "slice" $patterns) -}}{{- $patterns = list $patterns -}}{{- end }}
+agents=({{ range $agents }} {{ . | shellQuote }}{{ end }})
+if ! reconcile_skills {{ $mode }} {{ $source | shellQuote }} {{ dig "full_depth" false $skill }}{{ range $patterns }} {{ . | shellQuote }}{{ end }}; then
+  print -u2 -- {{ printf "Could not reconcile skills from %s; skipping undeclared-skill cleanup" $source | shellQuote }}
   cleanup_enabled=false
   had_errors=true
-  print -u2 -- "Could not resolve ${patterns[*]} in $skill_source; skipping undeclared-skill cleanup"
-else
-  resolved=(${(f)resolved_output})
-  {{- if $xcode }}
-  local_skills+=("${resolved[@]}")
-  {{- else }}
-  managed+=("${resolved[@]}")
-  {{- end }}
-  if (( ! ${#resolved[@]} )); then
-    print -u2 -- "No skills matched ${patterns[*]} in $skill_source"
-    cleanup_enabled=false
-    had_errors=true
-  else
-    needs_install={{ $xcode }}
-    state_ok=true
-    skill_args=()
-    if $full_depth; then
-      skill_args+=(--full-depth)
-    fi
-    for name in "${resolved[@]}"; do
-      skill_args+=(--skill "$name")
-    done
-
-    {{ if not $xcode -}}
-    for name in "${resolved[@]}"; do
-      for agent in {{ range $i, $agent := $agents }}{{ if $i }} {{ end }}{{ $agent | quote }}{{ end }}; do
-        skill_has_agent "$name" "$agent"
-        skill_status=$?
-        if (( skill_status == 0 )); then
-          continue
-        fi
-
-        if (( skill_status == 1 )); then
-          needs_install=true
-        else
-          state_ok=false
-          cleanup_enabled=false
-          had_errors=true
-        fi
-        break 2
-      done
-    done
-
-    {{ end -}}
-    if $state_ok && $needs_install; then
-      if ! skills add "$skill_source" \
-        --global --yes {{ if $xcode }}--json {{ end }}\
-        "${skill_args[@]}" \
-        --agent {{ join " " $agents }}; then
-        cleanup_enabled=false
-        had_errors=true
-      fi
-    fi
-  fi
 fi
-  {{ end }}
-{{- end }}
+{{ end }}
 
 # External skills are protected from cleanup, but their installer owns updates.
 declared=("${managed[@]}" "${local_skills[@]}"

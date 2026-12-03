@@ -62,8 +62,12 @@
   ) -}}
 {{- end -}}
 
-{{- if and (hasKey $enabledPlugins "xcode-integration@xcode") (not (hasKey $extraKnownMarketplaces "xcode")) -}}
-  {{- $_ := set $enabledPlugins "xcode-integration@xcode" false -}}
+{{- $remove := list -}}
+{{- if not (hasKey $extraKnownMarketplaces "xcode") -}}
+  {{- $remove = append $remove "extraKnownMarketplaces.xcode" -}}
+  {{- if hasKey $enabledPlugins "xcode-integration@xcode" -}}
+    {{- $_ := set $enabledPlugins "xcode-integration@xcode" false -}}
+  {{- end -}}
 {{- end -}}
 
 {{- $permissions := dict
@@ -101,7 +105,6 @@
   "skipAutoPermissionPrompt" true
   "statusLine" $statusLine
 -}}
-{{- $remove := list -}}
 {{- /* Drop stale routing keys when returning to native login. Keep unrelated
        user environment values in the modify file. */ -}}
 {{- range $key := list "ANTHROPIC_BASE_URL" "ANTHROPIC_AUTH_TOKEN" "ANTHROPIC_DEFAULT_OPUS_MODEL" "ANTHROPIC_DEFAULT_SONNET_MODEL" "ANTHROPIC_DEFAULT_HAIKU_MODEL" "ANTHROPIC_DEFAULT_FABLE_MODEL" -}}
