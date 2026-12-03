@@ -4,7 +4,7 @@ taps = [
   { name = "achannarasappa/tap", trusted = { formula = "ticker" } },
   { name = "asahiart/tap", trusted = { formula = "luvia-host" }, owner = "luvia-host" },
   { name = "beeftornado/rmtree", trusted = { command = "rmtree" } },
-  { name = "cat-emacs/tap", trusted = { formulae = ["android-project", "compose-preview"] } },
+  { name = "cat-emacs/tap", trusted = { formulae = ["android-project", "compose-preview", "telega-tdlib"] } },
   { name = "d12frosted/emacs-plus", trusted = { cask = "emacs-plus-app" } },
   { name = "deb-sig/tap", trusted = { formula = "double-entry-generator" } },
   { name = "dev-tonholo/svg-to-compose", trusted = { formula = "s2c" }, owner = "s2c" },

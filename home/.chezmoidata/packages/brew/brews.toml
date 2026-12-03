@@ -18,6 +18,7 @@ brews = [
   { name = "carapace", owner = "carapace" },
   { name = "cat-emacs/tap/android-project", owner = "android-project" },
   { name = "cat-emacs/tap/compose-preview", owner = "compose-preview" },
+  "cat-emacs/tap/telega-tdlib",
   "chezmoi",
   "cmake",
   "coreutils",

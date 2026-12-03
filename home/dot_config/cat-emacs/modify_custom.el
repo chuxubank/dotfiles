@@ -15,7 +15,9 @@
  '(datetime-timezone 'Asia/Shanghai)
  '(auth-source-save-behavior nil)
  '(smtpmail-smtp-server "smtp.qq.com")
- {{- if eq .host_env "aa" }}
+ {{- if eq .chezmoi.os "darwin" -}}
+{{- /* Darwin links cat-emacs/tap/telega-tdlib. Docker would ignore that prefix. */}}
+{{- else if eq .host_env "aa" }}
  '(telega-docker-run-arguments "--platform linux/amd64 --userns=keep-id")
  '(telega-use-docker "podman")
  {{- else }}
