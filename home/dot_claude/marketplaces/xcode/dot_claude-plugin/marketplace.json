@@ -1,0 +1,17 @@
+{
+  "name": "xcode",
+  "owner": {
+    "name": "Local Xcode integration"
+  },
+  "description": "Load the plugin exported by the active Xcode installation.",
+  "plugins": [
+    {
+      "name": "xcode-integration",
+      "source": {
+        "source": "command",
+        "command": "/usr/bin/xcrun agent plugin path --plugin-format claude",
+        "mode": "link"
+      }
+    }
+  ]
+}

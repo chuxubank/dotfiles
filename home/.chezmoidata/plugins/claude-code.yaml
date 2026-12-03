@@ -4,7 +4,21 @@ plugins:
   # by the filename, so a plain `source` string is enough. `when` conditions
   # work the same as elsewhere.
   claude-code:
+    marketplaces:
+      - name: xcode
+        source: .claude/marketplaces/xcode
+        source_type: directory
+        when:
+          enabled:
+            os: darwin
+
     providers:
+      - name: xcode-integration
+        source: xcode-integration@xcode
+        when:
+          enabled:
+            os: darwin
+
       - name: chrome-devtools-mcp
         source: chrome-devtools-mcp@claude-plugins-official
 

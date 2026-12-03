@@ -3,6 +3,16 @@ skills:
   # Skills managed by the skills CLI. Group keys preserve traversal order;
   # they are not separate installation or retry boundaries.
   provider_groups:
+    00-xcode:
+      # setup-skills resolves this source at render time and refreshes the local snapshot with `add`.
+      - name: "*"
+        source: xcrun://agent-plugin/codex/skills
+        when:
+          enabled:
+            os: darwin
+          disabled:
+            tool: [codex, claude-code, gemini-cli]
+
     10-general:
       - name: find-skills
         source: vercel-labs/skills

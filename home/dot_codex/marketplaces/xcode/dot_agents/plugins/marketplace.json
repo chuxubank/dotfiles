@@ -1,0 +1,12 @@
+{
+  "name": "xcode",
+  "interface": { "displayName": "Xcode" },
+  "plugins": [
+    {
+      "name": "xcode-integration",
+      "source": { "source": "local", "path": "./plugins/xcode-integration" },
+      "policy": { "installation": "AVAILABLE" },
+      "category": "Developer Tools"
+    }
+  ]
+}

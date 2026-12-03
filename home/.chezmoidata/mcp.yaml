@@ -336,6 +336,18 @@ mcp:
         envs:
           ZOTERO_LOCAL: "true"
           ZOTERO_MCP_TOOLSETS: none
+    - name: Xcode
+      description: Access the active Xcode workspace through Xcode's MCP bridge.
+      when:
+        enabled:
+          os: darwin
+        disabled:
+          tool: claude-code # The native Claude plugin supplies this server.
+      execution:
+        type: stdio
+        cmd: xcrun
+        args: [mcpbridge]
+        timeout: 20
     - name: Pencil
       owner: pen
       description: >

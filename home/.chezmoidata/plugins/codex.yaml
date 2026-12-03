@@ -13,7 +13,20 @@ plugins:
         source: https://github.com/getsentry/plugin-codex.git
         source_type: git
 
+      - name: xcode
+        source: .codex/marketplaces/xcode
+        source_type: local
+        when:
+          enabled:
+            os: darwin
+
     providers:
+      - name: xcode-integration
+        source: xcode-integration@xcode
+        when:
+          enabled:
+            os: darwin
+
       - name: github
         description: GitHub repository and PR workflows
         source: github@openai-curated

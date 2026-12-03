@@ -1,0 +1,8 @@
+{{- /* xcrun may exist with only Command Line Tools or an older Xcode. */ -}}
+{{- $format := dig "format" "codex" . -}}
+{{- if and (eq .chezmoi.os "darwin") (lookPath "xcrun") -}}
+  {{- $path := output "sh" "-c" `xcrun agent plugin path --plugin-format "$1" 2>/dev/null || true` "sh" $format | trim -}}
+  {{- if and (isAbs $path) (stat (joinPath $path "skills")) -}}
+    {{- $path -}}
+  {{- end -}}
+{{- end -}}

@@ -44,6 +44,27 @@
     "source" (dict "source" "github" "repo" $repo)
   ) -}}
 {{- end -}}
+{{- range $marketplace := dig "marketplaces" (list) (dig "claude-code" (dict) .plugins) -}}
+  {{- if not (includeTemplate "when/context" (merge (dict "item" $marketplace) $) | fromJson) -}}
+    {{- continue -}}
+  {{- end -}}
+  {{- if and (eq $marketplace.name "xcode") (not (includeTemplate "xcode/plugin-path" (merge (dict "format" "claude") $))) -}}
+    {{- continue -}}
+  {{- end -}}
+  {{- $type := dig "source_type" "directory" $marketplace -}}
+  {{- if ne $type "directory" -}}{{- fail (printf "Unsupported Claude marketplace source type %q" $type) -}}{{- end -}}
+  {{- $source := $marketplace.source -}}
+  {{- if not (isAbs $source) -}}
+    {{- $source = joinPath $.chezmoi.homeDir $source -}}
+  {{- end -}}
+  {{- $_ := set $extraKnownMarketplaces $marketplace.name (dict
+    "source" (dict "source" $type "path" $source)
+  ) -}}
+{{- end -}}
+
+{{- if and (hasKey $enabledPlugins "xcode-integration@xcode") (not (hasKey $extraKnownMarketplaces "xcode")) -}}
+  {{- $_ := set $enabledPlugins "xcode-integration@xcode" false -}}
+{{- end -}}
 
 {{- $permissions := dict
     "defaultMode" "auto"

@@ -52,6 +52,12 @@ credentials; cleanup requires an explicit declaration below.
 `scripts/test-tool-setup.py` exercises the shared executor with offline secret
 readers and CLI stubs. Validation must not configure real accounts.
 
+## Xcode skill snapshots
+
+The native Xcode plugin/extension is declared for Codex, Claude Code, and Gemini CLI. The remaining agents use the Xcode provider in `home/.chezmoidata/skills/providers.yaml`, which follows the active Xcode selected by `xcrun`. Its resolved export path is part of the rendered `setup-skills` script: after switching or upgrading Xcode, the next apply reruns `skills add` even for skills already installed. Local snapshots do not go through `skills update`. If the export is unavailable, the previous snapshots are kept. The normal agent enablement rules still apply; enabling another configured agent changes the rendered install targets.
+
+Skills are copied by the CLI into local agent storage, not into this repository. Codex and Claude Code use native marketplaces, while Gemini uses its native extension. Claude Code's declaration lives in `home/.chezmoidata/plugins/claude-code.yaml`. After enabling Claude Code and applying the configuration, install the Xcode plugin once with `claude plugin install xcode-integration@xcode` and approve the displayed `xcrun` command. Claude Code owns its installation and cache under `~/.claude/plugins/` and rechecks the approved source each session. Claude Code gets Xcode MCP from the plugin's `.mcp.json`; other clients use `home/.chezmoidata/mcp.yaml`.
+
 ## Disabled-tool cleanup
 
 `remove` lists chezmoi-managed files removed when a tool is disabled. `purge`

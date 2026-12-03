@@ -66,10 +66,18 @@
 {{- $codexPluginConfig := dig "codex" (dict) .plugins -}}
 {{- $marketplaces := dict -}}
 {{- range $marketplace := dig "marketplaces" (list) $codexPluginConfig }}
-  {{- $entry := dict
-    "source" $marketplace.source
-    "source_type" (default "git" $marketplace.source_type)
-  -}}
+  {{- if not (includeTemplate "when/context" (merge (dict "item" $marketplace) $) | fromJson) -}}
+    {{- continue -}}
+  {{- end -}}
+  {{- if and (eq $marketplace.name "xcode") (not (includeTemplate "xcode/plugin-path" (merge (dict "format" "codex") $))) -}}
+    {{- continue -}}
+  {{- end -}}
+  {{- $type := dig "source_type" "git" $marketplace -}}
+  {{- $source := $marketplace.source -}}
+  {{- if and (eq $type "local") (not (isAbs $source)) -}}
+    {{- $source = joinPath $.chezmoi.homeDir $source -}}
+  {{- end -}}
+  {{- $entry := dict "source" $source "source_type" $type -}}
   {{- if hasKey $marketplace "ref" -}}
     {{- $_ := set $entry "ref" $marketplace.ref -}}
   {{- end -}}
@@ -120,6 +128,9 @@
        the V1 fallback, which stays on by default. Merge never drops an
        omitted key, so delete the stale one. */ -}}
 {{- $remove = append $remove "features.multi_agent" -}}
+{{- if not (hasKey $marketplaces "xcode") -}}
+  {{- $remove = append $remove "marketplaces.xcode" -}}
+{{- end -}}
 {{- range $key := includeTemplate "mcp/retired" . | fromJson -}}
   {{- $remove = append $remove (printf "mcp_servers.%s" $key) -}}
 {{- end -}}
@@ -136,6 +147,9 @@
 {{- end -}}
 
 {{- $plugins := includeTemplate "plugins/enabled-map" (merge (dict "tool" "codex") .) | fromJson -}}
+{{- if and (hasKey $plugins "xcode-integration@xcode") (not (hasKey $marketplaces "xcode")) -}}
+  {{- $_ := set $plugins "xcode-integration@xcode" false -}}
+{{- end -}}
 {{- $managedPlugins := dict -}}
 {{- range $plugin, $enabled := $plugins -}}
   {{- $managedPlugins = setValueAtPath (printf "%s.enabled" $plugin) $enabled $managedPlugins -}}

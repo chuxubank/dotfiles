@@ -15,7 +15,8 @@ skills() {
 
 {{ includeTemplate "script/reconcile" }}
 
-typeset -aU managed declared
+typeset -aU managed local_skills declared
+installed_json='[]'
 installed=()
 cleanup_enabled=true
 had_errors=false
@@ -30,7 +31,7 @@ json_names_load installed \
   'type == "array"' \
   '.[] | .path | select(type == "string" and length > 0) | split("/")[-1]' \
   cleanup_enabled \
-  'skills'
+  'skills' installed_json
 
 list_source_skills() {
   local source="$1"
@@ -117,24 +118,46 @@ skill_has_agent() {
 {{- range $skill := includeTemplate "skills/providers" . | fromJson }}
   {{- $agents := includeTemplate "skills/when" (merge (dict "skill" $skill) $) | fromJson }}
   {{- if gt (len $agents) 0 }}
-
-# {{ $skill.source }}
-patterns=({{- if kindIs "slice" $skill.name }}{{ range $i, $name := $skill.name }}{{ if $i }} {{ end }}{{ $name | quote }}{{ end }}{{ else }}{{ $skill.name | quote }}{{ end }})
-full_depth={{ if and (hasKey $skill "full_depth") $skill.full_depth }}true{{ else }}false{{ end }}
-if ! resolved_output=$(resolve_skill_names {{ $skill.source | quote }} "$full_depth" "${patterns[@]}"); then
+    {{- $source := $skill.source -}}
+    {{- $xcode := eq $source "xcrun://agent-plugin/codex/skills" -}}
+    {{- if $xcode -}}
+      {{- $plugin := includeTemplate "xcode/plugin-path" (merge (dict "format" "codex") $) -}}
+      {{- $source = "" -}}
+      {{- if $plugin -}}{{- $source = joinPath $plugin "skills" -}}{{- end -}}
+    {{- end -}}
+    {{- if not $source }}
+# CLT or an older Xcode can be selected temporarily. Keep existing snapshots.
+if xcode_installed=$(jq -r '.[] | select(.sourceType == "local")
+  | select((.sourceUrl // "") | test("/Library/Developer/Xcode/CodingAssistant/ExportedPlugins/[^/]+/codex/skills$"))
+  | (.path // "") | select(length > 0) | split("/")[-1]' <<< "$installed_json"); then
+  local_skills+=(${(f)xcode_installed})
+else
   cleanup_enabled=false
   had_errors=true
-  print -u2 -- "Could not resolve ${patterns[*]} in {{ $skill.source }}; skipping undeclared-skill cleanup"
+fi
+      {{- continue -}}
+    {{- end }}
+
+patterns=({{- if kindIs "slice" $skill.name }}{{ range $i, $name := $skill.name }}{{ if $i }} {{ end }}{{ $name | quote }}{{ end }}{{ else }}{{ $skill.name | quote }}{{ end }})
+full_depth={{ if and (hasKey $skill "full_depth") $skill.full_depth }}true{{ else }}false{{ end }}
+skill_source={{ $source | shellQuote }}
+if ! resolved_output=$(resolve_skill_names "$skill_source" "$full_depth" "${patterns[@]}"); then
+  cleanup_enabled=false
+  had_errors=true
+  print -u2 -- "Could not resolve ${patterns[*]} in $skill_source; skipping undeclared-skill cleanup"
 else
   resolved=(${(f)resolved_output})
+  {{- if $xcode }}
+  local_skills+=("${resolved[@]}")
+  {{- else }}
   managed+=("${resolved[@]}")
-
+  {{- end }}
   if (( ! ${#resolved[@]} )); then
-    print -u2 -- "No skills matched ${patterns[*]} in {{ $skill.source }}"
+    print -u2 -- "No skills matched ${patterns[*]} in $skill_source"
     cleanup_enabled=false
     had_errors=true
   else
-    needs_install=false
+    needs_install={{ $xcode }}
     state_ok=true
     skill_args=()
     if $full_depth; then
@@ -144,6 +167,7 @@ else
       skill_args+=(--skill "$name")
     done
 
+    {{ if not $xcode -}}
     for name in "${resolved[@]}"; do
       for agent in {{ range $i, $agent := $agents }}{{ if $i }} {{ end }}{{ $agent | quote }}{{ end }}; do
         skill_has_agent "$name" "$agent"
@@ -163,9 +187,10 @@ else
       done
     done
 
+    {{ end -}}
     if $state_ok && $needs_install; then
-      if ! skills add {{ $skill.source }} \
-        --global --yes \
+      if ! skills add "$skill_source" \
+        --global --yes {{ if $xcode }}--json {{ end }}\
         "${skill_args[@]}" \
         --agent {{ join " " $agents }}; then
         cleanup_enabled=false
@@ -178,7 +203,7 @@ fi
 {{- end }}
 
 # External skills are protected from cleanup, but their installer owns updates.
-declared=("${managed[@]}"
+declared=("${managed[@]}" "${local_skills[@]}"
 {{- range $name := includeTemplate "skills/external" . | fromJson }}
   {{ $name | quote }}
 {{- end }}

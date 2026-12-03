@@ -104,13 +104,21 @@ if args[0] == "list":
     if mode == "invalid-agent" and "--agent" in args:
         print("{}")
     else:
-        print(json.dumps([{"path": "/fixture/" + name} for name in names] + [{"path": None}]))
+        entries = [{"path": "/fixture/" + name} for name in names] + [{"path": None}]
+        if mode.startswith("xcode"):
+            for name in ("apple-current", "apple-retired"):
+                entries.append({"path": "/fixture/" + name, "sourceType": "local",
+                                "sourceUrl": "/Users/fixture/Library/Developer/Xcode/CodingAssistant/ExportedPlugins/old/codex/skills"})
+        print(json.dumps(entries))
 elif args[0] == "add" and "--list" in args:
     if mode == "resolve-failure":
         sys.exit(9)
-    print("│    category-a\\n│    category-b")
+    if args[1].endswith("/codex/skills"):
+        print("│    apple-current\\n│    apple-new")
+    else:
+        print("│    category-a\\n│    category-b")
 elif args[0] == "add":
-    if mode == "install-failure":
+    if mode in ("install-failure", "xcode-add-failure"):
         sys.exit(10)
 elif args[0] == "update":
     sys.exit(int(os.environ.get("MOCK_UPDATE_STATUS", "0")))
@@ -221,6 +229,58 @@ elif args[0] != "remove":
         "empty selection must not update everything"
     )
 
+    # Use the repository's actual Xcode provider with a stubbed export path.
+    xcrun = bins / "xcrun"
+    xcrun.write_text(
+        '#!/bin/sh\n[ "$*" = "agent plugin path --plugin-format codex" ] && '
+        '[ -n "$MOCK_XCODE_PLUGIN" ] && printf "%s\\n" "$MOCK_XCODE_PLUGIN"\n'
+    )
+    xcrun.chmod(0o755)
+    xcode_prefix = (
+        '{{- $_ := set .chezmoi "os" "darwin" -}}'
+        '{{- $_ := set .skills "provider_groups" (pick .skills.provider_groups "00-xcode") -}}'
+        '{{- $_ := set .skills "agents" (list "pi" "fixture-agent") -}}'
+        '{{- $_ := set .tools "pi" (dict) -}}'
+    )
+
+    def render_xcode(plugin):
+        result = capture(
+            root, ["execute-template"], stdin=xcode_prefix + setup_template,
+            env={"PATH": str(bins) + os.pathsep + os.environ["PATH"],
+                 "MOCK_XCODE_PLUGIN": str(plugin)},
+        )
+        assert result.returncode == 0, result.stderr
+        return result.stdout
+
+    old = sandbox / "Exported Plugins" / "old" / "codex"
+    new = sandbox / "Exported Plugins" / "new" / "codex"
+    for plugin in (old, new):
+        (plugin / "skills").mkdir(parents=True)
+    old_script = render_xcode(old)
+    new_script = render_xcode(new)
+    assert old_script != new_script, "Xcode build switch must trigger run_onchange"
+    assert new_script == render_xcode(new), "same export must render identically"
+    script.write_text(new_script)
+    subprocess.run(["zsh", "-n", str(script)], check=True)
+
+    result, calls = run("xcode-add-failure")
+    assert result.returncode != 0, result.stderr
+    assert not any(call[0] == "remove" for call in calls), calls
+    result, calls = run("xcode")
+    assert result.returncode == 0, result.stderr
+    assert ["add", str(new / "skills"), "--global", "--yes", "--json",
+            "--skill", "apple-current", "--skill", "apple-new", "--agent",
+            "pi", "fixture-agent"] in calls, calls
+    assert ["remove", "apple-retired", "-g", "--yes"] in calls, calls
+    assert not any(call[0] == "update" for call in calls), calls
+
+    script.write_text(render_xcode(""))
+    result, calls = run("xcode")
+    assert result.returncode == 0, result.stderr
+    assert not any(call[0] == "add" or call[1] in ("apple-current", "apple-retired")
+                   for call in calls), calls
+    assert ["remove", "undeclared", "-g", "--yes"] in calls, calls
+
     # Alias forwards scope, selected names and exit status without interpreting locks.
     short_script = sandbox / "shortcut.zsh"
     short_script.write_text(shortcut + "\nups nested\n")
@@ -235,5 +295,5 @@ elif args[0] != "remove":
     assert json.loads(log.read_text()) == ["update", "-g", "nested"]
 
 print(
-    "ok skills: nested/URL/wildcard updates, external ownership, cleanup guards, retry and shortcut"
+    "ok skills: nested/URL/wildcard updates, Xcode snapshots, external ownership, cleanup guards, retry and shortcut"
 )
