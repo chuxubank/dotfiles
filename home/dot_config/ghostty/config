@@ -1,7 +1,9 @@
 macos-option-as-alt = true
 mouse-hide-while-typing = true
 shell-integration-features = ssh-terminfo,ssh-env
+font-size = 14
 theme = light:Gruvbox Light,dark:Gruvbox Dark
+window-decoration = none
 window-padding-balance = true
 
 # Super uses Ghostty's native tab bindings.
