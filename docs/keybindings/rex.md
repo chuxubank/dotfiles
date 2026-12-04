@@ -1,20 +1,23 @@
 # Rex keybindings
 
-Rex for Mac is both the terminal and the mux. This repository does not
-write `~/.config/rex/init.lua`, so every shortcut below is the client
-default and the current assignment.
+Rex replaces WezTerm and Luvus together: the Rex window is the terminal,
+and a Rex session holds the mux tabs and panes. It does not use Zellij or
+the shared `Ctrl+;` prefix.
+
+There is no `~/.config/rex/init.lua`. Every shortcut below is the client
+default.
 
 Source: the Rex for Mac client. The full action list is the
 [Mac actions reference](https://www.superlogical.com/rex/docs/reference/mac-actions.md).
-`Super` is `cmd`. Tab numbers are physical digit keys (`cmd+[Digit1]`),
-so `Super+9` is tab 9, not Ghostty's "last tab".
+`Super` is `cmd`. `Super+9` selects the last tab.
 
 ## Tabs and sessions
 
 | Keys | Default | Current assignment | Status |
 | --- | --- | --- | --- |
 | `Super+T` | New tab | New tab | Unchanged |
-| `Super+1…9` | Select tab 1–9 | Select tab 1–9 | Unchanged |
+| `Super+1…8` | Select tab 1–8 | Select tab 1–8 | Unchanged |
+| `Super+9` | Select the last tab | Select the last tab | Unchanged |
 | `Ctrl+Tab` | Next tab | Next tab | Unchanged |
 | `Ctrl+Shift+Tab` | Previous tab | Previous tab | Unchanged |
 | `Super+N` | New session | New session | Unchanged |
@@ -30,7 +33,9 @@ so `Super+9` is tab 9, not Ghostty's "last tab".
 | `Super+Alt+Arrow` | Focus the pane in that direction | Focus the pane in that direction | Unchanged |
 | `Super+Shift+Enter` | Zoom pane | Zoom pane | Unchanged |
 | `Super+W` | Close the focused pane, else the tab, else the window | Close the focused pane, else the tab, else the window | Unchanged |
+| `Super+Shift+T` | Reopen the last closed pane | Reopen the last closed pane | Unchanged |
+| `Super+Shift+[` | Previous tab | Previous tab | Unchanged |
+| `Super+Shift+]` | Next tab | Next tab | Unchanged |
 
 Rex has no session-index action, and `Ctrl+1…9` is not a tab binding, so
-the Herdr/Zellij/Luvus `Ctrl+;` prefix is not added. `Alt+1…9` stays with
-the pane.
+the Luvus `Ctrl+;` prefix is not added. `Alt+1…9` stays with the pane.

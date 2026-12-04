@@ -12,8 +12,8 @@ Install them with:
 ** Terminal and mux key map
 
 The terminal layer owns terminal tabs. Herdr, Zellij, and Luvus own their
-internal workspaces, tabs, and panes. Rex is a terminal and a mux, and it
-keeps its own defaults rather than the shared prefix.
+internal workspaces, tabs, and panes. Rex replaces WezTerm and Luvus
+together, and it keeps the Rex defaults rather than the shared prefix.
 
 The complete per-tool bindings are documented in
 [[file:docs/keybindings/README.md][docs/keybindings/]]:
