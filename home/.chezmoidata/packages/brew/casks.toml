@@ -13,7 +13,7 @@ casks = [
   { name = "block-goose", owner = "goose" },
   { name = "chatgpt", owner = "chatgpt" },
   { name = "claude", owner = "claude" },
-  { name = "cursor", owner = "cursor" },
+  { name = "grok-build-app", owner = "cursor" },
   { name = "cursor-cli", owner = "cursor" },
   "d12frosted/emacs-plus/emacs-plus-app",
   { name = "diygod/tap/pinky", owner = "pinky" },
