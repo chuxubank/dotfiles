@@ -12,7 +12,8 @@ Install them with:
 ** Terminal and mux key map
 
 The terminal layer owns terminal tabs. Herdr, Zellij, and Luvus own their
-internal workspaces, tabs, and panes.
+internal workspaces, tabs, and panes. Rex is a terminal and a mux, and it
+keeps its own defaults rather than the shared prefix.
 
 The complete per-tool bindings are documented in
 [[file:docs/keybindings/README.md][docs/keybindings/]]:
@@ -21,6 +22,7 @@ The complete per-tool bindings are documented in
 |---------+----------------------------------------------|
 | Ghostty | [[file:docs/keybindings/ghostty.md][docs/keybindings/ghostty.md]] |
 | WezTerm | [[file:docs/keybindings/wezterm.md][docs/keybindings/wezterm.md]] |
+| Rex     | [[file:docs/keybindings/rex.md][docs/keybindings/rex.md]]         |
 | Herdr   | [[file:docs/keybindings/herdr.md][docs/keybindings/herdr.md]]     |
 | Zellij  | [[file:docs/keybindings/zellij.md][docs/keybindings/zellij.md]]   |
 | Luvus   | [[file:docs/keybindings/luvus.md][docs/keybindings/luvus.md]]     |

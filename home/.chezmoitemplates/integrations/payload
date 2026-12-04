@@ -15,11 +15,7 @@
     {{- fail (printf "%s: integration target missing tool" $name) -}}
   {{- end -}}
   {{- $enabled := includeTemplate "tool/enabled" (merge (dict "tool" $agent "require" true) $) | fromJson -}}
-  {{- $targets = append $targets (dict
-        "tool" $agent
-        "args" (dig "args" (list) $target)
-        "enabled" $enabled
-        "installed" (dig "installed" dict $target)) -}}
+  {{- $targets = append $targets (merge (dict "enabled" $enabled) $target) -}}
 {{- end -}}
 {{- dict
       "owner" $name

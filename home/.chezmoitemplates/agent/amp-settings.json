@@ -1,0 +1,26 @@
+{{- $input := dig "stdin" "" .chezmoi -}}
+{{- $existing := fromJsonc (default "{}" (trim $input)) -}}
+{{- $config := deepCopy $existing -}}
+{{- $servers := dict -}}
+{{- range includeTemplate "mcp/servers" (merge (dict "tool" "amp") .) | fromJson -}}
+  {{- if not .enabled }}{{ continue }}{{ end -}}
+  {{- if eq .type "stdio" -}}
+    {{- $server := dict "command" .cmd -}}
+    {{- if .args }}{{ $_ := set $server "args" .args }}{{ end -}}
+    {{- if .envs }}{{ $_ := set $server "env" .envs }}{{ end -}}
+    {{- $_ := set $servers .name $server -}}
+  {{- else -}}
+    {{- $server := dict "url" .uri -}}
+    {{- with index . "headers" }}{{ $_ := set $server "headers" . }}{{ end -}}
+    {{- $_ := set $servers .name $server -}}
+  {{- end -}}
+{{- end -}}
+{{- $_ := set $config "amp.mcpServers" $servers -}}
+{{- if not (hasKey $config "$schema") -}}
+  {{- $_ := set $config "$schema" "https://ampcode.com/cli-settings.schema.json" -}}
+{{- end -}}
+{{- if deepEqual $existing $config -}}
+{{ $input }}
+{{- else -}}
+{{ $config | toPrettyJson }}
+{{- end -}}

@@ -1,5 +1,5 @@
 {{- /* integrations/owners — JSON owner names selected for one lifecycle mode.
-       setup: enabled owners whose lifecycle.setup is not false.
+       setup: enabled command owners or apps with a binary probe.
        teardown: disabled owners. Optional lifecycle.os limits both. */ -}}
 {{- $mode := dig "mode" "" . -}}
 {{- if not (has $mode (list "setup" "teardown")) -}}
@@ -12,7 +12,7 @@
   {{- $oses := dig "os" (list) $lifecycle -}}
   {{- $platform := or (eq (len $oses) 0) (has $.chezmoi.os $oses) -}}
   {{- $enabled := includeTemplate "tool/enabled" (merge (dict "tool" $name "require" true) $) | fromJson -}}
-  {{- $setup := dig "setup" true $lifecycle -}}
+  {{- $setup := or (hasKey $lifecycle "install") (hasKey $lifecycle "binary") -}}
   {{- if and $platform (or
         (and (eq $mode "setup") $enabled $setup)
         (and (eq $mode "teardown") (not $enabled))) -}}

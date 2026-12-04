@@ -263,9 +263,9 @@ def expand_command(template, item):
     return command
 
 
-def command_env(lifecycle, item):
+def command_env(item):
     env = os.environ.copy()
-    for key, value in lifecycle.get("target_env", {}).get(item["tool"], {}).items():
+    for key, value in item.get("env", {}).items():
         if value is None:
             env.pop(key, None)
         else:
@@ -282,7 +282,7 @@ def run_command(lifecycle, action, item):
             expand_command(template, item),
             capture_output=True,
             text=True,
-            env=command_env(lifecycle, item),
+            env=command_env(item),
             timeout=lifecycle.get("timeout_seconds", 30),
         )
     except subprocess.TimeoutExpired:
@@ -312,8 +312,8 @@ def run_command(lifecycle, action, item):
     return proc.returncode
 
 
-def post_install(lifecycle, item, agent_roots):
-    rule = lifecycle.get("post_install", {}).get(item["tool"])
+def post_install(item, agent_roots):
+    rule = item.get("post_install")
     if not rule:
         return
     move = rule.get("move")
@@ -340,7 +340,8 @@ def reconcile(spec, mode, agent_roots):
     targets = spec["targets"]
     cleanup = lifecycle.get("cleanup", {})
     label = lifecycle.get("label") or owner
-    binary = lifecycle.get("binary")
+    command = lifecycle.get("uninstall" if mode == "teardown" else "install")
+    binary = command[0] if command else lifecycle.get("binary")
     installed = not binary or shutil.which(binary)
     names = [item["tool"] for item in targets]
     announced = False
@@ -367,16 +368,12 @@ def reconcile(spec, mode, agent_roots):
                 code = run_command(lifecycle, "uninstall", item)
                 if code not in (0, None):
                     errors.append((item["tool"], code))
-            declared = {arg for item in targets for arg in item.get("args", [])}
-            for target in lifecycle.get("uninstall_all", []):
-                if target not in declared:
-                    announce("Teardown")
-                    print("  uninstall %s" % target)
-                    code = run_command(
-                        lifecycle, "uninstall", {"tool": target, "args": [target]}
-                    )
-                    if code not in (0, None):
-                        errors.append((target, code))
+            for target in lifecycle.get("uninstall_extra", []):
+                announce("Teardown")
+                print("  uninstall %s" % target)
+                code = run_command(lifecycle, "uninstall", {"tool": target, "args": [target]})
+                if code not in (0, None):
+                    errors.append((target, code))
         emit_cleanup(
             capture_cleanup(cleanup, names, agent_roots, extras=True), "Teardown"
         )
@@ -409,7 +406,7 @@ def reconcile(spec, mode, agent_roots):
                     raise SystemExit(code)
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
-                post_install(lifecycle, item, agent_roots)
+                post_install(item, agent_roots)
             emit_cleanup(output.getvalue(), "Setup")
     disabled = [item for item in targets if not item["enabled"]]
     uninstall_errors = []

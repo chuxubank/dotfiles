@@ -17,11 +17,14 @@ The repository has two fixed lifecycle entry points:
 - `run_onchange_after_110_setup-integrations.py.tmpl` reconciles enabled owners
   when its rendered declarations or the shared engine change.
 
-An owner participates through `.chezmoidata/integrations.yaml`: `targets`
-declares target agents and arguments; `lifecycle` declares platform support,
-commands, target environment, cleanup, timeout, and optional post-install file
-moves. `lifecycle.setup: false` declares a cleanup-only owner. `tools.yaml`
-remains the source for owner enablement and self-owned remove/purge paths.
+In `integrations.yaml`, an owner's lifecycle describes its commands and cleanup.
+The engine takes the executable from the command for the current phase. An app
+that installs its own hooks can declare a binary probe to reconcile disabled
+targets. A cleanup-only owner participates in teardown. `uninstall_extra` lists
+additional vendor targets to remove when the owner is disabled.
+
+Each target carries its own arguments, environment, installation probe and
+post-install file move. Owner and target enablement come from `tools.yaml`.
 
 No integration owner gets a file under `.chezmoiscripts` or a private
 `<owner>/run.py` / `<owner>/cleanup.py`. The YAML structure is validated by
@@ -37,6 +40,8 @@ text replacements. All paths are validated as HOME-relative and checked again at
 runtime; shared writes use same-directory atomic replacement. Vendor commands
 have a bounded timeout. New behavior should first be expressed by composing
 these actions; extending the shared engine requires a genuinely reusable action.
+
+Skills follow the [skills installation workflow](../tool-lifecycle.md#local-skill-snapshots).
 
 Cleanup must preserve entries installed by other owners. CLI uninstall is best
 effort; local conservative cleanup is the final invariant.

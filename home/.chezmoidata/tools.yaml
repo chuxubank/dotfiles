@@ -70,9 +70,17 @@ tools:
       - "Library/Caches/com.yetone.alma.ShipIt/**"
       - "Library/HTTPStorages/com.yetone.alma/**"
 
-  # CLI via bun. No managed dest files.
   amp:
-    when: *disabled
+    when: *non_ci
+    zshrc:
+      - at: tail
+        body: |
+          if command -v amp >/dev/null 2>&1; then
+            source <(amp completions zsh)
+          fi
+    remove:
+      - ".config/amp/settings.json"
+      - ".config/amp/settings.jsonc"
     purge:
       - ".amp/**"
       - ".config/amp/**"
@@ -581,6 +589,21 @@ tools:
       - ".config/rclone/rclone.conf"
     purge:
       - ".config/rclone/**"
+
+  rex:
+    purge:
+      - ".cache/rex/skill-export/**"
+    when:
+      enabled:
+        os: {type: darwin, version: ">=15"}
+      disabled:
+        host_env: [ci]
+    zshrc:
+      - at: tail
+        body: |
+          if command -v rex >/dev/null 2>&1; then
+            source <(rex --autostart=false completion zsh)
+          fi
 
   rtk:
     when: *disabled

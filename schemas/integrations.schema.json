@@ -66,6 +66,8 @@
       "properties": {
         "tool": { "$ref": "#/$defs/name" },
         "args": { "$ref": "#/$defs/stringList" },
+        "env": { "$ref": "#/$defs/targetEnv" },
+        "post_install": { "$ref": "#/$defs/postInstallRule" },
         "installed": { "$ref": "#/$defs/installedProbe" }
       }
     },
@@ -96,7 +98,6 @@
       "additionalProperties": false,
       "properties": {
         "label": { "$ref": "#/$defs/nonEmptyString" },
-        "setup": { "type": "boolean" },
         "os": {
           "type": "array",
           "minItems": 1,
@@ -107,38 +108,24 @@
         "install": { "$ref": "#/$defs/command" },
         "uninstall": { "$ref": "#/$defs/command" },
         "uninstall_disabled": { "type": "boolean" },
-        "uninstall_all": { "$ref": "#/$defs/stringList" },
+        "uninstall_extra": { "$ref": "#/$defs/stringList" },
         "skip_errors": { "$ref": "#/$defs/stringList" },
         "timeout_seconds": { "type": "integer", "minimum": 1 },
-        "target_env": { "$ref": "#/$defs/targetEnv" },
-        "cleanup": { "$ref": "#/$defs/cleanup" },
-        "post_install": { "$ref": "#/$defs/postInstall" }
+        "cleanup": { "$ref": "#/$defs/cleanup" }
       },
       "dependentRequired": {
-        "uninstall_all": ["uninstall"],
+        "uninstall_extra": ["uninstall"],
         "uninstall_disabled": ["uninstall"]
       },
-      "allOf": [
-        {
-          "if": {
-            "required": ["setup"],
-            "properties": { "setup": { "const": false } }
-          },
-          "then": {},
-          "else": { "required": ["binary"] }
-        }
-      ]
+      "not": {
+        "required": ["binary"],
+        "anyOf": [{ "required": ["install"] }, { "required": ["uninstall"] }]
+      }
     },
     "targetEnv": {
       "type": "object",
-      "propertyNames": { "$ref": "#/$defs/name" },
-      "additionalProperties": {
-        "type": "object",
-        "propertyNames": { "type": "string", "minLength": 1 },
-        "additionalProperties": {
-          "type": ["string", "null"]
-        }
-      }
+      "propertyNames": { "type": "string", "minLength": 1 },
+      "additionalProperties": { "type": ["string", "null"] }
     },
     "cleanup": {
       "type": "object",
@@ -220,11 +207,6 @@
         { "required": ["contains"] },
         { "required": ["head_contains"] }
       ]
-    },
-    "postInstall": {
-      "type": "object",
-      "propertyNames": { "$ref": "#/$defs/name" },
-      "additionalProperties": { "$ref": "#/$defs/postInstallRule" }
     },
     "postInstallRule": {
       "type": "object",

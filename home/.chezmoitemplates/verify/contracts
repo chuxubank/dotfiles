@@ -165,12 +165,12 @@
       "codex" (dict)
 -}}
 {{- $integrationOwners := dict
-      "active" (dict "lifecycle" (dict) "targets" (list (dict "tool" "codex")))
+      "active" (dict "lifecycle" (dict "install" (list "active")) "targets" (list (dict "tool" "codex")))
       "cleanup-only" (dict
-        "lifecycle" (dict "setup" false)
+        "lifecycle" (dict "cleanup" (dict))
         "targets" (list (dict "tool" "codex")))
       "windows-only" (dict
-        "lifecycle" (dict "os" (list "windows"))
+        "lifecycle" (dict "binary" "windows-app" "os" (list "windows"))
         "targets" (list (dict "tool" "codex")))
 -}}
 {{- $integrationCtx := merge (dict) $base (dict

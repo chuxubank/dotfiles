@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory() as tmp:
     sandbox = Path(tmp)
     bins = sandbox / render("{{ .path.tool.bun }}").strip() / "bin"
     bins.mkdir(parents=True)
-    for name in ("jq", "mktemp", "rm", "mv", "cat", "sed"):
+    for name in ("jq", "mktemp", "rm", "mv", "cat", "sed", "mkdir"):
         (bins / name).symlink_to(shutil.which(name))
     stub = bins / "skills"
     stub.write_text(
@@ -105,6 +105,8 @@ if args[0] == "list":
         print("{}")
     else:
         entries = [{"path": "/fixture/" + name} for name in names] + [{"path": None}]
+        if mode == "rex":
+            entries.append({"path": "/fixture/rex", "sourceType": "local"})
         if mode.startswith("xcode"):
             for name in ("apple-current", "apple-retired"):
                 entries.append({"path": "/fixture/" + name, "sourceType": "local",
@@ -119,7 +121,7 @@ elif args[0] == "add":
         sys.exit(10)
     if "--json" in args:
         entries = [{"status": "installed", "path": "/fixture/" + name}
-                   for name in ("apple-current", "apple-new")]
+                   for name in (["rex"] if mode == "rex" else ["apple-current", "apple-new"])]
         if mode == "xcode-partial":
             entries[-1] = {"status": "skipped", "name": "apple-new"}
         if mode != "xcode-no-output":
@@ -288,6 +290,35 @@ elif args[0] != "remove":
                    for call in calls), calls
     assert ["remove", "undeclared", "-g", "--yes"] in calls, calls
 
+    # Export Rex's embedded skill through the OpenCode-only project path.
+    rex_prefix = (
+        '{{- $group := list -}}{{- range includeTemplate "skills/providers" . | fromJson -}}'
+        '{{- if eq .source "rex://skill" -}}{{- $group = append $group . -}}{{- end -}}{{- end -}}'
+        '{{- $_ := set .skills "provider_groups" (dict "local" $group) -}}'
+        '{{- $_ := set .skills "agents" (list "amp") -}}'
+        '{{- $_ := set .tools "amp" (dict) -}}{{- $_ := set .tools "rex" (dict) -}}'
+    )
+    rex = bins / "rex"
+    rex.write_text(
+        "#!/bin/sh\n"
+        "[ \"$*\" = \"--autostart=false skill setup --project --agent opencode\" ] || exit 9\n"
+        "mkdir -p .agents/skills/rex\n"
+        "printf '%s\n' 'embedded rex skill' > .agents/skills/rex/SKILL.md\n"
+    )
+    rex.chmod(0o755)
+    for enabled in (True, False):
+        gate = "" if enabled else '{{- $_ := set .tools "rex" (dict "when" (dict "enabled" false)) -}}'
+        result = capture(root, ["execute-template"], stdin=rex_prefix + gate + setup_template)
+        assert result.returncode == 0, result.stderr
+        script.write_text(result.stdout)
+        result, calls = run("rex")
+        assert result.returncode == 0, result.stderr
+        installs = [call for call in calls if call[0] == "add"]
+        expected = ["add", str(sandbox / ".cache/rex/skill-export/.agents/skills/rex"),
+                    "--global", "--yes", "--json", "--skill", "rex", "--agent", "amp"]
+        assert installs == ([expected] if enabled else []), calls
+        assert (["remove", "rex", "-g", "--yes"] in calls) != enabled
+        assert not any(call[0] == "update" for call in calls)
     # Alias forwards scope, selected names and exit status without interpreting locks.
     short_script = sandbox / "shortcut.zsh"
     short_script.write_text(shortcut + "\nups nested\n")

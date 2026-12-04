@@ -114,28 +114,27 @@ with tempfile.TemporaryDirectory() as tmp:
     source = home / ".agent/hooks/pre/plugin.ts"
     source.parent.mkdir(parents=True)
     source.write_text("OldType from old-package\n")
-    lifecycle = {
+    item = {
+        "tool": "agent",
         "post_install": {
-            "agent": {
-                "move": {
-                    "from": ".agent/hooks/pre/plugin.ts",
-                    "to": ".agent/extensions/plugin.ts",
-                },
-                "replacements": [
-                    ["OldType", "NewType"],
-                    ["old-package", "new-package"],
-                ],
-            }
-        }
+            "move": {
+                "from": ".agent/hooks/pre/plugin.ts",
+                "to": ".agent/extensions/plugin.ts",
+            },
+            "replacements": [
+                ["OldType", "NewType"],
+                ["old-package", "new-package"],
+            ],
+        },
     }
-    engine.post_install(lifecycle, {"tool": "agent"}, roots)
+    engine.post_install(item, roots)
     target = home / ".agent/extensions/plugin.ts"
     assert target.read_text() == "NewType from new-package\n"
     assert not source.exists()
 
     source.unlink(missing_ok=True)
     with contextlib.redirect_stdout(io.StringIO()) as stdout:
-        engine.post_install(lifecycle, {"tool": "agent"}, roots)
+        engine.post_install(item, roots)
     assert stdout.getvalue() == ""
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -153,7 +152,6 @@ with tempfile.TemporaryDirectory() as tmp:
         "owner": "owner",
         "lifecycle": {
             "label": "Owner",
-            "binary": sys.executable,
             "install": [sys.executable, "-c", install_script],
         },
         "targets": [

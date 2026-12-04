@@ -2,14 +2,12 @@
 
 {{- /* Termio settings.json uses dotted keys as literals, not nested objects.
        Only pin choices we care about so Ghostty-inherited font/theme stay unset. */ -}}
+{{- $disabled := list "hermes" "claudeCode" "kimi" "antigravity" -}}
+{{- if not (includeTemplate "tool/enabled" (merge (dict "tool" "amp") .) | fromJson) -}}
+  {{- $disabled = append $disabled "amp" -}}
+{{- end -}}
 {{- $managed := dict
-  "agents.disabled" (list
-    "hermes"
-    "claudeCode"
-    "kimi"
-    "antigravity"
-    "amp"
-  )
+  "agents.disabled" $disabled
   "agents.hooksEnabled" true
   "agents.sessionControlEnabled" true
   "appearance.fontSize" 16

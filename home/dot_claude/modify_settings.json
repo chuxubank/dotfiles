@@ -112,12 +112,10 @@
 {{- end -}}
 {{- if $rtk -}}
   {{- $_ := set $managed "hooks" $hooks -}}
-{{- else -}}
-  {{- $remove = append $remove "hooks" -}}
 {{- end -}}
 {{- includeTemplate "config/merge" (dict
   "format" "json"
-  "input" (dig "stdin" "" .chezmoi)
+  "input" (includeTemplate "config/rex-session-start" (merge (dict "agent" "claude") .))
   "managed" $managed
   "remove" $remove
 ) -}}

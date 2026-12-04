@@ -14,8 +14,12 @@ changes:
 2. **Mux layer** — Herdr, Zellij, and Luvus own workspaces, mux tabs, and panes.
 3. **Prefix layer** — mux structural commands use `Ctrl+;` as the prefix.
 
+Rex is both layers in one client and keeps that client's defaults. It is
+not on the shared prefix. See [Rex](rex.md).
+
 - [Ghostty](ghostty.md)
 - [WezTerm](wezterm.md)
+- [Rex](rex.md)
 - [Herdr](herdr.md)
 - [Zellij](zellij.md)
 - [Luvus](luvus.md)

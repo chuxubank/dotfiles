@@ -1,0 +1,32 @@
+{{- /* Preserve hook order: Codex remembers approvals by position. */ -}}
+{{- $config := fromJson (default "{}" (trim (dig "stdin" "" .chezmoi))) -}}
+{{- $enabled := includeTemplate "tool/enabled" (merge (dict "tool" "rex") .) | fromJson -}}
+{{- $agent := .agent -}}
+{{- $prefix := printf "/bin/sh -c 'rex __internal session-start --agent %s " $agent -}}
+{{- $hooks := dig "hooks" dict $config -}}
+{{- $groups := list -}}
+{{- $found := false -}}
+{{- range $group := dig "SessionStart" list $hooks -}}
+  {{- $entries := list -}}
+  {{- $removed := false -}}
+  {{- range $entry := dig "hooks" list $group -}}
+    {{- if hasPrefix $prefix (dig "command" "" $entry) -}}
+      {{- if or (not $enabled) $found -}}{{- $removed = true -}}{{- continue -}}{{- end -}}
+      {{- $found = true -}}
+    {{- end -}}
+    {{- $entries = append $entries $entry -}}
+  {{- end -}}
+  {{- if $removed -}}
+    {{- if not $entries }}{{ continue }}{{ end -}}
+    {{- $_ := set $group "hooks" $entries -}}
+  {{- end -}}
+  {{- $groups = append $groups $group -}}
+{{- end -}}
+{{- if and $enabled (not $found) -}}
+  {{- $hook := dict "type" "command" "command" (print $prefix "--feature-session-naming=false 2>/dev/null || true'") "timeout" 5 -}}
+  {{- if eq $agent "codex" }}{{ $_ := set $hook "statusMessage" "Loading Rex terminal context" }}{{ end -}}
+  {{- $groups = append $groups (dict "hooks" (list $hook)) -}}
+{{- end -}}
+{{- if $groups }}{{ $_ := set $hooks "SessionStart" $groups }}{{ else }}{{ $_ := unset $hooks "SessionStart" }}{{ end -}}
+{{- if $hooks }}{{ $_ := set $config "hooks" $hooks }}{{ else }}{{ $_ := unset $config "hooks" }}{{ end -}}
+{{- toJson $config -}}

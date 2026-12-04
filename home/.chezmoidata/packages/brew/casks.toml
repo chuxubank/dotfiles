@@ -81,6 +81,7 @@ casks = [
   { name = "pen", owner = "pen" },
   "postman",
   "raycast",
+  { name = "rex-app", owner = "rex" },
   "sf-symbols",
   "shortcat",
   "squirrel-app",

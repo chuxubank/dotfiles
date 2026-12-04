@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schemas/integrations.schema.json
 # Shared target-agent roots for conservative empty-directory cleanup.
 integration_agents:
+  amp: ".config/amp"
   claude-code: ".claude"
   codex: ".codex"
   cursor: ".cursor"
@@ -16,13 +17,11 @@ integration_owners:
   herdr:
     lifecycle:
       label: Herdr
-      binary: herdr
       install: [herdr, integration, install, "{args}"]
       uninstall: [herdr, integration, uninstall, "{args}"]
       uninstall_disabled: true
       skip_errors: ["not found"]
-      uninstall_all: [pi, omp, claude, codex, copilot, devin, droid, kimi,
-        opencode, kilo, hermes, qodercli, cursor, mastracode, antigravity-cli, grok]
+      uninstall_extra: [omp, devin, droid, kimi, kilo, hermes, qodercli, mastracode]
       cleanup:
         needles: [herdr-agent-state.sh, herdr-agent-state.ts, herdr-agent-state.js]
         standalone:
@@ -68,7 +67,6 @@ integration_owners:
   orca:
     lifecycle:
       label: Orca
-      setup: false
       cleanup:
         needles: [.orca/agent-hooks/, ORCA_AGENT_HOOK_, "@orca-managed"]
         command_fields: [command, bash]
@@ -101,7 +99,6 @@ integration_owners:
     lifecycle:
       label: RTK
       os: [android, darwin, linux]
-      binary: rtk
       install: [rtk, init, "{args}"]
       uninstall: [rtk, init, "{args}", --uninstall]
       skip_errors: ["no such file", "not found"]
@@ -159,6 +156,7 @@ integration_owners:
       cleanup:
         needles: [termio-hooks, "termio agent report", "Application Support/termio"]
         standalone:
+          amp: [.config/amp/plugins/termio.ts]
           grok: [.grok/hooks/termio.json]
           opencode: [.config/opencode/plugin/termio.js]
           pi: [.pi/agent/extensions/termio.js]
@@ -166,8 +164,8 @@ integration_owners:
           claude-code: [.claude/settings.json]
           codex: [.codex/hooks.json]
           cursor: [.cursor/hooks.json]
-        extras: [.config/amp/plugins/termio.ts]
     targets:
+      - tool: amp
       - tool: claude-code
       - tool: codex
       - tool: cursor
@@ -179,37 +177,15 @@ integration_owners:
     lifecycle:
       label: Worktrunk
       os: [android, darwin, linux]
-      binary: wt
       install: [wt, config, plugins, "{args}", install, --yes]
       uninstall: [wt, config, plugins, "{args}", uninstall, --yes]
       uninstall_disabled: true
       skip_errors: ["not found", "no such file", "unrecognized subcommand"]
-      target_env:
-        pi:
-          PI_CODING_AGENT_DIR: "~/.pi/agent"
-          PI_PROFILE: null
-          OMP_PROFILE: null
-        omp:
-          PI_CODING_AGENT_DIR: null
-          PI_CONFIG_DIR: null
-          PI_PROFILE: null
-          OMP_PROFILE: null
       cleanup:
         standalone:
           pi:
             - .pi/agent/extensions/worktrunk.ts
             - .pi/agent/hooks/pre/worktrunk.ts
-      post_install:
-        pi:
-          move:
-            from: .pi/agent/hooks/pre/worktrunk.ts
-            to: .pi/agent/extensions/worktrunk.ts
-          replacements:
-            - ['import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks"', 'import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"']
-            - [HookAPI, ExtensionAPI]
-    # Worktrunk's `pi` plugin writes hooks/pre/worktrunk.ts (OMP layout).
-    # Earendil Pi renamed hooks/ to extensions/, so the runner relocates
-    # that file to ~/.pi/agent/extensions/worktrunk.ts after install.
     targets:
       - tool: claude-code
         args: ["claude"]
@@ -231,11 +207,28 @@ integration_owners:
           contains: ["Worktrunk activity tracking plugin for OpenCode"]
       - tool: omp
         args: ["pi"]
+        env:
+          PI_CODING_AGENT_DIR: null
+          PI_CONFIG_DIR: null
+          PI_PROFILE: null
+          OMP_PROFILE: null
         installed:
           path: .omp/agent/hooks/pre/worktrunk.ts
           contains: ["Worktrunk activity tracking hook for Pi / oh-my-pi", "HookAPI"]
+      # Worktrunk emits its Pi plugin in OMP's layout and API.
       - tool: pi
         args: ["pi"]
+        env:
+          PI_CODING_AGENT_DIR: "~/.pi/agent"
+          PI_PROFILE: null
+          OMP_PROFILE: null
+        post_install:
+          move:
+            from: .pi/agent/hooks/pre/worktrunk.ts
+            to: .pi/agent/extensions/worktrunk.ts
+          replacements:
+            - ['import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks"', 'import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"']
+            - [HookAPI, ExtensionAPI]
         installed:
           path: .pi/agent/extensions/worktrunk.ts
           contains: ["Worktrunk activity tracking hook for Pi / oh-my-pi", "ExtensionAPI"]

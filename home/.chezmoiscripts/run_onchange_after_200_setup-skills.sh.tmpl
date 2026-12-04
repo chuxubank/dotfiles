@@ -122,6 +122,17 @@ reconcile_skills() {
   local listing name agent result snapshot_names
   local needs_install=false
 
+  if [[ $source == rex://skill ]]; then
+    # The hook-free project export keeps Rex out of the user's agent trees.
+    # Use a stable source path because skills records it in the global lock.
+    local project="$HOME/.cache/rex/skill-export"
+    mkdir -p "$project" || return 1
+    (cd "$project" && rex --autostart=false skill setup --project --agent opencode) || return 1
+    source="$project/.agents/skills/rex"
+    [[ -s "$source/SKILL.md" ]] || return 1
+    mode=snapshot
+  fi
+
   if [[ $mode == snapshot ]] && (( ${patterns[(Ie)*]} )); then
     names=('*')
   else
@@ -188,6 +199,7 @@ fi
       {{- continue -}}
     {{- end -}}
     {{- $source = joinPath $plugin "skills" -}}
+
   {{- end -}}
   {{- $patterns := $skill.name -}}
   {{- if not (kindIs "slice" $patterns) -}}{{- $patterns = list $patterns -}}{{- end }}

@@ -1,0 +1,4 @@
+{{- if includeTemplate "tool/enabled" (merge (dict "tool" "rex") .) | fromJson -}}
+#!/bin/sh
+exec "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex" "$@"
+{{- end }}

@@ -45,6 +45,14 @@ bin/artemis-mcp
 .cursor/rules/artemis.mdc
 {{- end }}
 
+{{- /* Use the existing Amp settings file. On a fresh install create settings.json. */ -}}
+{{- $ampDir := joinPath .chezmoi.destDir ".config/amp" }}
+{{- if and (stat (joinPath $ampDir "settings.jsonc")) (not (stat (joinPath $ampDir "settings.json"))) }}
+.config/amp/settings.json
+{{- else }}
+.config/amp/settings.jsonc
+{{- end }}
+
 {{- includeTemplate "tool/disabled-ignore" . }}
 
 {{- if eq .host_env "ci" }}

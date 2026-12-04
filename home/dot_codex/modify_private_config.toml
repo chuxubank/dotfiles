@@ -105,7 +105,6 @@
   "model" $model
   "model_reasoning_effort" $cfg.reasoning_effort
   "model_catalog_json" (joinPath $.chezmoi.homeDir ".codex" "model-catalog.json")
-  "mcp_servers" $servers
   "marketplaces" $marketplaces
   "personality" "pragmatic"
   "features" (dict
@@ -119,10 +118,6 @@
     "status_line" $statusLine
   )
 -}}
-{{- /* `mcp_servers` is merged, not replaced, so the Codex app can keep
-       injecting its own servers (computer-use, node_repl). Merging never
-       deletes, so servers retired from mcp.yaml linger in the existing
-       config forever and stay enabled. Prune them explicitly. */ -}}
 {{- $remove := list -}}
 {{- /* Explicit `[features].multi_agent` warns on startup and only selects
        the V1 fallback, which stays on by default. Merge never drops an
@@ -131,15 +126,24 @@
 {{- if not (hasKey $marketplaces "xcode") -}}
   {{- $remove = append $remove "marketplaces.xcode" -}}
 {{- end -}}
-{{- range $key := includeTemplate "mcp/retired" . | fromJson -}}
-  {{- $remove = append $remove (printf "mcp_servers.%s" $key) -}}
-{{- end -}}
 {{- if $modelProvider -}}
   {{- $_ := set $managed "model_provider" $modelProvider -}}
 {{- else -}}
   {{- $remove = append $remove "model_provider" -}}
 {{- end -}}
-{{- $replace := dict "projects" $projects -}}
+{{- /* The desktop app configures this server for browser and computer use. */ -}}
+{{- $input := dig "stdin" "" .chezmoi -}}
+{{- if and (eq .chezmoi.os "darwin") (trim $input) (not (hasKey $servers "node_repl")) -}}
+  {{- $node := dig "mcp_servers" "node_repl" dict ($input | fromToml) -}}
+  {{- range $apps := list "/Applications" (joinPath .chezmoi.homeDir "Applications") -}}
+    {{- range $app := list "Codex.app" "ChatGPT.app" -}}
+      {{- if eq (index $node "command") (joinPath $apps $app "Contents/Resources/cua_node/bin/node_repl") -}}
+        {{- $_ := set $servers "node_repl" $node -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $replace := dict "projects" $projects "mcp_servers" $servers -}}
 {{- if gt (len $modelProviders) 0 -}}
   {{- $_ := set $replace "model_providers" $modelProviders -}}
 {{- else -}}
@@ -171,7 +175,7 @@
 
 {{ includeTemplate "config/merge" (dict
   "format" "toml"
-  "input" (dig "stdin" "" .chezmoi)
+  "input" $input
   "managed" $managed
   "replace" $replace
   "remove" $remove

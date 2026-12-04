@@ -52,6 +52,9 @@ def check_integrations():
         if unknown_targets:
             fail(scope, f"{owner}: unknown targets {sorted(unknown_targets)}")
         for target in spec["targets"]:
+            agent = target["tool"]
+            if "post_install" in target:
+                check_agent_paths(owner, "post_install.move", {agent: target["post_install"]["move"].values()})
             probe = target.get("installed")
             if probe and not below(probe["path"], agents[target["tool"]]):
                 fail(
@@ -71,21 +74,6 @@ def check_integrations():
             "cleanup.marked_files",
             {agent: [rule["path"] for rule in rules] for agent, rules in marked.items()},
         )
-
-        for field in ("target_env", "post_install"):
-            unknown = set(lifecycle.get(field, {})) - set(target_names)
-            if unknown:
-                fail(scope, f"{owner}.{field}: non-target agents {sorted(unknown)}")
-
-        for agent, rule in lifecycle.get("post_install", {}).items():
-            move = rule["move"]
-            for field in ("from", "to"):
-                if not below(move[field], agents[agent]):
-                    fail(
-                        scope,
-                        f"{owner}.post_install.{agent}.{field}: "
-                        f"{move[field]!r} is outside {agents[agent]!r}",
-                    )
 
     print("ok integration semantics")
 

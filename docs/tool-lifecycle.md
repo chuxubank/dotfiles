@@ -52,7 +52,14 @@ credentials; cleanup requires an explicit declaration below.
 `scripts/test-tool-setup.py` exercises the shared executor with offline secret
 readers and CLI stubs. Validation must not configure real accounts.
 
-## Xcode skill snapshots
+## Local skill snapshots
+
+Rex embeds its skill in the CLI. The skills installer asks Rex to export it
+into a cached project using its hook-free OpenCode target, then distributes
+that snapshot to the enabled agents. Claude Code and Codex load Rex session
+context through their hook files.
+
+### Xcode skill snapshots
 
 The native Xcode plugin/extension is declared for Codex, Claude Code, and Gemini CLI. The remaining agents use the Xcode provider in `home/.chezmoidata/skills/providers.yaml`, which follows the active Xcode selected by `xcrun`. Its resolved export path is part of the rendered `setup-skills` script: after switching or upgrading Xcode, the next apply reruns `skills add` even for skills already installed. Local snapshots do not go through `skills update`. If the export is unavailable, the previous snapshots are kept. The normal agent enablement rules still apply; enabling another configured agent changes the rendered install targets.
 

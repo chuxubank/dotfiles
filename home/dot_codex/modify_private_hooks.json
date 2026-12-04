@@ -1,0 +1,3 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- $config := includeTemplate "config/rex-session-start" (merge (dict "agent" "codex") .) | fromJson -}}
+{{- if $config }}{{ $config | toPrettyJson }}{{ end -}}
