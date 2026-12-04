@@ -11,15 +11,18 @@
        as alt+. registers in /hotkeys yet never fires, so the chords must be
        letters. M-p is OMP's own selectTemporary by default, moved to M-S-m
        next to model.select on M-m. Session rename is C-M-r so Ctrl+R stays
-       reverse search. Unbind app.exit so Ctrl+D never quits. Double Ctrl+C
-       still exits. /tree filter chords (M-d/t/u/l/a) are hardcoded in the
+       reverse search. Leave app.exit unset. Ctrl+D is upstream's exit
+       chord, and the same chord on deleteCharForward deletes while the
+       draft has text, so an empty composer still exits. A leftover
+       app.exit: [] would stop that. omit drops the literal key;
+       config/merge remove cannot, because dots are nested paths. Double
+       Ctrl+C still exits. /tree filter chords (M-d/t/u/l/a) are hardcoded in the
        overlay, not keybinding ids, so they cannot be remapped here. Pi is
        rebound to the same Alt set. */ -}}
-{{- includeTemplate "config/merge" (dict
+{{- $merged := includeTemplate "config/merge" (dict
   "format" "yaml"
   "input" (dig "stdin" "" .chezmoi)
   "managed" (dict
-    "app.exit" (list)
     "tui.editor.cursorUp" (list "up" "ctrl+p")
     "tui.editor.cursorDown" (list "down" "ctrl+n")
     "tui.editor.cursorLeft" (list "left" "ctrl+b")
@@ -34,4 +37,5 @@
     "app.model.selectTemporary" "alt+shift+m"
     "app.session.rename" "ctrl+alt+r"
   )
-) -}}
+) | fromYaml -}}
+{{- omit $merged "app.exit" | toYaml -}}
