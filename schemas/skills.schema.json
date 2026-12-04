@@ -91,6 +91,11 @@
         "source": { "$ref": "#/$defs/string" },
         "owner": { "$ref": "#/$defs/string" },
         "full_depth": { "type": "boolean" },
+        "except": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/string" }
+        },
         "when": { "$ref": "#/$defs/when" }
       }
     }

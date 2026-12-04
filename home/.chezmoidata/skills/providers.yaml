@@ -73,17 +73,16 @@ skills:
         source: stablyai/orca
         owner: orca
 
+      # pstack replaces this set. The sources stay declared so they remain off.
       - name: "*"
         source: mattpocock/skills/skills/productivity
         when:
-          disabled:
-            tool: claude-code
+          enabled: false
 
       - name: "*"
         source: mattpocock/skills/skills/engineering
         when:
-          disabled:
-            tool: claude-code
+          enabled: false
 
       - name: sim-use
         source: lycorp-jp/sim-use/skills
@@ -173,6 +172,13 @@ skills:
 
       - name: swiftui-design-skill
         source: wholiver/swiftui-design-skill
+
+      # Cursor keeps its local plugin. Claude uses pstack@cursor-plugins.
+      - name: "*"
+        source: backnotprop/pstack
+        when:
+          disabled:
+            tool: [claude-code, cursor]
 
     20-android:
       - name: android-project

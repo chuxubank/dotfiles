@@ -22,6 +22,7 @@ providers = [
     },
     {"name": ["*", "category-*", "category-a"], "source": "fixture/repo/categories"},
     {"name": "download", "source": "https://fixture.invalid/SKILL.md"},
+    {"name": "*", "except": ["tdd"], "source": "fixture/pstack"},
 ]
 prefix = (
     '{{- $_ := set . "skills" (dict "agents" (list "fixture-agent") '
@@ -92,7 +93,7 @@ import sys
 args = sys.argv[1:]
 with open(os.environ["MOCK_LOG"], "a") as log:
     log.write(json.dumps(args) + "\\n")
-names = ["direct", "nested", "category-a", "category-b", "download", "external", "undeclared"]
+names = ["direct", "nested", "category-a", "category-b", "download", "alpha", "external", "undeclared"]
 mode = os.environ.get("MOCK_MODE", "ok")
 if args[0] == "list":
     if mode == "inventory-failure":
@@ -115,7 +116,10 @@ if args[0] == "list":
 elif args[0] == "add" and "--list" in args:
     if mode == "resolve-failure":
         sys.exit(9)
-    print("│    category-a\\n│    category-b")
+    if "fixture/pstack" in args:
+        print("│    alpha\\n│    tdd")
+    else:
+        print("│    category-a\\n│    category-b")
 elif args[0] == "add":
     if mode in ("install-failure", "xcode-add-failure"):
         sys.exit(10)
@@ -172,11 +176,13 @@ elif args[0] != "remove":
         "category-a",
         "category-b",
         "download",
+        "alpha",
     ]
     assert expected in calls, calls
     assert ["remove", "undeclared", "-g", "--yes"] in calls, calls
     assert not any(call[0] == "remove" and "external" in call for call in calls), calls
     assert not any(call[0] == "add" and "--list" not in call for call in calls), calls
+    assert not any("tdd" in call for call in calls), calls
 
     result, calls = run("missing")
     assert result.returncode == 0, result.stderr

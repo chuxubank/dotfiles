@@ -33,6 +33,12 @@ plugins:
 
       - name: mattpocock-skills
         source: mattpocock-skills@mattpocock
+        when:
+          enabled: false
+
+      # Generated Claude harness from cursor/plugins, not the skills-manager mirror.
+      - name: pstack
+        source: pstack@cursor-plugins
 
       - name: skill-creator
         source: skill-creator@claude-plugins-official

@@ -35,6 +35,7 @@
 
 {{- $githubMarketplaces := dict
   "anthropic-agent-skills" "anthropics/skills"
+  "cursor-plugins" "cursor/plugins"
   "mattpocock" "mattpocock/skills"
   "openai-codex" "openai/codex-plugin-cc"
 -}}
