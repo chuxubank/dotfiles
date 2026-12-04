@@ -102,6 +102,8 @@ if args[0] == "list":
         names.remove("nested")
     if mode == "missing-category":
         names.remove("category-b")
+    if mode == "missing-alpha":
+        names.remove("alpha")
     if mode == "invalid-agent" and "--agent" in args:
         print("{}")
     else:
@@ -117,7 +119,9 @@ elif args[0] == "add" and "--list" in args:
     if mode == "resolve-failure":
         sys.exit(9)
     if "fixture/pstack" in args:
-        print("│    alpha\\n│    tdd")
+        if mode != "all-excluded":
+            print("│    alpha")
+        print("│    tdd")
     else:
         print("│    category-a\\n│    category-b")
 elif args[0] == "add":
@@ -183,6 +187,20 @@ elif args[0] != "remove":
     assert not any(call[0] == "remove" and "external" in call for call in calls), calls
     assert not any(call[0] == "add" and "--list" not in call for call in calls), calls
     assert not any("tdd" in call for call in calls), calls
+
+    result, calls = run("missing-alpha")
+    assert result.returncode == 0, result.stderr
+    assert [call for call in calls if call[0] == "add" and "--list" not in call] == [
+        ["add", "fixture/pstack", "--global", "--yes", "--skill", "alpha", "--agent", "fixture-agent"]
+    ], calls
+
+    result, calls = run("all-excluded")
+    assert result.returncode == 0, result.stderr
+    assert not any(call[0] == "add" and "--list" not in call for call in calls), calls
+    assert [call for call in calls if call[0] == "update"] == [
+        [name for name in expected if name != "alpha"]
+    ], calls
+    assert ["remove", "alpha", "-g", "--yes"] in calls, calls
 
     result, calls = run("missing")
     assert result.returncode == 0, result.stderr

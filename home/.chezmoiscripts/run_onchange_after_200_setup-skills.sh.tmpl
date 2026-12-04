@@ -118,17 +118,8 @@ skill_has_agent() {
 reconcile_skills() {
   local mode=$1 source=$2 full_depth=$3
   shift 3
-  local -a except=()
-  if [[ ${1-} == --except ]]; then
-    shift
-    while [[ $# -gt 0 && $1 != -- ]]; do
-      except+=("$1")
-      shift
-    done
-    [[ ${1-} == -- ]] && shift
-  fi
   local -a patterns=("$@") names skill_args
-  local listing name agent result snapshot_names excluded
+  local listing name agent result snapshot_names
   local needs_install=false
 
   if [[ $source == rex://skill ]]; then
@@ -147,25 +138,12 @@ reconcile_skills() {
   else
     listing=$(resolve_skill_names "$source" "$full_depth" "${patterns[@]}") || return 1
     names=(${(f)listing})
-    if (( ${#except[@]} )); then
-      local -a filtered=()
-      local candidate skip
-      for candidate in "${names[@]}"; do
-        skip=false
-        for excluded in "${except[@]}"; do
-          if [[ $candidate == "$excluded" ]]; then
-            skip=true
-            break
-          fi
-        done
-        [[ $skip == false ]] && filtered+=("$candidate")
-      done
-      names=("${filtered[@]}")
-    fi
     if (( ! ${#names[@]} )); then
       print -u2 -- "No skills matched ${patterns[*]} in $source"
       return 1
     fi
+    names=("${(@)names:|except}")
+    (( ${#names[@]} )) || return 0
   fi
 
   if [[ $full_depth == true ]]; then
@@ -227,9 +205,9 @@ fi
   {{- end -}}
   {{- $patterns := $skill.name -}}
   {{- if not (kindIs "slice" $patterns) -}}{{- $patterns = list $patterns -}}{{- end }}
-  {{- $except := dig "except" (list) $skill }}
 agents=({{ range $agents }} {{ . | shellQuote }}{{ end }})
-if ! reconcile_skills {{ $mode }} {{ $source | shellQuote }} {{ dig "full_depth" false $skill }}{{ if $except }} --except{{ range $except }} {{ . | shellQuote }}{{ end }} --{{ end }}{{ range $patterns }} {{ . | shellQuote }}{{ end }}; then
+except=({{ range dig "except" (list) $skill }} {{ . | shellQuote }}{{ end }})
+if ! reconcile_skills {{ $mode }} {{ $source | shellQuote }} {{ dig "full_depth" false $skill }}{{ range $patterns }} {{ . | shellQuote }}{{ end }}; then
   print -u2 -- {{ printf "Could not reconcile skills from %s; skipping undeclared-skill cleanup" $source | shellQuote }}
   cleanup_enabled=false
   had_errors=true
