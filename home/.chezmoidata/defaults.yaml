@@ -87,3 +87,31 @@ defaults:
       dictationInsertionDestination: insert
       dictationHistoryEnabled: false
       dictationSoundsEnabled: true
+
+  # Preferences only. Sessions, windows, and this machine's server identity
+  # stay with Rex.
+  rex:
+    domain: com.superlogical.rex
+    owner: rex
+    keys:
+      Workspace.cursorShader: comet
+      Workspace.cursorShadersEnabled: true
+      Workspace.darkThemeID: roasted-umber
+      Workspace.interfaceStyle: useTheme
+      Workspace.launchKeyboardLayoutID: com.apple.keylayout.ABC
+      Workspace.lightThemeID: sunlit-parchment
+      Workspace.sidebarPosition: left
+      Workspace.sidebarShowsActivity: false
+      Workspace.smoothResizeEnabled: true
+      Workspace.tabBarEdge: top
+      Workspace.tabIconTintMode: off
+      Workspace.tabStyle: vertical
+      Workspace.terminalCursorStyle: block
+      Workspace.terminalCustomSchemeLinks: ask
+      Workspace.terminalFontName: JetBrains Mono
+      Workspace.terminalFontPointSize: 14
+      Workspace.terminalOptionKeyBehavior: leftActsAsAlt
+      Workspace.terminalSmoothScrolling: true
+      rex.agents.names-sessions: true
+      rex.client.remoteControl: true
+      rex.server.automatic-restart-enabled: true
