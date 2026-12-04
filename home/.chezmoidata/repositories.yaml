@@ -276,6 +276,27 @@ repositories:
         host_env: [ci]
 
   - path: [workspace, example]
+    dest: herdr
+    url: https://github.com/herdrdev/herdr
+    refresh_period: 24h
+    branch: master
+    when: *non_ci
+
+  - path: [workspace, example]
+    dest: herdr-app
+    url: https://github.com/herdrdev/herdr-app
+    refresh_period: 24h
+    branch: master
+    when: *non_ci
+
+  - path: [workspace, example]
+    dest: herdr-core
+    url: https://github.com/herdrdev/herdr-core
+    refresh_period: 24h
+    branch: master
+    when: *non_ci
+
+  - path: [workspace, example]
     dest: Android/nowinandroid
     url: https://github.com/android/nowinandroid.git
     refresh_period: 168h
