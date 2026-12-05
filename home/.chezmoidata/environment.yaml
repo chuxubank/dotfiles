@@ -70,6 +70,18 @@ environment:
         - homePath: [tool, raycast]
           suffix: [scripts]
 
+    # install-cli links ~/.cap/bin/cap and appends to ~/.zshrc. This variable
+    # stops that edit. The shim is a managed symlink; this entry is the PATH.
+    - tool: cap
+      when:
+        enabled:
+          os: [darwin]
+      variables:
+        CAP_NO_MODIFY_PATH:
+          literal: "1"
+      path:
+        - home: [.cap, bin]
+
     - tool: android
       variables:
         ANDROID_HOME:
