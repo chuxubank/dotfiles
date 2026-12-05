@@ -170,6 +170,45 @@ assert set(result["providers"]) == {"other"}
 assert result["enabled_models"] == ["other/*"]
 assert result["model"] == "other/model" and result["default_models"]["task"] == "other/model"
 
+# A published model list skips a missing id and continues to the next
+# candidate, including another model on the same alias. `:effort` is not part
+# of the id. models: false and a missing cache do not invent an empty list.
+data = copy.deepcopy(fixture)
+data["default_providers"] = ["gateway", "other"]
+data["providers"]["gateway"]["models"] = ["grok/kept", "cursor/next"]
+data["tools"]["fixture"]["default_models"] = {"smol": [
+    "gateway/grok/kept", "gateway/cursor/next", "other/model",
+]}
+assert render(data)["default_models"]["smol"] == "gateway/grok/kept"
+data["providers"]["gateway"]["models"] = ["cursor/next"]
+data["tools"]["fixture"]["default_models"]["smol"][0] = "gateway/grok/kept:low"
+assert render(data)["default_models"]["smol"] == "gateway/cursor/next"
+data["providers"]["gateway"]["models"] = False
+assert render(data)["default_models"]["smol"] == "gateway/grok/kept:low"
+cache = Path(tempfile.mkdtemp()) / "models.json"
+cache.write_text(json.dumps({"data": [{"id": "cursor/next"}]}))
+data = copy.deepcopy(fixture)
+data["default_providers"] = ["gateway"]
+data["providers"]["gateway"]["models_cache"] = "fixture-models"
+data["tools"]["fixture"]["model"] = [
+    "gateway/grok/kept", "gateway/cursor/next:medium", "other/absent",
+]
+template = (
+    context_overlay({
+        "llm": data,
+        "path": {"cache": {"fixture-models": str(cache)}},
+    }, clear=("llm",))
+    + '{{- includeTemplate "llm/tool-config" (mergeOverwrite $ctx (dict "tool" "fixture")) -}}'
+)
+cached_result = capture(root, ["execute-template"], stdin=template)
+assert cached_result.returncode == 0, cached_result.stderr
+cached = json.loads(cached_result.stdout)
+assert cached["model"] == "gateway/cursor/next:medium", cached["model"]
+cache.unlink()
+missing = capture(root, ["execute-template"], stdin=template)
+assert missing.returncode == 0, missing.stderr
+assert json.loads(missing.stdout)["model"] == "gateway/grok/kept"
+
 # Invalid effective refs fail early, including inherited OpenRouter aliases.
 data = copy.deepcopy(fixture)
 data["default_providers"] = ["missing"]

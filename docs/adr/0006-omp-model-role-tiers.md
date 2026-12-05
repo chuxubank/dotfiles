@@ -10,7 +10,9 @@ company work. The obvious fix is a host conditional in
 split the decision across two files.
 
 Roles instead take candidate lists, and `llm/pick-model` selects the first entry
-whose provider alias resolved on this host. The IV aliases already carry
+whose provider alias resolved on this host. When that alias has a model list, the
+id must be in it, so a gateway that drops one upstream model continues to the next
+candidate. An alias with no list still matches on the alias alone. The IV aliases already carry
 `when.enabled.host_env: [iv]`, so listing an IV entry first and a subscription
 entry second expresses both tiers in one place with no conditional: on `iv` the
 IV entry wins, elsewhere it fails to resolve and the fallback takes over. This

@@ -1,14 +1,29 @@
-{{- /* llm/pick-model — Pick first model from list whose provider alias resolved.
-        Input: dict "models" <list> "providers" <dict>
+{{- /* llm/pick-model — Pick the first candidate that can be selected.
+        Input: dict "models" <list>
+                    "providers" <alias set>
+                    "catalogs" <alias → id set> (optional)
         Output: chosen model string
 
-        If no alias resolves, take the last candidate. */ -}}
+        The alias must have resolved. When that alias has a model list, the
+        upstream id must be in it; `:effort` is not part of the id. An alias
+        with no list matches on the alias alone. If nothing matches, take
+        the last candidate. */ -}}
 {{- $chosen := "" -}}
+{{- $catalogs := default dict (index . "catalogs") -}}
+{{- $efforts := dict "none" true "minimal" true "low" true "medium" true "high" true "xhigh" true "max" true "thinking" true -}}
 {{- range $m := .models -}}
   {{- if not $chosen -}}
     {{- $selection := includeTemplate "llm/split-model" (dict "model" $m "providers" $.providers) | fromJson -}}
     {{- if $selection.provider -}}
-      {{- $chosen = $m -}}
+      {{- $catalog := index $catalogs $selection.provider -}}
+      {{- $id := $selection.model -}}
+      {{- $parts := splitList ":" $id -}}
+      {{- if and (gt (len $parts) 1) (index $efforts (last $parts)) -}}
+        {{- $id = join ":" (initial $parts) -}}
+      {{- end -}}
+      {{- if or (not $catalog) (hasKey $catalog $id) -}}
+        {{- $chosen = $m -}}
+      {{- end -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}

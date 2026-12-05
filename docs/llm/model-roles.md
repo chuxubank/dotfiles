@@ -24,13 +24,16 @@ model.
    exclusions and protocol compatibility. The merge order is in
    [provider resolution](providers.md).
 2. Expand shared model aliases in each candidate.
-3. Keep the first candidate whose provider alias resolved. Rendering does
-   not probe availability and does not fail over when a request fails.
+3. Keep the first candidate whose provider alias resolved. When that alias
+   has a model list, the upstream id must be in it. `:effort` is not part of
+   the id. An alias with no list, including a client that owns its catalog,
+   matches on the alias alone. A missing cache is not an empty list.
+   Rendering does not make a request and does not fail over when one fails.
 4. The tool template writes that model into its native config.
 
 An inherited provider only makes models available. Prefer it by placing a
-qualified reference in the candidate list. Disabling that provider continues
-through the remaining candidates.
+qualified reference in the candidate list. Disabling that provider, or
+dropping the id from its list, continues through the remaining candidates.
 
 For a new session, the wrappers for `pi`, `omp`, `opencode`, `grok`,
 `goose`, `copilot`, and `codex` then choose in this order:

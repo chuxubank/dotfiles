@@ -9,7 +9,7 @@
          small_model_id — selected small model with its provider alias removed
          reasoning_effort — string (if set)
          default_models — map of role -> model id (if set); a role may list
-                          candidates and the first available provider wins
+                          candidates and the first selectable one wins
          cycle_order — role names for the model switcher (if set)
          enabled_models — model patterns for the selection pool (if set)
          providers   — map of alias -> resolved provider:
@@ -384,10 +384,30 @@
   {{- end -}}
 {{- end }}
 {{- $_ := set $result "providers" $providers -}}
-{{- /* pick-model and split-model only test alias membership. includeTemplate
-       cost grows with its argument, so hand them a keys-only set. */ -}}
+{{- /* split-model only tests alias membership. includeTemplate cost grows
+       with its argument, so hand it a keys-only set. modelLists is the id set
+       for aliases that published one: an explicit models list, or a readable
+       cache. models: false and a missing cache stay unconstrained. No HTTP. */ -}}
 {{- $aliasSet := dict -}}
-{{- range $alias, $_ := $providers -}}{{- $_ := set $aliasSet $alias true -}}{{- end -}}
+{{- $modelLists := dict -}}
+{{- range $alias, $resolved := $providers -}}
+  {{- $_ := set $aliasSet $alias true -}}
+  {{- $declared := index $resolved "models" -}}
+  {{- $ids := dict -}}
+  {{- if eq (kindOf $declared) "bool" -}}
+  {{- else if eq (kindOf $declared) "slice" -}}
+    {{- range $id := $declared -}}{{- $_ := set $ids (toString $id) true -}}{{- end -}}
+  {{- else if eq (kindOf $declared) "map" -}}
+    {{- range $id, $_ := $declared -}}{{- $_ := set $ids $id true -}}{{- end -}}
+  {{- else -}}
+    {{- $cacheFile := default "" (index $resolved "cache_file") -}}
+    {{- if and $cacheFile (exec "test" "-s" $cacheFile) -}}
+      {{- $fetched := includeTemplate "llm/fetch-models" (dict "type" (index $resolved "type") "base_url" (index $resolved "base_url") "cache_file" $cacheFile "name" $alias "auth_key" "") | fromJson -}}
+      {{- range $id, $_ := $fetched -}}{{- $_ := set $ids $id true -}}{{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if gt (len $ids) 0 -}}{{- $_ := set $modelLists $alias $ids -}}{{- end -}}
+{{- end -}}
 
 {{- if hasKey $toolCfg "enabled_models" }}
   {{- $patterns := $toolCfg.enabled_models -}}
@@ -428,7 +448,7 @@
     {{- range $candidate := $toolCfg.model -}}
       {{- $models = append $models (includeTemplate "llm/resolve-model-alias" (dict "model" $candidate "aliases" $modelAliases)) -}}
     {{- end -}}
-    {{- $model = includeTemplate "llm/pick-model" (dict "models" $models "providers" $aliasSet) -}}
+    {{- $model = includeTemplate "llm/pick-model" (dict "models" $models "providers" $aliasSet "catalogs" $modelLists) -}}
   {{- else -}}
     {{- $model = includeTemplate "llm/resolve-model-alias" (dict "model" $model "aliases" $modelAliases) -}}
   {{- end -}}
@@ -445,7 +465,7 @@
     {{- range $candidate := $toolCfg.small_model -}}
       {{- $smallModels = append $smallModels (includeTemplate "llm/resolve-model-alias" (dict "model" $candidate "aliases" $modelAliases)) -}}
     {{- end -}}
-    {{- $smallModel = includeTemplate "llm/pick-model" (dict "models" $smallModels "providers" $aliasSet) -}}
+    {{- $smallModel = includeTemplate "llm/pick-model" (dict "models" $smallModels "providers" $aliasSet "catalogs" $modelLists) -}}
   {{- else -}}
     {{- $smallModel = includeTemplate "llm/resolve-model-alias" (dict "model" $smallModel "aliases" $modelAliases) -}}
   {{- end -}}
@@ -455,8 +475,8 @@
   {{- $_ := set $result "small_model_id" $selection.model -}}
 {{- end -}}
 
-{{- /* Resolve default_models roles: string → use as-is, list → pick first
-       candidate whose provider alias resolved for this tool. */ -}}
+{{- /* Resolve default_models roles: string → use as-is, list → pick the
+       first candidate this tool can select. */ -}}
 {{- if hasKey $toolCfg "default_models" -}}
   {{- $roles := dict -}}
   {{- range $role, $spec := $toolCfg.default_models -}}
@@ -466,7 +486,7 @@
       {{- range $candidate := $spec -}}
         {{- $candidates = append $candidates (includeTemplate "llm/resolve-model-alias" (dict "model" $candidate "aliases" $modelAliases)) -}}
       {{- end -}}
-      {{- $picked = includeTemplate "llm/pick-model" (dict "models" $candidates "providers" $aliasSet) -}}
+      {{- $picked = includeTemplate "llm/pick-model" (dict "models" $candidates "providers" $aliasSet "catalogs" $modelLists) -}}
     {{- else -}}
       {{- $picked = includeTemplate "llm/resolve-model-alias" (dict "model" $picked "aliases" $modelAliases) -}}
     {{- end -}}
