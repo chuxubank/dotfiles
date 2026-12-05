@@ -12,6 +12,7 @@
                           candidates and the first selectable one wins
          cycle_order — role names for the model switcher (if set)
          enabled_models — model patterns for the selection pool (if set)
+         path_models — withPathModels only: supported directory references mapped to resolved ids
          providers   — map of alias -> resolved provider:
            name      — provider key in llm.providers
            base_url  — string
@@ -65,7 +66,7 @@
                                                     entry is deep-merged on top
 */ -}}
 {{- $tool := .tool -}}
-{{- $toolCfg := index .llm.tools $tool -}}
+{{- $toolCfg := default dict (index .llm.tools $tool) -}}
 {{- $llmProviders := .llm.providers -}}
 {{- $modelAliases := default dict .llm.models -}}
 {{- $result := dict -}}
@@ -401,12 +402,29 @@
     {{- range $id, $_ := $declared -}}{{- $_ := set $ids $id true -}}{{- end -}}
   {{- else -}}
     {{- $cacheFile := default "" (index $resolved "cache_file") -}}
-    {{- if and $cacheFile (exec "test" "-s" $cacheFile) -}}
+    {{- if and $resolved.base_url $cacheFile (exec "test" "-s" $cacheFile) -}}
       {{- $fetched := includeTemplate "llm/fetch-models" (dict "type" (index $resolved "type") "base_url" (index $resolved "base_url") "cache_file" $cacheFile "name" $alias "auth_key" "") | fromJson -}}
       {{- range $id, $_ := $fetched -}}{{- $_ := set $ids $id true -}}{{- end -}}
+      {{- $_ := set $modelLists $alias $ids -}}
     {{- end -}}
   {{- end -}}
-  {{- if gt (len $ids) 0 -}}{{- $_ := set $modelLists $alias $ids -}}{{- end -}}
+  {{- if or (kindIs "slice" $declared) (kindIs "map" $declared) -}}{{- $_ := set $modelLists $alias $ids -}}{{- end -}}
+{{- end -}}
+
+{{- $withPaths := default false (index . "withPathModels") -}}
+{{- if $withPaths -}}
+  {{- $paths := dict -}}
+  {{- range $rule := index .llm "path_models" -}}
+    {{- $model := includeTemplate "llm/resolve-model-alias" (dict "model" $rule.model "aliases" $modelAliases) -}}
+    {{- if not (regexMatch "^[^/]+/.+" $model) -}}{{- fail (printf "directory model %s must be alias/id" $rule.model) -}}{{- end -}}
+    {{- if and (eq $tool "amp") (not (regexMatch "^magpie/[^/]+/.+" $model)) -}}{{- continue -}}{{- end -}}
+    {{- $chosen := includeTemplate "llm/pick-model" (dict "models" (list $model) "providers" $aliasSet "catalogs" $modelLists "strict" true) -}}
+    {{- if $chosen -}}
+      {{- $provider := index $providers (first (splitList "/" $chosen)) -}}
+      {{- if or (ne $tool "copilot") $provider.base_url -}}{{- $_ := set $paths $rule.model $chosen -}}{{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $_ := set $result "path_models" $paths -}}
 {{- end -}}
 
 {{- if hasKey $toolCfg "enabled_models" }}
@@ -448,7 +466,7 @@
     {{- range $candidate := $toolCfg.model -}}
       {{- $models = append $models (includeTemplate "llm/resolve-model-alias" (dict "model" $candidate "aliases" $modelAliases)) -}}
     {{- end -}}
-    {{- $model = includeTemplate "llm/pick-model" (dict "models" $models "providers" $aliasSet "catalogs" $modelLists) -}}
+    {{- $model = includeTemplate "llm/pick-model" (dict "models" $models "providers" $aliasSet "catalogs" $modelLists "strict" (and (eq $tool "copilot") $withPaths)) -}}
   {{- else -}}
     {{- $model = includeTemplate "llm/resolve-model-alias" (dict "model" $model "aliases" $modelAliases) -}}
   {{- end -}}

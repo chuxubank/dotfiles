@@ -36,7 +36,7 @@ qualified reference in the candidate list. Disabling that provider, or
 dropping the id from its list, continues through the remaining candidates.
 
 For a new session, the wrappers for `pi`, `omp`, `opencode`, `grok`,
-`goose`, `copilot`, and `codex` then choose in this order:
+`goose`, `copilot`, `codex`, and `amp` then choose in this order:
 
 1. Argv that already selects a session: `--model` or `--provider`, resume,
    continue, session, fork, `--help`, `--version`, or a subcommand. The
@@ -50,19 +50,22 @@ For a new session, the wrappers for `pi`, `omp`, `opencode`, `grok`,
    directory; otherwise it is the working directory. `model` is the
    qualified id; each rule's `paths` groups directory prefixes sharing it.
    Entries are `path.toml` key lists; `[chezmoi, workingTree]` names this
-   source checkout.
+   source checkout. The selected prefix uses the same provider and model-list
+   checks as the tool default. If the client cannot use that rule, it takes
+   its normal startup default, even when a broader directory also matches.
    Pi, OMP, OpenCode and Grok use the qualified catalog key directly.
    Goose splits only the first slash into its native provider id and the
    intact upstream model id; custom providers use the reserved
    `custom_chezmoi_` namespace. Copilot selects the alias's BYOK endpoint.
    Codex splits the same reference into `-c model_provider` and `-c model`.
+   Amp drops the `magpie` alias and passes the remaining id to `--model`.
+   Amp skips directory rules for other connections.
    Each wrapper inserts that tool's approval bypass unless argv already sets
    one. Goose sets `GOOSE_MODE=auto` only when it is unset. Pi has no bypass
    flag. The flag list is in `llm/path-model-wrapper`.
    It keeps the single `model_catalog_json`; that file is not filtered by
    provider, so it lists the rendered provider and every directory-selected
-   provider, and slugs cannot overlap. A path alias Codex has not enabled
-   fails the launch. `exec` and `review` are new sessions; `exec resume` and
+   provider, and slugs cannot overlap. `exec` and `review` are new sessions; `exec resume` and
    `exec fork` are not. `-C` / `--cd` selects the directory. The desktop app
    does not use this wrapper.
    These native spellings belong to the adapters, not directory rules.
@@ -71,14 +74,15 @@ For a new session, the wrappers for `pi`, `omp`, `opencode`, `grok`,
    rendered default remains. Codex then keeps the rendered provider. The
    catalog file stays the same either way.
 
-The wrapper does not change other OMP roles or Pi's separate lists. An
-unknown id, or a Copilot alias that did not resolve, fails the launch. The
-real binary's absolute path skips the wrapper. So does a checkout outside
+The wrapper only selects the primary model for a new session. The real
+binary's absolute path skips the wrapper. So does a checkout outside
 the prefixes, including `path.data.worktree`.
 
-OMP keeps `update.auto` off. A self-update replaces the `omp` it finds on
-`PATH`, and that file is this wrapper, so the update installs the standalone
-binary over it.
+Bun upgrades OMP with the other global packages. `~/bin/omp` links to the
+launcher under `~/.local/libexec/omp/bin`. OMP checks two levels above the
+resolved executable for `manager.json`, so that manifest directs `omp update`
+to Bun. The agent config disables background self-updates. Plugin upgrades
+use OMP's own plugin commands.
 
 Pi selects its primary model, session-title model, subagent model, and
 web-search summary model from separate lists in `pi.yaml`. OMP exposes

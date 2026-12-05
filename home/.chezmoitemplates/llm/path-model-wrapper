@@ -3,9 +3,10 @@
        llm.path_models: paths is a list of path.toml key lists that share
        one provider-qualified model. [chezmoi, workingTree] names this
        source checkout without copying chezmoi's own location. Goose translates that reference to
-       its native provider/model flags. ${aliases} expand. */ -}}
+       its native provider/model flags. Amp drops a magpie alias and passes the
+       remaining id to --model. ${aliases} expand. */ -}}
 {{- $tool := .tool -}}
-{{- $known := dict "pi" "bun" "omp" "bun" "opencode" "bun" "copilot" "bun" "grok" "brew" "goose" "brew" "codex" "bun" -}}
+{{- $known := dict "pi" "bun" "omp" "bun" "opencode" "bun" "copilot" "bun" "grok" "brew" "goose" "brew" "codex" "bun" "amp" "bun" -}}
 {{- if not (hasKey $known $tool) -}}
   {{- fail (printf "llm/path-model-wrapper: unsupported tool %s" $tool) -}}
 {{- end -}}
@@ -16,6 +17,7 @@
 {{- else -}}
   {{- $bin = joinPath .path.usr "bin" $tool -}}
 {{- end -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "withPathModels" true) .) | fromJson -}}
 {{- $rules := list -}}
 {{- $seen := dict -}}
 {{- range $rule := default (list) $.llm.path_models -}}
@@ -26,11 +28,7 @@
   {{- if or (not $paths) (ne (kindOf $paths) "slice") -}}
     {{- fail "llm/path-model-wrapper: paths must be a list of path.toml key lists" -}}
   {{- end -}}
-  {{- $raw := $rule.model -}}
-  {{- $model := includeTemplate "llm/resolve-model-alias" (dict "model" $raw "aliases" $.llm.models) -}}
-  {{- if not (regexMatch "^[^/]+/.+" $model) -}}
-    {{- fail (printf "llm/path-model-wrapper: %s must be alias/id" $raw) -}}
-  {{- end -}}
+  {{- $model := default "" (index $cfg.path_models $rule.model) -}}
   {{- range $path := $paths -}}
     {{- if or (not $path) (ne (kindOf $path) "slice") -}}
       {{- fail "llm/path-model-wrapper: each paths entry must be a path.toml key list" -}}
@@ -72,7 +70,6 @@ emulate -L zsh
 typeset -r PATH_MODEL_TOOL={{ $tool | quote }}
 typeset -r PATH_MODEL_BIN={{ $bin | quote }}
 typeset -r PATH_MODEL_BUN={{ joinPath .chezmoi.homeDir .path.tool.bun "bin/bun" | quote }}
-typeset -r PATH_MODEL_KIND={{ if eq $tool "goose" }}"goose"{{ else if eq $tool "codex" }}"codex"{{ else }}"front"{{ end }}
 typeset -r PATH_MODEL_CWD={{ if or (eq $tool "omp") (eq $tool "grok") }}1{{ else }}0{{ end }}
 {{- if eq $tool "omp" }}
 typeset -r PATH_MODEL_COMMANDS_FILE={{ joinPath .chezmoi.homeDir .path.tool.bun "install/global/node_modules/@oh-my-pi/pi-coding-agent/src/cli-commands.ts" | quote }}
@@ -141,11 +138,15 @@ PATH_MODEL_COMMAND_FALLBACK=(
 PATH_MODEL_LAUNCH=(exec e review)
 PATH_MODEL_BYPASS=(--yolo)
 PATH_MODEL_BYPASS_SEEN=(--yolo --dangerously-bypass-approvals-and-sandbox)
-typeset -gA PATH_MODEL_CODEX_PROVIDER_OK
-{{- range $alias := includeTemplate "llm/codex-catalog-providers" . | fromJson }}
-path_model_codex_alias={{ $alias | quote }}
-PATH_MODEL_CODEX_PROVIDER_OK[$path_model_codex_alias]=1
-{{- end }}
+{{- else if eq $tool "amp" }}
+PATH_MODEL_COMMAND_FALLBACK=(
+  version logout account login orb portal net profile runner clone git-setup
+  files top last l report-bug report diagnostics threads t thread tools tool
+  plugins plugin skill skills permissions permission mcp config domains
+  projects spaces space boxes oauth-clients secrets svc usage update up
+  completions
+)
+PATH_MODEL_LAUNCH=()
 {{- else }}
 PATH_MODEL_COMMAND_FALLBACK=()
 PATH_MODEL_LAUNCH=()
@@ -158,7 +159,6 @@ typeset -ga PLAN_ARGS
 typeset -g PATH_MODEL_COPILOT_ALIAS=""
 typeset -g PATH_MODEL_COPILOT_ID=""
 {{ if eq $tool "copilot" }}
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "copilot") .) | fromJson -}}
 {{- $passField := joinPath .chezmoi.homeDir "bin" "pass-field" -}}
 typeset -gA PATH_MODEL_COPILOT_URL PATH_MODEL_COPILOT_TYPE PATH_MODEL_COPILOT_WIRE PATH_MODEL_COPILOT_AUTH{{ println }}
 {{- range $alias, $p := $cfg.providers }}
@@ -241,14 +241,10 @@ path_model_for() { path_model_pick "$1"; }
 # 0 when this argv must keep the tool's own model selection.
 # On 1, REPLY is the directory to match when the CLI names one.
 path_model_skip() {
-  if [[ $PATH_MODEL_KIND == goose ]]; then
-    path_model_skip_goose "$@"
-    return
-  fi
-  if [[ $PATH_MODEL_KIND == codex ]]; then
-    path_model_skip_codex "$@"
-    return
-  fi
+  case $PATH_MODEL_TOOL in
+    goose) path_model_skip_goose "$@"; return ;;
+    codex) path_model_skip_codex "$@"; return ;;
+  esac
   local -a args=("$@")
   local i=1 arg
   REPLY=""
@@ -256,7 +252,23 @@ path_model_skip() {
     arg=$args[i]
     [[ $arg == -- ]] && break
     case $arg in
-      --model|--model=*|-m|-m=*|--provider|--provider=*|--help|-h|--version|-v|--list-models|--list-models=*|--export|--export=*)
+      --model|--model=*|-m|-m=*|--help|-h|--version|-v)
+        return 0
+        ;;
+{{- if eq $tool "amp" }}
+      --mode|--mode=*|-V)
+        return 0
+        ;;
+      --settings-file|--log-level|--log-file|--mcp-config|--effort|--features|--executor|--runner-dir|--runner-id|--attach|--profile|--title|--label|-l|--space|--visibility|--plugin-ready-timeout)
+        (( i < $#args )) || return 0
+        (( i++ ))
+        ;;
+      -x|-ox|--execute)
+        # The optional prompt can have the same name as a subcommand.
+        [[ -n ${args[i+1]-} && ${args[i+1]} != -* ]] && (( i++ ))
+        ;;
+{{- else }}
+      --provider|--provider=*|--list-models|--list-models=*|--export|--export=*)
         return 0
         ;;
       --continue|-c|--resume|-r|--resume=*|--restore|--restore=*|--session|--session=*|--session-id|--session-id=*|--fork|--fork=*|--from-claude|--from-codex|--connect|--connect=*)
@@ -283,6 +295,7 @@ path_model_skip() {
             ;;
         esac
         ;;
+{{- end }}
       @*)
         ;;
       -*)
@@ -417,11 +430,6 @@ path_model_codex_plan() {
   shift
   provider=${model%%/*}
   id=${model#*/}
-  if [[ -z ${PATH_MODEL_CODEX_PROVIDER_OK[$provider]-} ]]; then
-    PLAN_SKIP=2
-    PLAN_ARGS=("$provider")
-    return 0
-  fi
   id=${id//\\/\\\\}
   id=${id//\"/\\\"}
   PLAN_ARGS=(
@@ -470,23 +478,21 @@ path_model_plan() {
     model=$PATH_MODEL_DEFAULT
   fi
   [[ -z $model ]] && return 0
-  if [[ $PATH_MODEL_KIND == codex ]]; then
+  if [[ $PATH_MODEL_TOOL == codex ]]; then
     path_model_codex_plan "$model" "$@"
     return 0
   fi
   if [[ $PATH_MODEL_TOOL == copilot ]]; then
     local alias=${model%%/*} id=${model#*/}
-    if [[ $model != */* || -z ${PATH_MODEL_COPILOT_URL[$alias]-} ]]; then
-      PLAN_SKIP=2
-      PLAN_ARGS=("$model")
-      return 0
-    fi
+    [[ -n ${PATH_MODEL_COPILOT_URL[$alias]-} ]] || return 0
     PATH_MODEL_COPILOT_ALIAS=$alias
     PATH_MODEL_COPILOT_ID=$id
     PLAN_ARGS=(--model "$id" "$@")
     return 0
   fi
-  if [[ $PATH_MODEL_KIND == goose ]]; then
+  if [[ $PATH_MODEL_TOOL == amp ]]; then
+    model=${model#*/}
+  elif [[ $PATH_MODEL_TOOL == goose ]]; then
     provider=${model%%/*}
     model=${model#*/}
     if [[ $provider != (openai|anthropic|ollama|openrouter) ]]; then
@@ -534,10 +540,6 @@ path_model_apply_defaults() {
 
 path_model_main() {
   path_model_plan "$@"
-  if (( PLAN_SKIP == 2 )); then
-    print -u2 -- "$PATH_MODEL_TOOL: llm provider is not enabled for $PLAN_ARGS[1]"
-    exit 1
-  fi
   path_model_copilot_export
   path_model_apply_defaults
   exec "$PATH_MODEL_BIN" "${PLAN_ARGS[@]}"

@@ -269,6 +269,7 @@ render(data, error='unknown set "missing"')
 for host in ("iv", "personal", "ci"):
     template = r'''
 {{- $ctx := mergeOverwrite (deepCopy .) (dict "host_env" HOST) -}}
+{{- range $name := list "iv" "magpie" -}}{{- $_ := set (index $ctx.llm.providers $name) "models" false -}}{{- end -}}
 {{- $result := dict -}}
 {{- range $tool, $_ := $ctx.llm.tools -}}
   {{- $cfg := includeTemplate "llm/tool-config" (mergeOverwrite (deepCopy $ctx) (dict "tool" $tool)) | fromJson -}}

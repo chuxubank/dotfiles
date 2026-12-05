@@ -7,6 +7,7 @@ Expected models are the resolved llm.path_models entries, not a copied id.
 import atexit
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -21,7 +22,7 @@ assert zsh, "zsh is required"
 
 
 def run(template, error=None):
-    result = capture(root, ["execute-template"], stdin=template)
+    result = capture(root, ["execute-template"], stdin=template, env={"CI": "true"})
     if error:
         assert result.returncode != 0 and error in result.stderr, result.stderr
         return ""
@@ -29,11 +30,13 @@ def run(template, error=None):
     return result.stdout
 
 
-def render(tool):
+def render(tool, overlay=""):
+    # Pin provider availability independently of the machine's caches and pass store.
     template = (
-        '{{- includeTemplate "llm/path-model-wrapper" (mergeOverwrite (deepCopy .) (dict "tool" '
-        + json.dumps(tool)
-        + ")) -}}"
+        '{{- $ctx := mergeOverwrite (deepCopy .) (dict "host_env" "iv" "tool" ' + json.dumps(tool) + ') -}}'
+        '{{- $_ := set $ctx.llm.providers.magpie "base_url" "https://magpie.example" -}}'
+        '{{- range $name := list "iv" "magpie" -}}{{- $_ := set (index $ctx.llm.providers $name) "models" false -}}{{- end -}}'
+        + overlay + '{{- includeTemplate "llm/path-model-wrapper" $ctx -}}'
     )
     return run(template)
 
@@ -221,7 +224,7 @@ if f"PATH_MODEL_COPILOT_URL[{personal_provider}]" in copilot:
     assert copilot_lines[3].startswith("https://")
     assert "pass-field" in copilot_lines[4] and "gateway-key" in copilot_lines[4]
 else:
-    assert copilot_lines == ["2", personal]
+    assert copilot_lines == ["0", ""]
 
 opencode_skip = zsh_eval(
     opencode,
@@ -292,17 +295,9 @@ codex_lines = codex_plan.splitlines()
 separator = codex_lines.index("---")
 launch, rest = codex_lines[:separator], codex_lines[separator + 1 :]
 assert rest == ["1", "---", "1", "---", "0", "-C", "/tmp", "exec", "elsewhere", "---", "1"]
-if f'path_model_codex_alias="{personal_provider}"' in codex:
-    assert launch == [
-        "0",
-        "-c",
-        f'model_provider="{personal_provider}"',
-        "-c",
-        f'model="{personal_id}"',
-        "fix the bug",
-    ]
-else:
-    assert launch == ["2", personal_provider]
+assert launch == [
+    "0", "-c", f'model_provider="{personal_provider}"', "-c", f'model="{personal_id}"', "fix the bug",
+]
 yolo = zsh_eval(
     codex,
     r"""
@@ -369,3 +364,50 @@ assert goose_plan.splitlines() == [
     "---",
     "1",
 ]
+
+amp = render("amp")
+for args, skip in [
+    ([], False),
+    (["fix the bug"], False),
+    (["-x", "login"], False),
+    (["--title", "config", "-x", "fix the bug"], False),
+    (["login"], True),
+    (["threads", "continue"], True),
+    (["--model", "other/model"], True),
+    (["--mode", "high"], True),
+]:
+    plan = zsh_eval(
+        amp,
+        f"cd {shlex.quote(chezmoi_prefix)}\npath_model_plan {shlex.join(args)}\n"
+        'print -rl -- "$PLAN_SKIP" "${PLAN_ARGS[@]}"',
+    ).splitlines()
+    expected = ["1", *args] if skip else ["0", "--model", personal_id, *args]
+    assert plan == expected, (args, plan)
+
+amp_iv = zsh_eval(
+    amp,
+    f'path_model_for() {{ path_model_pick {shlex.quote(iv_prefix)}; }}\n'
+    'path_model_plan\nprint -rl -- "$PLAN_SKIP" "${PLAN_ARGS[@]}"',
+)
+assert amp_iv.splitlines() == ["0"]
+assert bypass("amp", ["hi"]) == ["hi"]
+
+# Compare an unsupported rule with a launch outside all prefixes. Copilot
+# still selects its normal BYOK default. Goose needs a session subcommand.
+for tool in ("pi", "omp", "opencode", "grok", "goose", "copilot", "codex", "amp"):
+    wrapper = render(tool, """
+        {{- $_ := set $ctx.llm.providers.magpie "models" (list "vendor/default") -}}
+        {{- $_ := set (index $ctx.llm.tools "copilot") "model" (list "magpie/vendor/default") -}}
+        {{- $_ := set $ctx.llm "path_models" (list
+          (dict "paths" (list (list "chezmoi" "workingTree")) "model" "magpie/vendor/missing")
+          (dict "paths" (list (list "workspace" "iv")) "model" "unknown/vendor/default")) -}}
+    """)
+    launch = "session prompt" if tool == "goose" else "prompt"
+    expected = ["--model", "vendor/default", "prompt"] if tool == "copilot" else launch.split()
+    for directory in (chezmoi_prefix, iv_prefix, "/tmp"):
+        args = zsh_eval(
+            wrapper,
+            f'path_model_for() {{ path_model_pick {shlex.quote(directory)}; }}\n'
+            f'path_model_plan {launch}\n' 'print -rl -- "${PLAN_ARGS[@]}"',
+        ).splitlines()
+        assert args == expected, (tool, directory, args)

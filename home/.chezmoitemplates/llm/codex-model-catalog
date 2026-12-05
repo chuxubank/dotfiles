@@ -44,7 +44,7 @@
 {{- $effortAlias := dict "light" "low" "extra_high" "xhigh" -}}
 
 {{- $models := list -}}
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "codex") .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "codex" "withPathModels" true) .) | fromJson -}}
 {{- $sessionEffort := "" -}}
 {{- if hasKey $cfg "reasoning_effort" -}}
   {{- $sessionEffort = trim (toString $cfg.reasoning_effort) -}}
@@ -52,8 +52,8 @@
 {{- $wanted := dict -}}
 {{- $defaultProvider := default "openai" $cfg.model_provider -}}
 {{- if $defaultProvider -}}{{- $_ := set $wanted $defaultProvider true -}}{{- end -}}
-{{- range $alias := includeTemplate "llm/codex-catalog-providers" . | fromJson -}}
-  {{- $_ := set $wanted $alias true -}}
+{{- range $model := $cfg.path_models -}}
+  {{- $_ := set $wanted (first (splitList "/" $model)) true -}}
 {{- end -}}
 
 {{- /* 1. Built-in OpenAI catalog. The on-disk cache tracks server updates;

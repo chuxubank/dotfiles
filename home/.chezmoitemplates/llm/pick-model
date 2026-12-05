@@ -7,7 +7,7 @@
         The alias must have resolved. When that alias has a model list, the
         upstream id must be in it; `:effort` is not part of the id. An alias
         with no list matches on the alias alone. If nothing matches, take
-        the last candidate. */ -}}
+        the last candidate unless strict selection requests an empty result. */ -}}
 {{- $chosen := "" -}}
 {{- $catalogs := default dict (index . "catalogs") -}}
 {{- $efforts := dict "none" true "minimal" true "low" true "medium" true "high" true "xhigh" true "max" true "thinking" true -}}
@@ -21,12 +21,12 @@
       {{- if and (gt (len $parts) 1) (index $efforts (last $parts)) -}}
         {{- $id = join ":" (initial $parts) -}}
       {{- end -}}
-      {{- if or (not $catalog) (hasKey $catalog $id) -}}
+      {{- if or (not (hasKey $catalogs $selection.provider)) (hasKey $catalog $id) -}}
         {{- $chosen = $m -}}
       {{- end -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
-{{- if not $chosen -}}
+{{- if and (not $chosen) (not (index . "strict")) -}}
   {{- range .models -}}{{- $chosen = . -}}{{- end -}}
 {{- end -}}{{- $chosen -}}
