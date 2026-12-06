@@ -204,6 +204,7 @@ mcp:
         timeout: 60
         tool_timeout: 180
     - name: iPhone Use
+      owner: iphone-use
       description: Control a USB-connected physical iPhone through a local WDA runner; includes setup, UI inspection, Unicode input and bounded batch operations.
       when:
         enabled:

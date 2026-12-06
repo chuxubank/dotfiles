@@ -502,6 +502,15 @@ tools:
   playwright:
     when: *disabled
 
+  # Local WDA runner and its checkout are disabled by default; enable this
+  # switch explicitly when iPhone automation is needed.
+  iphone-use:
+    when: *disabled
+    purge:
+      - paths:
+          - "bin/iphone-use-mcp"
+      - ".local/share/iphone-use/**"
+
   # Self-hosted daemon that launches the other agent CLIs. The desktop cask
   # ships the binary on darwin; other hosts get @getpaseo/cli from npm.
   paseo:

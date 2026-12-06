@@ -249,6 +249,7 @@ repositories:
     refresh_period: 24h
     branch: main
     depth: 1
+    owner: iphone-use
     when:
       enabled:
         os: darwin

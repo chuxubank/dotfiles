@@ -106,6 +106,7 @@ skills:
 
       - name: [iphone-use, iphone-use-setup]
         source: zhongerxin/iPhone-use
+        owner: iphone-use
         when:
           enabled:
             os: darwin
