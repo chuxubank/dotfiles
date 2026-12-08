@@ -117,7 +117,12 @@ groups = (
     ),
     ("skills.schema.json", sorted((data / "skills").glob("*.yaml"))),
     ("plugins.schema.json", sorted((data / "plugins").glob("*.yaml"))),
-    ("llm-policy.schema.json", sorted((data / "llm").glob("*.yaml"))),
+    (
+        "llm-policy.schema.json",
+        sorted((data / "llm").glob("*.yaml"))
+        + sorted((data / "llm" / "tools").glob("*.yaml"))
+        + sorted((data / "llm" / "catalogs").glob("*.yaml")),
+    ),
 )
 for name, paths in groups:
     if instances(source / "schemas" / name, paths):
@@ -156,7 +161,9 @@ else
 	fi
 	if [ "$schema_status" -eq 0 ]; then
 		check_schema --schemafile "$SOURCE/schemas/llm-policy.schema.json" \
-			--regex-variant python "$SOURCE"/home/.chezmoidata/llm/*.yaml || schema_status=1
+			--regex-variant python "$SOURCE"/home/.chezmoidata/llm/*.yaml \
+			"$SOURCE"/home/.chezmoidata/llm/tools/*.yaml \
+			"$SOURCE"/home/.chezmoidata/llm/catalogs/*.yaml || schema_status=1
 	fi
 	if [ "$schema_status" -eq 0 ]; then
 		check_schema --builtin-schema vendor.github-workflows \

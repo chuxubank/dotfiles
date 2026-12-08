@@ -117,7 +117,7 @@ llm:
   #   Controls model list endpoint path and response parsing.
   #   ollama and opencode only select that fetch; they are not inference protocols.
   #
-  # Per-tool model selection lives in llm/<tool>.yaml.
+  # Per-tool model selection lives in llm/tools/<tool>.yaml.
   provider_conditions:
     disabled: &disabled { enabled: false }
 

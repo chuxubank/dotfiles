@@ -1,9 +1,9 @@
 # Provider resolution
 
 `home/.chezmoidata/llm/common.yaml` owns endpoints, credential references and
-shared provider definitions. Tool files in the same directory declare only
-their additions, overrides and model candidates. Read those files for current
-values; generated agent configs are not the source of truth.
+shared provider definitions. Tool files in `home/.chezmoidata/llm/tools/`
+declare only their additions, overrides and model candidates. Read those
+files for current values; generated agent configs are not the source of truth.
 
 ## Defaults and overrides
 

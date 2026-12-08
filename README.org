@@ -139,7 +139,7 @@ this tool never purges the Trash contents.
 
 OMP resolves named model slots (=default=, =smol=, =slow=, =task=, =advisor=,
 =tiny=) rather than one model. Each is a candidate list in
-[[file:home/.chezmoidata/llm/omp.yaml][home/.chezmoidata/llm/omp.yaml]] whose
+[[file:home/.chezmoidata/llm/tools/omp.yaml][home/.chezmoidata/llm/tools/omp.yaml]] whose
 first entry with a resolvable provider wins, so IV-backed models are used on
 work hosts and personal subscriptions elsewhere. The resolved table for both
 tiers, the roles left deliberately unset, and the subagent overrides are in

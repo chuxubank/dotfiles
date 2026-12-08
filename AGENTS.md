@@ -143,7 +143,7 @@ keep the alias. The rationale is in
 
 ## OMP model roles
 
-`default_models` in `home/.chezmoidata/llm/omp.yaml` owns the role table, and
+`default_models` in `home/.chezmoidata/llm/tools/omp.yaml` owns the role table, and
 `home/dot_omp/private_agent/modify_config.yml` renders it into `modelRoles`.
 Each role is a candidate list resolved by first surviving provider alias: lead
 with an IV entry, which is company-funded and may spend effort freely, and
@@ -182,7 +182,7 @@ discovery already price every served id, including Fast lanes and context
 SKUs (`grok-4.7-500k-fast`, `claude-opus-5-1m`). Overlaying models.dev
 there replaced Cursor's windows with the vendor API's. Pi's `pi-cursor-sdk`
 prices everything at $0, so `llm.catalogs.cursor`
-(`home/.chezmoidata/llm/cursor.yaml`) carries the Cursor rates Pi projects
+(`home/.chezmoidata/llm/catalogs/cursor.yaml`) carries the Cursor rates Pi projects
 onto its ids; Fast rates come only from `fast`. Cursor picker globs live on
 `llm.providers.cursor.enabled_models`. Pi registers that alias only while
 the plugin is enabled, so a disabled plugin writes neither the projected

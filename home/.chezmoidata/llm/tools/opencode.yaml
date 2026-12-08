@@ -1,6 +1,6 @@
-# yaml-language-server: $schema=../../../schemas/llm-policy.schema.json
+# yaml-language-server: $schema=../../../../schemas/llm-policy.schema.json
 llm:
-  # opencode model defaults (llm/opencode.yaml). Providers listed here
+  # opencode model defaults (llm/tools/opencode.yaml). Providers listed here
   # reference llm.providers from llm/common.yaml and override only the auth
   # field used for that endpoint.
   #

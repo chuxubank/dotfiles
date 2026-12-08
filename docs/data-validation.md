@@ -10,7 +10,7 @@ resolver templates. Schema checks do not fetch model catalogs or credentials.
 | `skills.schema.json` | `skills/*.yaml` | agents, external skills, provider groups, owners and conditions |
 | `defaults.schema.json` | `defaults.yaml` | domains, keys, owners, gated values |
 | `plugins.schema.json` | `plugins/*.yaml` | providers/marketplaces, Pi npm trust, mitsupi resource filters |
-| `llm-policy.schema.json` | `llm/*.yaml` | provider defaults/refs, protocol capabilities and exclusions; no direct OpenRouter provider on Pi, OMP, Hermes or OpenCode |
+| `llm-policy.schema.json` | `llm/*.yaml`, `llm/tools/*.yaml`, `llm/catalogs/*.yaml` | provider defaults/refs, protocol capabilities and exclusions; no direct OpenRouter provider on Pi, OMP, Hermes or OpenCode |
 | `integrations.schema.json` | `integrations.yaml` | integration declaration structure |
 | `plugin-managers.schema.json` | `plugin-managers.yaml` | plugin lifecycle manager structure |
 
