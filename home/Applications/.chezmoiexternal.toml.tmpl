@@ -62,4 +62,22 @@
     filter.args = ["-c", {{ `d=$(mktemp -d); trap 'diskutil eject "$d/mnt" >/dev/null 2>&1 || true; rm -rf "$d"' EXIT; cat > "$d/Cindy.dmg"; diskutil image attach --nobrowse --readOnly --mountPoint "$d/mnt" "$d/Cindy.dmg" >/dev/null; COPYFILE_DISABLE=1 tar -C "$d/mnt" -cf - Cindy.app` | quote }}]
 {{- end }}
 {{- end }}
+
+{{- /* ego lite publishes a notarized DMG. Archive only the app: following
+       the framework symlink would unpack it as a second bundle and break
+       the seal. exact drops paths a refresh removed. The app updates
+       itself, so refresh weekly. The CDN names Intel x64, not amd64. */ -}}
+{{- $egoArch := "" -}}
+{{- if eq .chezmoi.arch "arm64" }}{{ $egoArch = "arm64" }}{{ else if eq .chezmoi.arch "amd64" }}{{ $egoArch = "x64" }}{{ end -}}
+{{- if $egoArch }}
+["ego lite.app"]
+    type = "archive"
+    format = "tar"
+    url = {{ printf "https://cdn.ego.app/setup/macos/%s/egolite-fHoqgZ74bOEM.dmg" $egoArch | quote }}
+    exact = true
+    stripComponents = 1
+    refreshPeriod = "168h"
+    filter.command = "/bin/zsh"
+    filter.args = ["-c", {{ `d=$(mktemp -d); trap 'diskutil eject "$d/mnt" >/dev/null 2>&1 || true; rm -rf "$d"' EXIT; cat > "$d/egolite.dmg"; diskutil image attach --nobrowse --readOnly --mountPoint "$d/mnt" "$d/egolite.dmg" >/dev/null; COPYFILE_DISABLE=1 tar -C "$d/mnt" -cf - "ego lite.app"` | quote }}]
+{{- end }}
 {{- end }}
