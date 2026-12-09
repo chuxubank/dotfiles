@@ -4,8 +4,7 @@
 echo "󰯁 Setup proxy with {{ output "git" "-C" (joinPath .chezmoi.homeDir .path.personal.proxy) "rev-parse" "HEAD" }}"
 
 {{ if lookPath "ansible-playbook" }}
-cd {{ joinPath .chezmoi.homeDir .path.personal.proxy }} || exit 1
-ansible-playbook playbook.yml --limit localhost --skip-tags "install"
+make -C {{ joinPath .chezmoi.homeDir .path.personal.proxy }} local
 {{ end }}
 
 {{ end -}}
