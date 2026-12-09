@@ -37,7 +37,7 @@ base = {
     },
 }
 
-def render(path, llm, home, yaml=False, enabled=True, stdin=None, tools=None, error=None):
+def render(path, llm, home, yaml=False, enabled=True, stdin=None, tools=None, error=None, extra=None):
     source = (root / path).read_text()
     declared = {"goose": {"when": {"enabled": enabled}}}
     declared.update(tools or {})
@@ -53,6 +53,8 @@ def render(path, llm, home, yaml=False, enabled=True, stdin=None, tools=None, er
         }]},
         "tools": declared,
     }
+    if extra:
+        data.update(extra)
     # Replace LLM/MCP data outright so no live catalogs or auth are consulted.
     template = (
         context_overlay(data, clear=("llm", "mcp", "tools"))
@@ -324,6 +326,20 @@ def check_codex(home, compaction_llm, model_cache, rows):
         tools={"magpie": {"when": {"enabled": True}}},
     ))
     by_slug = {m["slug"]: m for m in catalog["models"]}
+    assert {m["provider"] for m in catalog["models"]} == {"magpie"}
+    selected = json.loads(render(
+        "home/.chezmoitemplates/llm/codex-model-catalog", codex_llm, home,
+        tools={"magpie": {"when": {"enabled": True}}},
+        extra={"catalogProvider": "magpie"},
+    ))
+    assert {m["slug"] for m in selected["models"]} == set(by_slug)
+    assert {m["provider"] for m in selected["models"]} == {"magpie"}
+    absent = json.loads(render(
+        "home/.chezmoitemplates/llm/codex-model-catalog", codex_llm, home,
+        tools={"magpie": {"when": {"enabled": True}}},
+        extra={"catalogProvider": "not-a-provider"},
+    ))
+    assert absent["models"] == []
     def efforts(slug):
         return [level["effort"] for level in by_slug[slug]["supported_reasoning_levels"]]
     assert efforts("grok/grok-fixture@500k") == ["low", "medium", "high", "xhigh"]

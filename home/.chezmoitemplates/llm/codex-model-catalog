@@ -5,8 +5,9 @@
 
    model_catalog_json REPLACES the bundled catalog for the whole process. It
    is not filtered by model_provider, and an entry cannot choose an endpoint,
-   so every slug in the file must be unique. The file lists the rendered
-   provider plus every provider a directory launch can select. Provider caches
+   so every slug in that file must be unique. Pass catalogProvider to build
+   one provider's file; without it, the file is the rendered provider.
+   Provider caches
    determine which models are available, while data-set metadata enriches those
    entries and is a fallback when no cache has been populated yet.
 
@@ -18,7 +19,7 @@
        model, supports_tools, supports_parallel_tool_calls
 
    slug remains the real API model id. display_name does not repeat the
-   provider; the slug is what keeps two providers apart.
+   provider. Each file is one provider.
 */ -}}
 
 {{- $levelDesc := dict
@@ -49,11 +50,14 @@
 {{- if hasKey $cfg "reasoning_effort" -}}
   {{- $sessionEffort = trim (toString $cfg.reasoning_effort) -}}
 {{- end -}}
+{{- $only := "" -}}
+{{- if hasKey . "catalogProvider" -}}{{- $only = trim (toString (index . "catalogProvider")) -}}{{- end -}}
 {{- $wanted := dict -}}
-{{- $defaultProvider := default "openai" $cfg.model_provider -}}
-{{- if $defaultProvider -}}{{- $_ := set $wanted $defaultProvider true -}}{{- end -}}
-{{- range $model := $cfg.path_models -}}
-  {{- $_ := set $wanted (first (splitList "/" $model)) true -}}
+{{- if $only -}}
+  {{- $_ := set $wanted $only true -}}
+{{- else -}}
+  {{- $defaultProvider := default "openai" $cfg.model_provider -}}
+  {{- if $defaultProvider -}}{{- $_ := set $wanted $defaultProvider true -}}{{- end -}}
 {{- end -}}
 
 {{- /* 1. Built-in OpenAI catalog. The on-disk cache tracks server updates;

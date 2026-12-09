@@ -295,9 +295,36 @@ codex_lines = codex_plan.splitlines()
 separator = codex_lines.index("---")
 launch, rest = codex_lines[:separator], codex_lines[separator + 1 :]
 assert rest == ["1", "---", "1", "---", "0", "-C", "/tmp", "exec", "elsewhere", "---", "1"]
+catalog_dir = zsh_eval(
+    codex,
+    "print -r -- $PATH_MODEL_CODEX_CATALOG_DIR\n",
+).strip()
 assert launch == [
-    "0", "-c", f'model_provider="{personal_provider}"', "-c", f'model="{personal_id}"', "fix the bug",
+    "0", "-c", f'model_provider="{personal_provider}"', "-c", f'model="{personal_id}"',
+    "-c", f'model_catalog_json="{catalog_dir}/{personal_provider}.json"',
+    "fix the bug",
 ]
+iv_provider, iv_id = split_qualified(iv)
+same_provider = zsh_eval(
+    codex,
+    f'path_model_for() {{ print -r -- {json.dumps(iv)}; }}\n'
+    'path_model_plan\nprint -l -- "${PLAN_ARGS[@]}"\n',
+).splitlines()
+assert same_provider == [
+    "-c", f'model_provider="{iv_provider}"', "-c", f'model="{iv_id}"',
+    "-c", f'model_catalog_json="{catalog_dir}/{iv_provider}.json"',
+]
+live_cfg = json.loads(run(
+    '{{- includeTemplate "llm/tool-config" (merge (dict "tool" "codex" "withPathModels" true) .) -}}'
+))
+live_catalog = json.loads(run('{{ includeTemplate "llm/codex-model-catalog" . }}'))
+assert {entry["provider"] for entry in live_catalog["models"]} <= {live_cfg["model_provider"]}
+catalog_root = root / "home/dot_codex/model-catalogs"
+missing = [
+    alias for alias in live_cfg["providers"]
+    if not (catalog_root / f"{alias}.json.tmpl").is_file()
+]
+assert not missing, missing
 yolo = zsh_eval(
     codex,
     r"""

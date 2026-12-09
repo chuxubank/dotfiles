@@ -189,6 +189,11 @@ typeset -r PATH_MODEL_DEFAULT={{ $cfg.model | quote }}
 {{- else }}
 typeset -r PATH_MODEL_DEFAULT=""
 {{- end }}
+{{- if eq $tool "codex" }}
+typeset -r PATH_MODEL_CODEX_CATALOG_DIR={{ joinPath .chezmoi.homeDir ".codex/model-catalogs" | quote }}
+{{- else }}
+typeset -r PATH_MODEL_CODEX_CATALOG_DIR=""
+{{- end }}
 
 path_model_load_commands() {
   (( PATH_MODEL_COMMANDS_LOADED )) && return 0
@@ -426,15 +431,19 @@ path_model_project_pins() {
 }
 
 path_model_codex_plan() {
-  local model=$1 provider id
+  local model=$1 provider id catalog
   shift
   provider=${model%%/*}
   id=${model#*/}
   id=${id//\\/\\\\}
   id=${id//\"/\\\"}
+  catalog=$PATH_MODEL_CODEX_CATALOG_DIR/${provider}.json
+  catalog=${catalog//\\/\\\\}
+  catalog=${catalog//\"/\\\"}
   PLAN_ARGS=(
     -c "model_provider=\"${provider}\""
     -c "model=\"${id}\""
+    -c "model_catalog_json=\"${catalog}\""
     "$@"
   )
 }

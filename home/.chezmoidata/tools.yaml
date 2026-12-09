@@ -167,6 +167,12 @@ tools:
     remove:
       - ".codex/config.toml"
       - ".codex/model-catalog.json"
+      - ".codex/model-catalogs/huggingface.json"
+      - ".codex/model-catalogs/iv.json"
+      - ".codex/model-catalogs/iv-cc.json"
+      - ".codex/model-catalogs/iv-codex.json"
+      - ".codex/model-catalogs/magpie.json"
+      - ".codex/model-catalogs/openai.json"
     purge:
       - ".codex/**"
 

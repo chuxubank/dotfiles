@@ -57,22 +57,22 @@ For a new session, the wrappers for `pi`, `omp`, `opencode`, `grok`,
    Goose splits only the first slash into its native provider id and the
    intact upstream model id; custom providers use the reserved
    `custom_chezmoi_` namespace. Copilot selects the alias's BYOK endpoint.
-   Codex splits the same reference into `-c model_provider` and `-c model`.
-   Amp drops the `magpie` alias and passes the remaining id to `--model`.
-   Amp skips directory rules for other connections.
+   Codex splits the same reference into `-c model_provider`, `-c model`, and
+   `-c model_catalog_json` for that provider's pre-rendered catalog. The
+   files are described in [providers.md](providers.md). Amp drops the `magpie`
+   alias and passes the
+   remaining id to `--model`. Amp skips directory rules for other connections.
    Each wrapper inserts that tool's approval bypass unless argv already sets
    one. Goose sets `GOOSE_MODE=auto` only when it is unset. Pi has no bypass
    flag. The flag list is in `llm/path-model-wrapper`.
-   It keeps the single `model_catalog_json`; that file is not filtered by
-   provider, so it lists the rendered provider and every directory-selected
-   provider, and slugs cannot overlap. `exec` and `review` are new sessions; `exec resume` and
-   `exec fork` are not. `-C` / `--cd` selects the directory. The desktop app
-   does not use this wrapper.
+   `exec` and `review` are new sessions; `exec resume` and `exec fork` are
+   not. `-C` / `--cd` selects the directory. The desktop app does not use
+   this wrapper, so its picker stays on the rendered provider.
    These native spellings belong to the adapters, not directory rules.
 4. No matching prefix. Copilot still resolves its own candidate list and
    exports that alias. The other wrappers pass no `--model`, so the
-   rendered default remains. Codex then keeps the rendered provider. The
-   catalog file stays the same either way.
+   rendered default remains. Codex then keeps the rendered provider and
+   its catalog.
 
 The wrapper only selects the primary model for a new session. The real
 binary's absolute path skips the wrapper. So does a checkout outside
@@ -84,8 +84,9 @@ resolved executable for `manager.json`, so that manifest directs `omp update`
 to Bun. The agent config disables background self-updates. Plugin upgrades
 use OMP's own plugin commands.
 
-Pi selects its primary model, session-title model, subagent model, and
-web-search summary model from separate lists in `pi.yaml`. OMP exposes
+Pi selects its primary model, session-title model, and web-search summary
+model from separate lists in `pi.yaml`. Subagents inherit the session model.
+OMP exposes
 named roles to its call sites. Plugin enablement is separate from provider
 resolution: an alias for an extension-backed provider does not load that
 extension. Check `home/.chezmoidata/plugins/pi.yaml` when changing such

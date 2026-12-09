@@ -104,7 +104,7 @@
 {{- $managed := dict
   "model" $model
   "model_reasoning_effort" $cfg.reasoning_effort
-  "model_catalog_json" (joinPath $.chezmoi.homeDir ".codex" "model-catalog.json")
+  "model_catalog_json" (joinPath $.chezmoi.homeDir ".codex" "model-catalogs" (printf "%s.json" (default "openai" $cfg.model_provider)))
   "marketplaces" $marketplaces
   "personality" "pragmatic"
   "features" (dict
