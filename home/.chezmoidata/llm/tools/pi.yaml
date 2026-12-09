@@ -31,12 +31,8 @@ llm:
         - iv/kimi/kimi-k*
         # cursor/* globs come from llm.providers.cursor.
       session_title_model:
-        - iv/deepseek-v4-flash
+        - iv/${deepseek_primary}
         - xai/${grok_primary}:low
-      subagent_model:
-        - iv-codex/${gpt_primary}
-        - magpie/grok/${grok_primary}-build-fast
-        - xai/${grok_primary}
       # One string in web-search.json. pi-web-access does not try the next
       # candidate when that call fails, so the order is resolved here.
       search_summary_model:

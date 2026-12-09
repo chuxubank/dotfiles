@@ -38,6 +38,9 @@
 {{- if not $provider -}}
   {{- $remove = append $remove "defaultProvider" -}}
 {{- end -}}
+{{- /* A rendered default would ignore the session model the path wrapper
+       chose. Delete a previously rendered value so children inherit it. */ -}}
+{{- $remove = append $remove "subagents.defaultModel" -}}
 
 {{- /* omp-inspired portable knobs (oh-my-pi is a fork; these are the
        official-pi equivalents that do not require switching binaries):
@@ -72,13 +75,6 @@
 {{- /* pick-model only tests alias membership; skip the catalog payload. */ -}}
 {{- $aliasSet := dict -}}
 {{- range $alias, $_ := $cfg.providers -}}{{- $_ := set $aliasSet $alias true -}}{{- end -}}
-{{- /* subagents.defaultModel comes from llm/pi.yaml subagent_model. */ -}}
-{{- $subagentCandidates := list -}}
-{{- range $candidate := default (list "xai/${grok_primary}") (index (index .llm.tools "pi") "subagent_model") -}}
-  {{- $subagentCandidates = append $subagentCandidates (includeTemplate "llm/resolve-model-alias" (dict "model" $candidate "aliases" $aliases)) -}}
-{{- end -}}
-{{- $subagentModel := includeTemplate "llm/pick-model" (dict "models" $subagentCandidates "providers" $aliasSet) -}}
-{{- $_ := set $managed "subagents" (dict "defaultModel" $subagentModel) -}}
 {{- /* session.titleGeneration is @furbyhaxx/pi-session-naming. useTags
        false is a plain description, not feat(scope): …. Model comes from
        llm/pi.yaml session_title_model and already carries :thinking. */ -}}

@@ -44,6 +44,6 @@ llm:
         - openrouter/auto
       # magit and forge. The OpenRouter id itself contains a slash.
       small_model:
-        - iv/deepseek-v4.1-flash
+        - iv/${deepseek_primary}
         - magpie/cursor/composer-2.5
         - openrouter/openrouter/free

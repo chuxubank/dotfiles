@@ -9,6 +9,7 @@ llm:
     opus_primary: claude-opus-5-5
     sonnet_primary: claude-sonnet-5-5
     haiku_primary: claude-haiku-5-5
+    deepseek_primary: deepseek-v4.1-flash
 
   # Minimum release for each family in an agent picker. Tool and provider
   # globs only choose the family and provider; digits on those globs are not
