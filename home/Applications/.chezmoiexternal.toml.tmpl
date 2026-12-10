@@ -45,8 +45,8 @@
 
 {{- /* Cindy publishes a notarized DMG with an Applications symlink. Archive
        only Cindy.app so that link is not followed into a second app. exact
-       removes paths the new archive dropped. The app updates itself, so
-       refresh weekly. */ -}}
+       removes paths the new archive dropped. Weekly refresh overwrites the
+       installed bundle, including an in-app update. */ -}}
 {{- $cindyReady := includeTemplate "tool/enabled" (merge (dict "tool" "cindy" "require" true) .) | fromJson -}}
 {{- if $cindyReady -}}
 {{- $cindyURL := includeTemplate "github/release-asset-url" (dict "repo" "makecindy/cindy" "pattern" (printf "cindy-*-darwin-%s-global.dmg" .chezmoi.arch)) | trim -}}
@@ -65,11 +65,13 @@
 
 {{- /* ego lite publishes a notarized DMG. Archive only the app: following
        the framework symlink would unpack it as a second bundle and break
-       the seal. exact drops paths a refresh removed. The app updates
-       itself, so refresh weekly. The CDN names Intel x64, not amd64. */ -}}
+       the seal. EgoUpdater replaces that bundle in place. Render only while
+       it is absent, so apply does not restore the cached archive over the
+       update. refreshPeriod matters only if the bundle is missing again.
+       The CDN names Intel x64, not amd64. */ -}}
 {{- $egoArch := "" -}}
 {{- if eq .chezmoi.arch "arm64" }}{{ $egoArch = "arm64" }}{{ else if eq .chezmoi.arch "amd64" }}{{ $egoArch = "x64" }}{{ end -}}
-{{- if $egoArch }}
+{{- if and $egoArch (not (stat (joinPath .chezmoi.homeDir "Applications/ego lite.app"))) }}
 ["ego lite.app"]
     type = "archive"
     format = "tar"

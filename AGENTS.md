@@ -86,8 +86,12 @@ entry's `filter` and emit a tar with `format = "tar"`. Use
 pax headers. Following symlinks turns a framework into both a framework and
 an app, and macOS then refuses to open the bundle. Set `exact` on a notarized
 bundle: a refresh otherwise leaves removed paths in place and breaks the seal.
-Use a weekly `refreshPeriod` when the app updates itself. Render the external
-and run `make verify`; do not apply it while validating.
+An external stays source state, so every apply restores the cached archive and
+`exact` removes paths that archive lacks. When the app updates itself, render
+the entry only while its bundle is absent. A weekly `refreshPeriod` then covers
+a later reinstall, not the installed app. When chezmoi should keep replacing
+the bundle, leave the entry unconditional and set a weekly `refreshPeriod`.
+Render the external and run `make verify`; do not apply it while validating.
 
 Do not add a `run_` script that downloads, mounts, or copies the app.
 
