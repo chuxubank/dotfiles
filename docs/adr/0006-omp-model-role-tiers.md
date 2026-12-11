@@ -36,8 +36,9 @@ Leaving a role unset is a real option and is preferred over an assignment that
 duplicates the fallback OMP would pick anyway. `vision` unset resolves through
 `@default`, which already advertises image input on both tiers; assigning it
 would only add a model to maintain. An explicit assignment earns its place by
-changing the model, or by changing the effort — which is the sole reason `tiny`
-exists next to `smol` on the IV tier.
+changing the model, or by changing the effort. `tiny` changes the model on
+the IV tier and only the effort on the personal tier, so it stays set beside
+`smol`.
 
 Where the catalog presents two models as equivalent, price is the tiebreaker and
 it is not visible in the model name. `gpt-5.6-sol` and `gpt-5.6-terra` match on

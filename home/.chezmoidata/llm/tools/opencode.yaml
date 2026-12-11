@@ -19,7 +19,7 @@ llm:
         - magpie/grok/${grok_primary}-build-fast
         - magpie/opencode-zen-free/${deepseek_primary}-free
       small_model:
-        - iv/${deepseek_primary}
+        - iv/${qwen_primary}
         - magpie/grok/${grok_primary}
         - magpie/opencode-zen-free/${deepseek_primary}-free
       # Same IV aliases as Pi and OMP. OpenCode writes the provider

@@ -34,8 +34,9 @@ llm:
           - magpie/grok/${grok_primary}-build-fast
           - magpie/cursor/composer-2.5
           - cursor/composer-2.5
-        # Explicit assignment lowers effort rather than inheriting @smol.
+        # IV takes the small open-weight model. Personal entries only lower effort.
         tiny:
+          - iv/${qwen_primary}
           - iv-codex/gpt-6-luna:low
           - magpie/codex/gpt-6-luna:low
           - magpie/grok/${grok_primary}:low
@@ -52,6 +53,7 @@ llm:
         - iv-cc/claude-sonnet-*
         - iv-anthropic/claude-fable-*
         # Open-weight models require the default-token group; keep vendor ids.
+        - iv/qwen*
         - iv/deepseek-v*
         - iv/glm-*
         - iv/kimi/kimi-k*
