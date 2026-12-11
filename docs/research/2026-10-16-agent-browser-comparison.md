@@ -10,7 +10,7 @@ Keep the split this machine already has. Chrome DevTools MCP, started as `bunx c
 
 Leave ego lite uninstalled. It is the only product here whose own skill describes one Chromium app, the user's ego lite profile, a visible agent cursor, and an explicit `handOff()` back to the person. That is a new daily browser plus a DMG and a GUI onboarding step, and neither configured tool is missing a browser on this Mac.
 
-Leave the Browser Use Python library and Browser Harness off the default path. The library's `Agent.run()` is its own model loop. The Browser Use CLI, which the docs say is backed by Browser Harness, is the variant aimed at Claude Code, Codex, and Cursor, and its default is to attach to the running Chrome the DevTools MCP already uses. The `playwright` tool in `home/.chezmoidata/tools.yaml` is off. Turning it on restores the MCP entry and the weekly Chromium install. Its README tells coding agents to prefer the Playwright CLI, and enabling it would add a third general browser next to `agent-browser`. Stagehand, Browserbase, Skyvern, and Lightpanda are real agent-browser products. None of them replaces the local pair above for ordinary coding-agent work on this Mac.
+Leave the Browser Use Python library and Browser Harness off the default path. The library's `Agent.run()` is its own model loop. The Browser Use CLI, which the docs say is backed by Browser Harness, is the variant aimed at Claude Code, Codex, and Cursor, and its default is to attach to the running Chrome the DevTools MCP already uses. The `playwright` and `playwright-cli` tools in `home/.chezmoidata/tools.yaml` are off. Turning `playwright` on restores the MCP entry and the weekly Chromium install. The CLI is the separate switch, not that MCP. Stagehand, Browserbase, Skyvern, and Lightpanda are real agent-browser products. None of them replaces the local pair above for ordinary coding-agent work on this Mac.
 
 ## This machine
 
@@ -90,7 +90,7 @@ The User profile section says a persistent profile is the default, on macOS at `
 
 The person's existing Chrome is opt-in. `--extension` plus the Playwright Chrome extension connects to tabs in the default profile; the first interaction asks which tab, and several clients can be separated into tab groups. `--cdp-endpoint` connects to a CDP browser. `browser_annotate`, behind `--caps=devtools`, opens a dashboard and waits for the person to draw on the page. That is a narrow intervention, not a general handoff.
 
-The same README says coding agents may be better served by [Playwright CLI and skills](https://github.com/microsoft/playwright-cli) because CLI calls avoid loading large tool schemas and accessibility trees. This note does not review that CLI. Playwright MCP is a reasonable accessibility-snapshot MCP with a persistent per-workspace profile. The `playwright` tool stays off while `agent-browser` already covers coding-agent browser commands.
+The same README says coding agents may be better served by [Playwright CLI and skills](https://github.com/microsoft/playwright-cli) because CLI calls avoid loading large tool schemas and accessibility trees. Both switches stay off. `playwright-cli` owns the Bun package, the `playwright-cli` skill, and `playwright-cli install-browser`.
 
 Source: [microsoft/playwright-mcp README](https://github.com/microsoft/playwright-mcp/blob/main/README.md), [Playwright extension README](https://github.com/microsoft/playwright/blob/main/packages/extension/README.md).
 

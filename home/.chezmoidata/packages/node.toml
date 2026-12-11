@@ -44,6 +44,9 @@ global = [
   { name = "@zed-industries/codex-acp", owner = "codex" },
   # Postinstall prepares the native executable; Bun must allow it to run.
   { name = "agent-browser", owner = "agent-browser", trust = true },
+  # Leave this untrusted. Trusting it would run playwright's postinstall, which
+  # downloads browsers inside the shared Bun install instead of its own script.
+  { name = "@playwright/cli", owner = "playwright-cli" },
   { name = "avocado", owner = "s2c" },
   { name = "clawhub", owner = "openclaw" },
   { name = "emacs-lsp-proxy", trust = true, when.enabled = false },

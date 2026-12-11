@@ -108,6 +108,11 @@ system package-manager privileges); automated setup only downloads Chrome.
 Linux ARM hosts need system Chromium or a CDP connection because Chrome for
 Testing has no Linux ARM build.
 
+The Playwright MCP and [[https://github.com/microsoft/playwright-cli][playwright-cli]]
+switches in the same file both stay off. Turning =playwright-cli= on installs
+the CLI and the =playwright-cli= skill, then downloads the browser in a separate
+=run_onchange= script.
+
 [[https://github.com/citrolabs/ego-lite][ego lite]]'s official =ego-browser= skill is distributed on non-CI macOS
 hosts through the same skills manager. The bundle comes from
 [[file:home/Applications/.chezmoiexternal.toml.tmpl][home/Applications/.chezmoiexternal.toml.tmpl]]

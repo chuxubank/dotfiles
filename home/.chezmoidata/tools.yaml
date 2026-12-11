@@ -508,6 +508,19 @@ tools:
   playwright:
     when: *disabled
 
+  # CLI via bun; the official skill follows this switch. Browser download is a
+  # separate retry unit from the global package install. Daemon sockets live
+  # under the platform cache; browser binaries stay in the shared
+  # ms-playwright cache and are not purged. Off while agent-browser covers
+  # ordinary coding-agent browsing.
+  playwright-cli:
+    when: *disabled
+    purge:
+      - ".playwright/**"
+      - ".cache/ms-playwright/daemon/**"
+      - "Library/Caches/ms-playwright/daemon/**"
+      - "AppData/Local/ms-playwright/daemon/**"
+
   # Local WDA runner and its checkout are disabled by default; enable this
   # switch explicitly when iPhone automation is needed.
   iphone-use:

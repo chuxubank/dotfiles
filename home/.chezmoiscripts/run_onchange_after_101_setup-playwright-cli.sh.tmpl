@@ -1,0 +1,15 @@
+{{- if includeTemplate "tool/enabled" (merge (dict "tool" "playwright-cli") .) | fromJson -}}
+#!/usr/bin/env zsh
+set -e
+
+echo "󰯁 Setup playwright-cli browser"
+
+export BUN_INSTALL="$HOME/{{ .path.tool.bun }}"
+export PATH="$BUN_INSTALL/bin:$PATH"
+{{ includeTemplate "script/windows-path" . }}
+
+# Bun owns the CLI. `install` would also create a workspace .playwright here;
+# only the browser download belongs in this success/retry unit. Linux system
+# libraries remain an explicit, privileged install --with-deps.
+playwright-cli install-browser
+{{- end }}

@@ -92,6 +92,11 @@ skills:
         source: vercel-labs/agent-browser
         owner: agent-browser
 
+      # `dev` in this repo is for releasing playwright-cli, not for agents.
+      - name: playwright-cli
+        source: microsoft/playwright-cli
+        owner: playwright-cli
+
       # The macOS app owns the ego-browser CLI; first-run onboarding is manual.
       - name: ego-browser
         source: citrolabs/ego-lite
