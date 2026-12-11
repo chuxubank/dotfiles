@@ -151,7 +151,9 @@ repo owns client rendering; Magpie serves requests behind the configured endpoin
   session; other subcommands are left alone. Freehand has no approval flag.
   The active connection's fields are also the flat settings new sessions
   read. A `gateway` object is removed because it would override those
-  connections. `mcp_servers` is replaced from `mcp.yaml`.
+  connections. `mcp_servers` is replaced from `mcp.yaml`. `projects` is
+  per-repository trust. The template only adds entries; an explicit
+  `untrusted` answer stays. The path set is in the modify template.
 
 ## Validation
 

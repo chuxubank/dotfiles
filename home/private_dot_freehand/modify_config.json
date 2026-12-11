@@ -1,9 +1,16 @@
 {{- /* chezmoi:modify-template */ -}}
 
 {{- /* Freehand settings. Connections and the active flat settings are
-       replaced; other keys (theme, trust, compaction) stay. A gateway object
+       replaced; other keys (theme, compaction) stay. A gateway object
        would route by model name and ignore these connections, so it is
-       removed. mcp_servers is the managed map from mcp/freehand. */ -}}
+       removed. mcp_servers is the managed map from mcp/freehand.
+
+       projects is per-repository trust: the git root, or the folder
+       itself when it is not a checkout. Freehand does not inherit a
+       parent, so the workspace roots from trust/paths do not cover the
+       repos under them. Those checkouts are added with the same scan as
+       dot_codex/modify_private_config.toml. Only add. An explicit
+       "untrusted" stays. */ -}}
 {{- $fh := includeTemplate "llm/freehand-connections" . | fromJson -}}
 {{- $mcp := includeTemplate "mcp/freehand" . | fromJson -}}
 {{- $replace := dict "mcp_servers" $mcp -}}
@@ -31,10 +38,37 @@
   {{- $_ := set $replace (printf "connections.%s" $alias) (dict "name" $conn.name "config" $config) -}}
 {{- end -}}
 {{- $in := trim (dig "stdin" "" .chezmoi) -}}
+{{- $projects := dict -}}
+{{- if $in -}}
+  {{- $parsed := $in | fromJson -}}
+  {{- with index $parsed "projects" -}}
+    {{- if eq (kindOf .) "map" -}}
+      {{- $projects = . -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $trusted := includeTemplate "trust/paths" . | fromJson -}}
+{{- range $path := sortAlpha (values $.path.workspace) -}}
+  {{- $root := joinPath $.chezmoi.homeDir $path -}}
+  {{- if and (stat $root) (lookPath "fd") -}}
+    {{- $dirs := output "fd" "--hidden" "--no-ignore" "--min-depth" "1" "--max-depth" "1" "--type" "d" "--absolute-path" "--format" "{}" "." $root -}}
+    {{- range $dir := splitList "\n" ($dirs | trim) -}}
+      {{- if and $dir (stat (joinPath $dir ".git")) -}}
+        {{- $trusted = append $trusted $dir -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $add := dict -}}
+{{- range $path := uniq (sortAlpha $trusted) -}}
+  {{- if not (hasKey $projects $path) -}}
+    {{- $_ := set $add $path "trusted" -}}
+  {{- end -}}
+{{- end -}}
 {{- includeTemplate "config/merge" (dict
   "format" "json"
   "input" $in
-  "managed" dict
+  "managed" (dict "projects" $add)
   "replace" $replace
   "remove" (list "gateway")
 ) -}}
