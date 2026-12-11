@@ -81,6 +81,9 @@ extensions:
     {{- $_ := set $ext "args" $s.args -}}
   {{- else if or (eq $s.type "http") (eq $s.type "sse") -}}
     {{- $_ := set $ext "uri" $s.uri -}}
+    {{- if hasKey $s "headers" -}}
+      {{- $_ := set $ext "headers" $s.headers -}}
+    {{- end -}}
   {{- end -}}
   {{- if gt (len $s.envs) 0 -}}
     {{- $_ := set $ext "envs" $s.envs -}}

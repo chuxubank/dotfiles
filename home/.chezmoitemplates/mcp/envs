@@ -1,7 +1,8 @@
 {{- /* mcp/envs — Resolve a provider's env map into concrete values.
        Input: dict "envs" <env-map> "host_env" <host-env>
        host_env is context (used for the CI check in safe/pass), NOT an env var,
-       so it is passed as a sibling key and never emitted into the output. */ -}}
+       so it is passed as a sibling key and never emitted into the output.
+       A map value may set prefix, prepended after trim. */ -}}
 {{- $envs := dict -}}
 {{- $data := .envs -}}
 {{- $hostEnv := .host_env -}}
@@ -16,6 +17,9 @@
     {{- end }}
     {{- if and (hasKey $envValue "trim") $envValue.trim }}
       {{- $secret = ($secret | trim) -}}
+    {{- end }}
+    {{- if hasKey $envValue "prefix" }}
+      {{- $secret = printf "%s%s" $envValue.prefix $secret -}}
     {{- end }}
     {{- $_ := set $envs $envKey $secret -}}
   {{- else }}

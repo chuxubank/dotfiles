@@ -137,6 +137,19 @@ mcp:
       when:
         enabled:
           host_env: iv
+    - name: IVMS
+      description: IVMS OpenAPI. List the APIs this key can call, then invoke one.
+      when:
+        enabled:
+          host_env: iv
+      execution:
+        type: http
+        uri: https://console.infinityparadise.com/ivms/api/mcp
+        timeout: 20
+        headers:
+          Authorization:
+            path: Work/IV/IVMS
+            prefix: "Bearer "
     - name: Figma Remote
       description: Remote Figma MCP
       execution:
