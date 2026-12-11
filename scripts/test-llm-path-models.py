@@ -7,6 +7,7 @@ Expected models are the resolved llm.path_models entries, not a copied id.
 import atexit
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -421,7 +422,7 @@ assert bypass("amp", ["hi"]) == ["hi"]
 
 # Compare an unsupported rule with a launch outside all prefixes. Copilot
 # still selects its normal BYOK default. Goose needs a session subcommand.
-for tool in ("pi", "omp", "opencode", "grok", "goose", "copilot", "codex", "amp"):
+for tool in ("pi", "omp", "opencode", "grok", "goose", "copilot", "codex", "amp", "freehand"):
     wrapper = render(tool, """
         {{- $_ := set $ctx.llm.providers.magpie "models" (list "vendor/default") -}}
         {{- $_ := set (index $ctx.llm.tools "copilot") "model" (list "magpie/vendor/default") -}}
@@ -438,3 +439,40 @@ for tool in ("pi", "omp", "opencode", "grok", "goose", "copilot", "codex", "amp"
             f'path_model_plan {launch}\n' 'print -rl -- "${PLAN_ARGS[@]}"',
         ).splitlines()
         assert args == expected, (tool, directory, args)
+
+freehand = render("freehand")
+assert "/.local/bin/freehand" in freehand
+names = sorted(set(re.findall(r"PATH_MODEL_FREEHAND_BASE\[([^\]]+)\]=", freehand)))
+assert names, "freehand wrapper emitted no connections"
+chosen = names[0].strip('"')
+planned = zsh_eval(
+    freehand,
+    "path_model_for() { print -r -- " + json.dumps(chosen + "/vendor/model") + " }\n"
+    "path_model_plan 'fix the bug'\n"
+    'print -l -- "${PLAN_ARGS[@]}"\n',
+).splitlines()
+assert planned[0] == "--provider"
+assert planned[1] in {"openai-chat", "openai-responses", "anthropic"}
+assert planned[2:7] == ["--api-base", planned[3], "--api-key-env", planned[5], "--model"]
+assert planned[3].startswith("http")
+assert planned[5].startswith("FREEHAND_KEY_")
+assert planned[7:] == ["vendor/model", "fix the bug"]
+skipped = zsh_eval(
+    freehand,
+    r"""
+path_model_skip login; print -r -- $?
+path_model_skip acp; print -r -- $?
+path_model_skip --api-base https://example.test; print -r -- $?
+path_model_skip 'fix the bug'; print -r -- $?
+""",
+)
+assert skipped.splitlines() == ["0", "1", "0", "1"]
+connections = json.loads(run(
+    '{{- includeTemplate "llm/freehand-connections" (mergeOverwrite (deepCopy .) (dict "host_env" "iv")) -}}'
+))
+assert connections["active"] in connections["connections"]
+active = connections["connections"][connections["active"]]
+assert active["model"] == connections["model"] and active["model"]
+assert active["provider"] in {"openai-chat", "openai-responses", "anthropic"}
+assert active["api_key_env"].startswith("FREEHAND_KEY_")
+assert active["auth_path"]

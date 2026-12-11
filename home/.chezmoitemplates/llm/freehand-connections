@@ -1,0 +1,47 @@
+{{- /* llm/freehand-connections — One Freehand connection per resolved alias.
+       Input: root context. Output JSON:
+         active, model, effort,
+         connections[alias] = {name, provider, api_base, api_key_env, auth,
+                               auth_path, auth_field, reasoning_effort, model?}
+       provider is openai-chat, openai-responses, or anthropic.
+       api_key_env is FREEHAND_KEY_<ALIAS>. Aliases without a base URL, a
+       pass path, or a mappable protocol are omitted. The active connection
+       is the selected candidate when that alias was emitted. */ -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "freehand") .) | fromJson -}}
+{{- $effort := default "high" (index $cfg "reasoning_effort") -}}
+{{- $connections := dict -}}
+{{- $activeModel := "" -}}
+{{- range $alias, $ep := $cfg.providers -}}
+  {{- $fh := "" -}}
+  {{- if eq $ep.type "openai-completions" -}}{{- $fh = "openai-chat" -}}
+  {{- else if eq $ep.type "openai-responses" -}}{{- $fh = "openai-responses" -}}
+  {{- else if eq $ep.type "anthropic-messages" -}}{{- $fh = "anthropic" -}}
+  {{- end -}}
+  {{- if and $fh $ep.base_url $ep.auth_path (regexMatch "^[A-Za-z0-9][A-Za-z0-9_-]*$" $alias) -}}
+    {{- $endpoint := includeTemplate "llm/model-endpoint" $ep | fromJson -}}
+    {{- if $endpoint.api_base_url -}}
+      {{- $entry := dict
+        "name" $alias
+        "provider" $fh
+        "api_base" $endpoint.api_base_url
+        "api_key_env" (printf "FREEHAND_KEY_%s" (upper (replace "-" "_" $alias)))
+        "auth" "api_key"
+        "auth_path" $ep.auth_path
+        "auth_field" (default "" (index $ep "auth_field"))
+        "reasoning_effort" $effort
+      -}}
+      {{- if and (eq $alias $cfg.model_provider) $cfg.model_id -}}
+        {{- $activeModel = $cfg.model_id -}}
+        {{- $_ := set $entry "model" $cfg.model_id -}}
+      {{- end -}}
+      {{- $_ := set $connections $alias $entry -}}
+    {{- end -}}
+  {{- else if and $fh $ep.base_url $ep.auth_path -}}
+    {{- fail (printf "freehand: alias %s cannot be an environment-variable suffix" $alias) -}}
+  {{- end -}}
+{{- end -}}
+{{- $active := "" -}}
+{{- if and $cfg.model_provider (hasKey $connections $cfg.model_provider) -}}
+  {{- $active = $cfg.model_provider -}}
+{{- end -}}
+{{- dict "active" $active "model" $activeModel "effort" $effort "connections" $connections | toJson -}}

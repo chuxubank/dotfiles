@@ -46,6 +46,10 @@ bin/artemis-mcp
 .cursor/rules/artemis.mdc
 {{- end }}
 
+{{- if not (includeTemplate "tool/enabled" (merge (dict "tool" "freehand") .) | fromJson) }}
+bin/freehand
+{{- end }}
+
 {{- /* Use the existing Amp settings file. On a fresh install create settings.json. */ -}}
 {{- $ampDir := joinPath .chezmoi.destDir ".config/amp" }}
 {{- if and (stat (joinPath $ampDir "settings.jsonc")) (not (stat (joinPath $ampDir "settings.json"))) }}

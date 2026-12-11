@@ -18,6 +18,7 @@ tools = [
   "scenedetect",
   "you-get",
   { name = "aider-chat", extra = "help", version = "3.12", with = "pip,playwright", when.enabled = false },
+  { name = "freehand-ai", version = "3.12", owner = "freehand" },
   { name = "ansible", with-exec = "ansible-core,ansible-lint", with = "requests,dnspython" },
   { name = "mlx-lm", with-exec = "mlx-vlm,rapid-mlx[vision]", when.enabled = { os = "darwin", roles = "llm" } },
   { name = "markitdown", extra = "all", version = "3.12", owner = "markitdown" },

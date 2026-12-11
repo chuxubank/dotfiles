@@ -1,0 +1,40 @@
+{{- /* chezmoi:modify-template */ -}}
+
+{{- /* Freehand settings. Connections and the active flat settings are
+       replaced; other keys (theme, trust, compaction) stay. A gateway object
+       would route by model name and ignore these connections, so it is
+       removed. mcp_servers is the managed map from mcp/freehand. */ -}}
+{{- $fh := includeTemplate "llm/freehand-connections" . | fromJson -}}
+{{- $mcp := includeTemplate "mcp/freehand" . | fromJson -}}
+{{- $replace := dict "mcp_servers" $mcp -}}
+{{- if $fh.active -}}
+  {{- $conn := index $fh.connections $fh.active -}}
+  {{- $replace = mergeOverwrite $replace (dict
+    "active_connection" $fh.active
+    "provider" $conn.provider
+    "model" $conn.model
+    "api_base" $conn.api_base
+    "api_key_env" $conn.api_key_env
+    "auth" $conn.auth
+    "reasoning_effort" $conn.reasoning_effort
+  ) -}}
+{{- end -}}
+{{- range $alias, $conn := $fh.connections -}}
+  {{- $config := dict
+    "provider" $conn.provider
+    "api_base" $conn.api_base
+    "api_key_env" $conn.api_key_env
+    "auth" $conn.auth
+    "reasoning_effort" $conn.reasoning_effort
+  -}}
+  {{- if index $conn "model" -}}{{- $_ := set $config "model" $conn.model -}}{{- end -}}
+  {{- $_ := set $replace (printf "connections.%s" $alias) (dict "name" $conn.name "config" $config) -}}
+{{- end -}}
+{{- $in := trim (dig "stdin" "" .chezmoi) -}}
+{{- includeTemplate "config/merge" (dict
+  "format" "json"
+  "input" $in
+  "managed" dict
+  "replace" $replace
+  "remove" (list "gateway")
+) -}}

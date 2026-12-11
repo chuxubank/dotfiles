@@ -4,9 +4,11 @@
        one provider-qualified model. [chezmoi, workingTree] names this
        source checkout without copying chezmoi's own location. Goose translates that reference to
        its native provider/model flags. Amp drops a magpie alias and passes the
-       remaining id to --model. ${aliases} expand. */ -}}
+       remaining id to --model. Freehand fills FREEHAND_KEY_<ALIAS> from
+       pass-field and passes --provider, --api-base, --api-key-env, and
+       --model. Its acp subcommand stays a new session. ${aliases} expand. */ -}}
 {{- $tool := .tool -}}
-{{- $known := dict "pi" "bun" "omp" "bun" "opencode" "bun" "copilot" "bun" "grok" "brew" "goose" "brew" "codex" "bun" "amp" "bun" -}}
+{{- $known := dict "pi" "bun" "omp" "bun" "opencode" "bun" "copilot" "bun" "grok" "brew" "goose" "brew" "codex" "bun" "amp" "bun" "freehand" "local" -}}
 {{- if not (hasKey $known $tool) -}}
   {{- fail (printf "llm/path-model-wrapper: unsupported tool %s" $tool) -}}
 {{- end -}}
@@ -14,6 +16,8 @@
 {{- $bin := "" -}}
 {{- if eq $binKind "bun" -}}
   {{- $bin = joinPath .chezmoi.homeDir .path.tool.bun "bin" $tool -}}
+{{- else if eq $binKind "local" -}}
+  {{- $bin = joinPath .chezmoi.homeDir ".local/bin" $tool -}}
 {{- else -}}
   {{- $bin = joinPath .path.usr "bin" $tool -}}
 {{- end -}}
@@ -147,6 +151,12 @@ PATH_MODEL_COMMAND_FALLBACK=(
   completions
 )
 PATH_MODEL_LAUNCH=()
+{{- else if eq $tool "freehand" }}
+PATH_MODEL_COMMAND_FALLBACK=(
+  login logout status models sessions trace skills mcp web stats doctor gc
+  update check
+)
+PATH_MODEL_LAUNCH=(acp)
 {{- else }}
 PATH_MODEL_COMMAND_FALLBACK=()
 PATH_MODEL_LAUNCH=()
@@ -158,6 +168,9 @@ typeset -g PLAN_SKIP=0
 typeset -ga PLAN_ARGS
 typeset -g PATH_MODEL_COPILOT_ALIAS=""
 typeset -g PATH_MODEL_COPILOT_ID=""
+typeset -gA PATH_MODEL_FREEHAND_PROVIDER PATH_MODEL_FREEHAND_BASE PATH_MODEL_FREEHAND_ENV
+typeset -gA PATH_MODEL_FREEHAND_AUTH_PATH PATH_MODEL_FREEHAND_AUTH_FIELD
+typeset -r PATH_MODEL_PASS_FIELD={{ joinPath .chezmoi.homeDir "bin/pass-field" | quote }}
 {{ if eq $tool "copilot" }}
 {{- $passField := joinPath .chezmoi.homeDir "bin" "pass-field" -}}
 typeset -gA PATH_MODEL_COPILOT_URL PATH_MODEL_COPILOT_TYPE PATH_MODEL_COPILOT_WIRE PATH_MODEL_COPILOT_AUTH{{ println }}
@@ -188,6 +201,16 @@ PATH_MODEL_COPILOT_AUTH[{{ $alias }}]={{ $auth | quote }}{{ println }}
 typeset -r PATH_MODEL_DEFAULT={{ $cfg.model | quote }}
 {{- else }}
 typeset -r PATH_MODEL_DEFAULT=""
+{{- end }}
+{{- if eq $tool "freehand" }}
+{{- $fh := includeTemplate "llm/freehand-connections" . | fromJson -}}
+{{- range $alias, $conn := $fh.connections }}
+PATH_MODEL_FREEHAND_PROVIDER[{{ $alias }}]={{ $conn.provider | quote }}
+PATH_MODEL_FREEHAND_BASE[{{ $alias }}]={{ $conn.api_base | quote }}
+PATH_MODEL_FREEHAND_ENV[{{ $alias }}]={{ $conn.api_key_env | quote }}
+PATH_MODEL_FREEHAND_AUTH_PATH[{{ $alias }}]={{ $conn.auth_path | quote }}
+PATH_MODEL_FREEHAND_AUTH_FIELD[{{ $alias }}]={{ $conn.auth_field | quote }}
+{{- end }}
 {{- end }}
 {{- if eq $tool "codex" }}
 typeset -r PATH_MODEL_CODEX_CATALOG_DIR={{ joinPath .chezmoi.homeDir ".codex/model-catalogs" | quote }}
@@ -276,6 +299,11 @@ path_model_skip() {
       --provider|--provider=*|--list-models|--list-models=*|--export|--export=*)
         return 0
         ;;
+{{- if eq $tool "freehand" }}
+      --api-base|--api-base=*|--api-key-env|--api-key-env=*)
+        return 0
+        ;;
+{{- end }}
       --continue|-c|--resume|-r|--resume=*|--restore|--restore=*|--session|--session=*|--session-id|--session-id=*|--fork|--fork=*|--from-claude|--from-codex|--connect|--connect=*)
         return 0
         ;;
@@ -499,6 +527,18 @@ path_model_plan() {
     PLAN_ARGS=(--model "$id" "$@")
     return 0
   fi
+  if [[ $PATH_MODEL_TOOL == freehand ]]; then
+    local name=${model%%/*} id=${model#*/}
+    [[ -n ${PATH_MODEL_FREEHAND_BASE[$name]-} ]] || return 0
+    PLAN_ARGS=(
+      --provider "$PATH_MODEL_FREEHAND_PROVIDER[$name]"
+      --api-base "$PATH_MODEL_FREEHAND_BASE[$name]"
+      --api-key-env "$PATH_MODEL_FREEHAND_ENV[$name]"
+      --model "$id"
+      "$@"
+    )
+    return 0
+  fi
   if [[ $PATH_MODEL_TOOL == amp ]]; then
     model=${model#*/}
   elif [[ $PATH_MODEL_TOOL == goose ]]; then
@@ -511,6 +551,24 @@ path_model_plan() {
     return 0
   fi
   PLAN_ARGS=(--model "$model" "$@")
+}
+
+path_model_freehand_export() {
+  local name env path field key
+  for name in ${(k)PATH_MODEL_FREEHAND_ENV}; do
+    env=$PATH_MODEL_FREEHAND_ENV[$name]
+    [[ -n ${(P)env-} ]] && continue
+    path=$PATH_MODEL_FREEHAND_AUTH_PATH[$name]
+    [[ -n $path ]] || continue
+    field=${PATH_MODEL_FREEHAND_AUTH_FIELD[$name]-}
+    if [[ -n $field ]]; then
+      key=$("$PATH_MODEL_PASS_FIELD" "$path" "$field") || continue
+    else
+      key=$("$PATH_MODEL_PASS_FIELD" "$path") || continue
+    fi
+    [[ -n $key ]] || continue
+    export "$env=$key"
+  done
 }
 
 path_model_copilot_export() {
@@ -550,6 +608,7 @@ path_model_apply_defaults() {
 path_model_main() {
   path_model_plan "$@"
   path_model_copilot_export
+  path_model_freehand_export
   path_model_apply_defaults
   exec "$PATH_MODEL_BIN" "${PLAN_ARGS[@]}"
 }

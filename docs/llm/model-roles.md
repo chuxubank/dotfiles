@@ -36,13 +36,14 @@ qualified reference in the candidate list. Disabling that provider, or
 dropping the id from its list, continues through the remaining candidates.
 
 For a new session, the wrappers for `pi`, `omp`, `opencode`, `grok`,
-`goose`, `copilot`, `codex`, and `amp` then choose in this order:
+`goose`, `copilot`, `codex`, `amp`, and `freehand` then choose in this order:
 
 1. Argv that already selects a session: `--model` or `--provider`, resume,
    continue, session, fork, `--help`, `--version`, or a subcommand. The
-   wrapper leaves it. OMP `acp` and `launch`, OpenCode `acp` and `run`, and
-   Grok `agent` are still new sessions. Goose inserts flags only after
-   `session` or `run`.
+   wrapper leaves it. OMP `acp` and `launch`, OpenCode `acp` and `run`,
+   Grok `agent`, and Freehand `acp` are still new sessions. Freehand also
+   leaves `--api-base` and `--api-key-env` alone. Goose inserts flags only
+   after `session` or `run`.
 2. A project pin. Pi reads `.pi/settings.json` `defaultModel`. OMP reads
    `.omp/config.yml` `modelRoles.default`. No other tool has this pin.
 3. The longest `paths.yaml` prefix that contains the startup directory.
@@ -62,15 +63,18 @@ For a new session, the wrappers for `pi`, `omp`, `opencode`, `grok`,
    files are described in [providers.md](providers.md). Amp drops the `magpie`
    alias and passes the
    remaining id to `--model`. Amp skips directory rules for other connections.
-   Each wrapper inserts that tool's approval bypass unless argv already sets
-   one. Goose sets `GOOSE_MODE=auto` only when it is unset. Pi has no bypass
-   flag. The flag list is in `llm/path-model-wrapper`.
+   Freehand splits the same reference into `--provider`, `--api-base`,
+   `--api-key-env`, and `--model` for that alias's connection. Each wrapper
+   inserts that tool's approval bypass unless argv already sets
+   one. Goose sets `GOOSE_MODE=auto` only when it is unset. Pi and Freehand
+   have no bypass flag. The flag list is in `llm/path-model-wrapper`.
    `exec` and `review` are new sessions; `exec resume` and `exec fork` are
    not. `-C` / `--cd` selects the directory. The desktop app does not use
    this wrapper, so its picker stays on the rendered provider.
    These native spellings belong to the adapters, not directory rules.
 4. No matching prefix. Copilot still resolves its own candidate list and
-   exports that alias. The other wrappers pass no `--model`, so the
+   exports that alias. Freehand still exports every connection key, and the
+   rendered connection remains. The other wrappers pass no `--model`, so the
    rendered default remains. Codex then keeps the rendered provider and
    its catalog.
 

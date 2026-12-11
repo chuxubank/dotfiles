@@ -192,6 +192,20 @@ tools:
     purge:
       - ".gemini/**"
 
+  # CLI via uv (PyPI freehand-ai, Python 3.12). The harness has no approval
+  # prompt, so the launch wrapper does not invent one. config.json is the
+  # connection map; sessions and saved keys stay in the purge tree.
+  freehand:
+    when:
+      enabled:
+        os: [darwin, linux]
+      disabled:
+        host_env: [ci]
+    remove:
+      - ".freehand/config.json"
+    purge:
+      - ".freehand/**"
+
   # Fuzzy UI for Zsh's native completion system. Unlike PTY wrappers, this
   # stays inside ZLE and does not interfere with terminal protocols.
   # Load after compinit but before plugins that wrap ZLE widgets.

@@ -142,6 +142,16 @@ repo owns client rendering; Magpie serves requests behind the configured endpoin
   keys as Pi and OMP. Do not combine this with a global authenticated models
   endpoint: that mode ignores the local model tables. Rendering removes the
   former global endpoint and stale managed rows while preserving user entries.
+- **Freehand** stores one connection per resolved alias in
+  `~/.freehand/config.json`. The alias protocol is written as `openai-chat`,
+  `openai-responses`, or `anthropic`; anything else is omitted. `api_key_env`
+  is `FREEHAND_KEY_<ALIAS>`. The wrapper fills those variables from
+  `pass-field` at launch and does not write the key. A directory rule passes
+  `--provider`, `--api-base`, `--api-key-env`, and `--model`. `acp` is a new
+  session; other subcommands are left alone. Freehand has no approval flag.
+  The active connection's fields are also the flat settings new sessions
+  read. A `gateway` object is removed because it would override those
+  connections. `mcp_servers` is replaced from `mcp.yaml`.
 
 ## Validation
 
@@ -156,4 +166,5 @@ Native contracts: [Aider model settings](https://aider.chat/docs/config/adv-mode
 [CC gateway protocol](https://code.claude.com/docs/en/llm-gateway-protocol),
 [Magpie gateway protocols](https://github.com/yetone/magpie/blob/v0.1.1477/docs/integrating.md),
 [Grok custom models](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/11-custom-models.md),
-[Grok per-model auth](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-shell/README.md#per-model-auth-providers).
+[Grok per-model auth](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-shell/README.md#per-model-auth-providers),
+[Freehand configuration](https://github.com/microsoft/FreeHand/blob/main/docs/config.md).

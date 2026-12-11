@@ -1,0 +1,24 @@
+{{- /* mcp/freehand — mcp.providers as Freehand's mcp_servers object.
+       Stdio and streamable HTTP only. Legacy SSE is omitted: Freehand has
+       no SSE client. Disabled providers are left out; the map is replaced
+       on apply. Env and header values are resolved here, the same as the
+       other agent MCP files. */ -}}
+{{- $servers := dict -}}
+{{- $all := includeTemplate "mcp/servers" (merge (dict "tool" "freehand") .) | fromJson -}}
+{{- range $s := $all -}}
+  {{- if and $s.enabled (regexMatch "^[A-Za-z0-9][A-Za-z0-9_.-]*$" $s.name) -}}
+    {{- $spec := dict -}}
+    {{- if and (eq $s.type "stdio") $s.cmd -}}
+      {{- $_ := set $spec "command" $s.cmd -}}
+      {{- if gt (len $s.args) 0 -}}{{- $_ := set $spec "args" $s.args -}}{{- end -}}
+      {{- if gt (len $s.envs) 0 -}}{{- $_ := set $spec "env" $s.envs -}}{{- end -}}
+    {{- else if and (eq $s.type "http") $s.uri -}}
+      {{- $_ := set $spec "url" $s.uri -}}
+      {{- if and (hasKey $s "headers") (gt (len $s.headers) 0) -}}
+        {{- $_ := set $spec "headers" $s.headers -}}
+      {{- end -}}
+    {{- end -}}
+    {{- if gt (len $spec) 0 -}}{{- $_ := set $servers $s.name $spec -}}{{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $servers | toJson -}}
