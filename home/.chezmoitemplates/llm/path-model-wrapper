@@ -554,17 +554,18 @@ path_model_plan() {
 }
 
 path_model_freehand_export() {
-  local name env path field key
+  # zsh ties path to PATH even inside local, so this name cannot be path.
+  local name env store field key
   for name in ${(k)PATH_MODEL_FREEHAND_ENV}; do
     env=$PATH_MODEL_FREEHAND_ENV[$name]
     [[ -n ${(P)env-} ]] && continue
-    path=$PATH_MODEL_FREEHAND_AUTH_PATH[$name]
-    [[ -n $path ]] || continue
+    store=$PATH_MODEL_FREEHAND_AUTH_PATH[$name]
+    [[ -n $store ]] || continue
     field=${PATH_MODEL_FREEHAND_AUTH_FIELD[$name]-}
     if [[ -n $field ]]; then
-      key=$("$PATH_MODEL_PASS_FIELD" "$path" "$field") || continue
+      key=$("$PATH_MODEL_PASS_FIELD" "$store" "$field") || continue
     else
-      key=$("$PATH_MODEL_PASS_FIELD" "$path") || continue
+      key=$("$PATH_MODEL_PASS_FIELD" "$store") || continue
     fi
     [[ -n $key ]] || continue
     export "$env=$key"
