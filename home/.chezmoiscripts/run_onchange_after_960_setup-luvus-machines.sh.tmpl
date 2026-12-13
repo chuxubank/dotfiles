@@ -1,0 +1,57 @@
+{{- if includeTemplate "tool/enabled" (merge (dict "tool" "luvus" "require" true) .) | fromJson -}}
+#!/bin/sh
+# On each peer in home/.chezmoidata/luvus.yaml, add the other peers once.
+# An existing profile is left unchanged, including a different binary path.
+# A failed add is not recorded, so the next apply retries only that peer.
+set -eu
+
+PATH="$HOME/bin:$HOME/.local/bin:$PATH"
+export PATH
+
+short=$(hostname -s 2>/dev/null || hostname 2>/dev/null || true)
+short=$(printf '%s' "$short" | tr '[:upper:]' '[:lower:]')
+
+here=""
+match() {
+	name=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+	[ "$name" = "$short" ]
+}
+
+{{- range $peer := .luvus.peers }}
+{{-   range $name := $peer.names }}
+match {{ $name | quote }} && here={{ $peer.id | quote }}
+{{-   end }}
+{{- end }}
+
+[ -n "$here" ] || exit 0
+
+command -v luvus >/dev/null 2>&1 || {
+	echo "luvus machines: luvus is not installed" >&2
+	exit 1
+}
+
+list=$(luvus machine list)
+has() {
+	printf '%s\n' "$list" | python3 -c 'import json, sys
+want = sys.argv[1]
+data = json.load(sys.stdin)
+machines = data.get("machines")
+if machines is None and isinstance(data.get("result"), dict):
+    machines = data["result"].get("machines")
+for machine in machines or []:
+    if isinstance(machine, dict) and machine.get("id") == want:
+        raise SystemExit(0)
+raise SystemExit(1)' "$1"
+}
+
+failed=0
+{{- range $peer := .luvus.peers }}
+if [ "$here" != {{ $peer.id | quote }} ] && ! has {{ $peer.id | quote }}; then
+	luvus machine add {{ $peer.id | quote }} \
+		--host {{ $peer.host | quote }} \
+		--label {{ $peer.id | quote }} \
+		--remote-binary {{ $peer.binary | quote }} </dev/null || failed=1
+fi
+{{- end }}
+exit "$failed"
+{{- end }}

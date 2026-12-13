@@ -1,0 +1,17 @@
+# iv, midori, and yui. Apply on one host adds the other two. ~/bin/luvus is
+# outside Luvus's remote fallback search, so each profile pins that absolute
+# path. names are short hostnames (hostname -s), matched case-insensitively.
+luvus:
+  peers:
+    - id: iv
+      host: iv
+      binary: /Users/misaka/bin/luvus
+      names: [IVSH-LP-00046, iv]
+    - id: midori
+      host: midori
+      binary: /Users/chuxu/bin/luvus
+      names: [Midori, midori]
+    - id: yui
+      host: yui
+      binary: /Users/misaka/bin/luvus
+      names: [Yui, yui]
