@@ -189,4 +189,15 @@ with tempfile.TemporaryDirectory() as tmp:
     assert code == 124
     assert "timed out" in stderr.getvalue()
 
+with tempfile.TemporaryDirectory() as tmp:
+    engine.HOME = Path(tmp)
+    config = Path(tmp) / ".codex/config.toml"
+    config.parent.mkdir()
+    marker = '[plugins."worktrunk@worktrunk"]\n    enabled = true'
+    item = {"installed": {"path": ".codex/config.toml", "contains": [marker]}}
+    config.write_text('[plugins."worktrunk@worktrunk"]\nenabled = true\n')
+    assert engine.target_installed(item)
+    config.write_text('[plugins."worktrunk@worktrunk"]\nenabled = false\n')
+    assert not engine.target_installed(item)
+
 print("ok integration engine")

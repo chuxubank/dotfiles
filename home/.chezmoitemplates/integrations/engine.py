@@ -236,6 +236,10 @@ def capture_cleanup(cleanup, names, agent_roots, extras=False):
     return output.getvalue()
 
 
+def collapsed(text):
+    return " ".join(text.split())
+
+
 def target_installed(item):
     probe = item.get("installed")
     if not probe:
@@ -247,10 +251,10 @@ def target_installed(item):
     if not markers:
         return True
     try:
-        text = path.read_text()
+        text = collapsed(path.read_text())
     except (OSError, UnicodeDecodeError):
         return False
-    return all(marker in text for marker in markers)
+    return all(collapsed(marker) in text for marker in markers)
 
 
 def expand_command(template, item):

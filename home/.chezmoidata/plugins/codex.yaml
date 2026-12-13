@@ -13,6 +13,13 @@ plugins:
         source: https://github.com/getsentry/plugin-codex.git
         source_type: git
 
+      # `wt` adds this as `max-sixty/worktrunk`. Codex rejects that shorthand
+      # when the name exists only as a checkout. The canonical git source has
+      # to be recorded first, or the add is not idempotent.
+      - name: worktrunk
+        source: https://github.com/max-sixty/worktrunk.git
+        source_type: git
+
       - name: xcode
         source: .codex/marketplaces/xcode
         source_type: local

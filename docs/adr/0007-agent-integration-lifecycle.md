@@ -24,7 +24,9 @@ targets. A cleanup-only owner participates in teardown. `uninstall_extra` lists
 additional vendor targets to remove when the owner is disabled.
 
 Each target carries its own arguments, environment, installation probe and
-post-install file move. Owner and target enablement come from `tools.yaml`.
+post-install file move. A probe marker matches after whitespace is collapsed,
+so a tool that rewrites indentation does not look uninstalled. Owner and
+target enablement come from `tools.yaml`.
 
 No integration owner gets a file under `.chezmoiscripts` or a private
 `<owner>/run.py` / `<owner>/cleanup.py`. The YAML structure is validated by
