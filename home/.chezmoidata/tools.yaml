@@ -75,9 +75,7 @@ tools:
     zshrc:
       - at: tail
         body: |
-          if command -v amp >/dev/null 2>&1; then
-            source <(amp completions zsh)
-          fi
+          _register_lazy_completion amp completions zsh
     remove:
       - ".config/amp/settings.json"
       - ".config/amp/settings.jsonc"
@@ -159,9 +157,7 @@ tools:
         body: |
           # --yolo is inserted by the ~/bin/codex wrapper. An alias would miss
           # non-interactive launches and would not expand inside that wrapper.
-          if command -v codex >/dev/null 2>&1; then
-            eval "$(codex completion zsh)"
-          fi
+          _register_lazy_completion codex completion zsh
     plugin_upgrades:
       - command: [codex, plugin, marketplace, upgrade]
     remove:
@@ -484,10 +480,8 @@ tools:
     zshrc:
       - at: tail
         body: |
-          if command -v opencode >/dev/null 2>&1; then
-            # A bare `completion` argument is a directory, not a subcommand.
-            source <(opencode --completions zsh)
-          fi
+          # A bare `completion` argument is a directory, not a subcommand.
+          _register_lazy_completion opencode --completions zsh
     remove:
       - ".config/opencode/opencode.json"
       - ".config/opencode/tui.json"
@@ -643,9 +637,7 @@ tools:
     zshrc:
       - at: tail
         body: |
-          if command -v rex >/dev/null 2>&1; then
-            source <(rex --autostart=false completion zsh)
-          fi
+          _register_lazy_completion rex --autostart=false completion zsh
 
   rtk:
     when: *disabled

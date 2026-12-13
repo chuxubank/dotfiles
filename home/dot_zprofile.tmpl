@@ -61,12 +61,16 @@ dotfiles_dynamic_path+=(
 )
 {{- end }}
 
-# Defines the sdk function for login shells. Non-login interactive shells load it from .zshrc.
-source_if "$SDKMAN_DIR/bin/sdkman-init.sh"
-
-# Keep user-managed static paths ahead of resolved package-manager paths,
-# followed by paths contributed by shell initializers and the parent process.
-path=("${dotfiles_static_path[@]}" "${dotfiles_dynamic_path[@]}" "${path[@]}")
+# Interactive shells load SDKMAN after compinit in .zshrc. Preserve login
+# path precedence when SDKMAN prepends its candidates there.
+dotfiles_login_path=("${dotfiles_static_path[@]}" "${dotfiles_dynamic_path[@]}")
+unset dotfiles_dynamic_path
+if [[ ! -o interactive ]]; then
+  source_if "$SDKMAN_DIR/bin/sdkman-init.sh"
+fi
+path=("${dotfiles_login_path[@]}" "${path[@]}")
 typeset -U path PATH
 export PATH
-unset dotfiles_dynamic_path
+if [[ ! -o interactive ]]; then
+  unset dotfiles_login_path
+fi
