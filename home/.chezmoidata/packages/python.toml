@@ -8,6 +8,7 @@ tools = [
   "homeassistant-cli",
   "keymap-drawer",
   { name = "kimi-cli", when.enabled = false },
+  "musicdl",
   "my-cookies",
   "pymobiledevice3",
   { name = "py-aep", owner = "py-aep" },
