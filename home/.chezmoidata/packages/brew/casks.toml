@@ -100,6 +100,7 @@ casks = [
   { name = "1password-cli", when.enabled.host_env = ["aa"] },
   { name = "Sikarugir-App/sikarugir/sikarugir", when.enabled = { host_env = ["personal"], roles = ["game"] } },
   { name = "alma", owner = "alma", when.enabled = { host_env = ["personal", "iv"], disk_available_gb.min = 50 } },
+  { name = "baidunetdisk", when.enabled = { host_env = ["personal"], device_type = ["desktop"] } },
   { name = "battery", when.enabled = { device_type = ["laptop"], os = { type = "darwin", version = "<26.4" } } },
   { name = "bilibili", when.enabled.disk_available_gb.min = 50 },
   { name = "blender", when.enabled = { host_env = ["personal"], roles = ["studio"] } },
