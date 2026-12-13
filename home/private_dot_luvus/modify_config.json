@@ -62,10 +62,10 @@
     )
     "sidebars" (dict
       "left" (dict
-        "docks" (list "workspaces" "agents")
+        "docks" (list "workspaces")
       )
       "right" (dict
-        "docks" (list "files")
+        "docks" (list "files" "agents")
         "visible" true
       )
     )
