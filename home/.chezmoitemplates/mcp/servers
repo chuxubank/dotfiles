@@ -16,8 +16,11 @@
          envs        — map    (resolved secrets, empty dict if none)
 */ -}}
 {{- $out := list -}}
+{{- $host := includeTemplate "when/inputs" . | fromJson -}}
+{{- $owners := includeTemplate "tool/owners" (merge (dict "items" .mcp.providers) $host) | fromJson -}}
+{{- $ctx := merge (dict "owners" $owners "tool" .tool) (omit $host "tools") -}}
 {{- range $provider := .mcp.providers }}
-  {{- $enabled := includeTemplate "mcp/when" (merge (dict "provider" $provider "tool" $.tool) $) | fromJson -}}
+  {{- $enabled := includeTemplate "mcp/when" (set $ctx "provider" $provider) | fromJson -}}
   {{- $exec := $provider.execution -}}
   {{- $s := dict
     "name"         (regexReplaceAll "[^a-z0-9]+" ($provider.name | lower) "-")

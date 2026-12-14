@@ -3,9 +3,10 @@
        when purge_disabled_tools is on. Directory trees (`foo/**`) are
        deleted by run_after_020_purge-disabled-tools.sh on every apply, not
        here: chezmoi cannot remove an ignored source tree as a file target. */ -}}
-{{- $ctx := . -}}
-{{- $purge := includeTemplate "policy/enabled" (merge (dict "policy" "purge_disabled_tools") $ctx) | fromJson -}}
+{{- $ctx := includeTemplate "when/inputs" . | fromJson -}}
+{{- $purge := includeTemplate "policy/enabled" (merge (dict "policy" "purge_disabled_tools") .) | fromJson -}}
 {{- range $name, $spec := default dict $ctx.tools -}}
+  {{- if not (or (hasKey $spec "remove") (and $purge (hasKey $spec "purge"))) }}{{ continue }}{{ end -}}
   {{- if not (includeTemplate "tool/enabled" (merge (dict "tool" $name) $ctx) | fromJson) -}}
     {{- range $pattern := dig "remove" (list) $spec }}
 {{ $pattern }}

@@ -9,7 +9,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from _testlib import capture
+from _testlib import capture, context_overlay
+from _testlib import render as render_template
 
 root = Path(sys.argv[1]).resolve()
 
@@ -24,7 +25,7 @@ providers = [
     {"name": "download", "source": "https://fixture.invalid/SKILL.md"},
     {"name": "*", "except": ["tdd"], "source": "fixture/pstack"},
 ]
-prefix = (
+fixture_prefix = (
     '{{- $_ := set . "skills" (dict "agents" (list "fixture-agent") '
     '"provider_groups" (dict "test" ('
     + json.dumps(json.dumps(providers))
@@ -33,11 +34,8 @@ prefix = (
 )
 
 
-def render(source):
-    result = capture(root, ["execute-template"], stdin=prefix + source)
-    if result.returncode != 0:
-        raise AssertionError(result.stderr)
-    return result.stdout
+def render(source, prefix=fixture_prefix):
+    return render_template(root, source, prefix=prefix)
 
 
 setup_template = (
@@ -356,6 +354,39 @@ elif args[0] != "remove":
     assert result.returncode == 7, result.stderr
     assert json.loads(log.read_text()) == ["update", "-g", "nested"]
 
+# Reusing a switch must preserve each provider's own agent conditions.
+conditions = {"enabled": {"tool": ["custom-slug"]}}
+shared = {"owner": "shared"}
+items = [shared, {**shared, "when": conditions}, {"owner": "off"}, {"tool": "off"}]
+batch = {
+    "agents": [{"name": "custom-slug", "owner": "shared"}, "other"],
+    "tools": {"shared": {}, "off": {"when": {"enabled": False}}},
+    "items": items,
+}
+resolve = '{{ includeTemplate "skills/resolved" $ctx }}'
+prefix = context_overlay(batch, clear=("tools",))
+rows = json.loads(render(resolve, prefix=prefix))
+assert [row["agents"] for row in rows] == [
+    ["custom-slug", "other"], ["custom-slug"], [], ["custom-slug", "other"],
+]
+providers = [
+    {"name": str(i), "description": "", "execution": {"type": "stdio", "cmd": "true"}, **item}
+    for i, item in enumerate(items)
+]
+servers = '{{ includeTemplate "mcp/servers" $ctx }}'
+patch = {"tools": batch["tools"], "mcp": {"providers": providers}, "tool": "pi"}
+prefix = context_overlay(patch, clear=("tools", "mcp"))
+assert [s["enabled"] for s in json.loads(render(servers, prefix=prefix))] == [True, False, False, True]
+
+batch["agents"] = [{"name": "custom-slug", "owner": "missing"}]
+batch["items"] = [{"owner": "off"}]
+prefix = context_overlay(batch, clear=("tools",))
+assert json.loads(render(resolve, prefix=prefix))[0]["agents"] == []
+batch["items"].append(shared)
+prefix = context_overlay(batch, clear=("tools",))
+result = capture(root, ["execute-template"], stdin=prefix + resolve)
+assert result.returncode and 'unknown tool "missing"' in result.stderr
+
 print(
-    "ok skills: nested/URL/wildcard updates, Xcode snapshots, external ownership, cleanup guards, retry and shortcut"
+    "ok skills: nested/URL/wildcard updates, Xcode snapshots, shared owners, cleanup guards, retry and shortcut"
 )

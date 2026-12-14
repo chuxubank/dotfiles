@@ -1,0 +1,42 @@
+{{- /* Agent eligibility is shared across providers. Resolve it lazily so
+       disabled skills never require their agents to be installed or declared. */ -}}
+{{- $host := omit . "items" "agents" -}}
+{{- $owners := includeTemplate "tool/owners" (omit . "agents") | fromJson -}}
+{{- $values := dict "device_type" .device_type "host_env" .host_env "os" .chezmoi.os
+      "roles" .roles "mem_gb" (dig "mem_gb" 0 .) "disk_gb" (dig "disk_gb" 0 .) -}}
+{{- $version := dig "os_version" "" . -}}
+{{- $eligible := list -}}
+{{- $ready := false -}}
+{{- $rows := list -}}
+{{- range $skill := .items -}}
+  {{- $agents := list -}}
+  {{- $owner := dig "owner" "" $skill -}}
+  {{- if or (not $owner) (index $owners $owner) -}}
+    {{- if not $ready -}}
+      {{- range $agent := $.agents -}}
+        {{- $spec := $agent -}}
+        {{- if eq (kindOf $agent) "string" }}{{ $spec = dict "name" $agent }}{{ end -}}
+        {{- $slug := $spec.name -}}
+        {{- $switch := dig "owner" "" $spec -}}
+        {{- $check := dict "tool" (default $slug $switch) "require" (ne $switch "") -}}
+        {{- if not (includeTemplate "tool/enabled" (merge $check $host) | fromJson) }}{{ continue }}{{ end -}}
+        {{- $_ := set $values "tool" $slug -}}
+        {{- if and (hasKey $spec "when") (not (includeTemplate "when/evaluate" (dict "item" $spec "values" $values "os_version" $version) | fromJson)) }}{{ continue }}{{ end -}}
+        {{- $eligible = append $eligible $slug -}}
+      {{- end -}}
+      {{- $ready = true -}}
+    {{- end -}}
+    {{- if not (hasKey $skill "when") -}}
+      {{- $agents = $eligible -}}
+    {{- else -}}
+      {{- range $slug := $eligible -}}
+        {{- $_ := set $values "tool" $slug -}}
+        {{- if includeTemplate "when/evaluate" (dict "item" $skill "values" $values "os_version" $version) | fromJson -}}
+          {{- $agents = append $agents $slug -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $rows = append $rows (dict "skill" $skill "agents" $agents) -}}
+{{- end -}}
+{{- toJson $rows -}}

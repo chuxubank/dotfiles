@@ -2,14 +2,16 @@
 {{- if not (has $mode (list "setup" "teardown")) -}}
 {{- fail "integrations/dispatch.py: mode must be setup or teardown" -}}
 {{- end -}}
-{{- $owners := includeTemplate "integrations/owners" (merge (dict "mode" $mode) .) | fromJson -}}
+{{- $ctx := includeTemplate "when/inputs" . | fromJson -}}
+{{- $_ := set $ctx "integration_owners" .integration_owners -}}
+{{- $owners := includeTemplate "integrations/owners" (merge (dict "mode" $mode) $ctx) | fromJson -}}
 #!/usr/bin/env python3
 
 import json
 
 SPECS = [
 {{- range $owner := $owners }}
-    json.loads({{ includeTemplate "integrations/payload" (merge (dict "owner" $owner) $) | quote }}),
+    json.loads({{ includeTemplate "integrations/payload" (merge (dict "owner" $owner) $ctx) | quote }}),
 {{- end }}
 ]
 MODE = {{ $mode | quote }}

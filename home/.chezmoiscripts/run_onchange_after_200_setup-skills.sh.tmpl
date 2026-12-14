@@ -180,8 +180,11 @@ reconcile_skills() {
   fi
 }
 
-{{- range $skill := includeTemplate "skills/providers" . | fromJson }}
-  {{- $agents := includeTemplate "skills/when" (merge (dict "skill" $skill) $) | fromJson }}
+{{- $host := includeTemplate "when/inputs" . | fromJson -}}
+{{- $items := includeTemplate "skills/providers" (pick . "skills") | fromJson -}}
+{{- range $row := includeTemplate "skills/resolved" (merge (dict "items" $items "agents" .skills.agents) $host) | fromJson }}
+  {{- $skill := $row.skill -}}
+  {{- $agents := $row.agents -}}
   {{- if not $agents }}{{ continue }}{{ end }}
   {{- $mode := "managed" -}}
   {{- $source := $skill.source -}}

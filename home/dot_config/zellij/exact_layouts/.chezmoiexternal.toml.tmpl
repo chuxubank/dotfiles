@@ -1,16 +1,13 @@
-{{- /* One dest per workspaces.yaml entry: ~/.config/zellij/layouts/<name>.kdl
-       The parent dir is exact_layouts, so dest files not in source or this
-       list (e.g. a renamed workspace leftover) are removed on apply.
-       Same empty-url + filter trick as cursor project trust files.
-       Use .chezmoi.executable: CI install.sh execs chezmoi by absolute
-       path, so a bare "chezmoi" is missing from the filter PATH. */ -}}
-{{- $empty := eq .chezmoi.os "windows" | ternary "file://NUL" "file:///dev/null" -}}
-{{- $chezmoi := .chezmoi.executable -}}
-{{- $workspaces := includeTemplate "workspace/items" . | fromJson -}}
-{{- range $workspaces }}
-[{{ printf "%s.kdl" .name | quote }}]
+{{- /* Render workspaces once. The filter passes each layout through literally,
+       including its final newline, without starting chezmoi for each file.
+       exact_layouts removes files left over from renamed workspaces. */ -}}
+{{- $windows := eq .chezmoi.os "windows" -}}
+{{- $empty := $windows | ternary "file://NUL" "file:///dev/null" -}}
+{{- range $ws := includeTemplate "workspace/items" . | fromJson }}
+{{- $content := includeTemplate "zellij/layout" (dict "workspaces" (list $ws)) -}}
+[{{ printf "%s.kdl" $ws.name | quote }}]
     type = "file"
     url = {{ $empty | quote }}
-    filter.command = {{ $chezmoi | quote }}
-    filter.args = ["execute-template", {{ printf "{{- $name := %q -}}{{- $selected := list -}}{{- range includeTemplate \"workspace/items\" . | fromJson -}}{{- if eq .name $name -}}{{- $selected = append $selected . -}}{{- end -}}{{- end -}}{{- includeTemplate \"zellij/layout\" (dict \"workspaces\" $selected) -}}" .name | quote }}]
+    filter.command = "jq"
+    filter.args = [{{ $windows | ternary "-njb" "-nj" | quote }}, "--arg", "layout", {{ $content | quote }}, "$layout"]
 {{ end -}}

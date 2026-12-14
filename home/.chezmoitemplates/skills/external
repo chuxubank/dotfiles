@@ -4,14 +4,19 @@
        switch); a disabled owner drops the name so cleanup reaps it.
        Output: JSON array of names, sorted */ -}}
 {{- $out := list -}}
-{{- range $entry := dig "external" (list) (default dict .skills) -}}
+{{- $entries := dig "external" (list) (default dict .skills) -}}
+{{- range $entry := $entries -}}
   {{- if ne (kindOf $entry) "map" -}}
     {{- fail (printf "skills/external: entry must be a map, got %q" (kindOf $entry)) -}}
   {{- end -}}
   {{- if not (dig "owner" "" $entry) -}}
     {{- fail (printf "skills/external: %v needs an owner" (dig "name" "?" $entry)) -}}
   {{- end -}}
-  {{- if includeTemplate "tool/item-enabled" (mergeOverwrite (deepCopy $) (dict "item" $entry)) | fromJson -}}
+{{- end -}}
+{{- $host := includeTemplate "when/inputs" . | fromJson -}}
+{{- $owners := includeTemplate "tool/owners" (set $host "items" $entries) | fromJson -}}
+{{- range $entry := $entries -}}
+  {{- if index $owners $entry.owner -}}
     {{- $out = append $out $entry.name -}}
   {{- end -}}
 {{- end -}}

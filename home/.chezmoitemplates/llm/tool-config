@@ -133,6 +133,7 @@
 
 {{- /* Resolve each provider reference */ -}}
 {{- $ctx := . -}}
+{{- $host := includeTemplate "when/inputs" . | fromJson -}}
 {{- $providers := dict -}}
 {{- /* Several aliases share one data set. This memo covers that sharing
        inside this call. It cannot outlive includeTemplate: chezmoi
@@ -170,12 +171,12 @@
     {{- end -}}
   {{- end -}}
   {{- $compatible := or (eq (len $supported) 0) (has $type $supported) -}}
-  {{- $enabled := includeTemplate "when/context" (merge (dict "item" $prov) $ctx) | fromJson -}}
+  {{- $enabled := includeTemplate "when/context" (merge (dict "item" $prov) $host) | fromJson -}}
   {{- /* A provider with `owner` follows that tool. Undeclared owners fail.
          Off, the alias is absent, and templates that replace their provider
          table drop its base URL. */ -}}
   {{- if and $enabled (hasKey $prov "owner") -}}
-    {{- $enabled = includeTemplate "tool/enabled" (merge (dict "tool" (index $prov "owner") "require" true) $ctx) | fromJson -}}
+    {{- $enabled = includeTemplate "tool/enabled" (merge (dict "tool" (index $prov "owner") "require" true) $host) | fromJson -}}
   {{- end -}}
   {{- /* A ref's plugin follows that plugin's when. An unknown name fails.
          Off, the alias is absent, so its catalog and picker globs are not
@@ -211,7 +212,7 @@
       {{- $field = $auth.field -}}
     {{- end }}
     {{- $authField = $field -}}
-    {{- $authKey = includeTemplate "safe/pass" (merge (dict "path" $auth.path "field" $field) $ctx) -}}
+    {{- $authKey = includeTemplate "safe/pass" (dict "path" $auth.path "field" $field "host_env" $ctx.host_env) -}}
   {{- end }}
   {{- /* A literal api_key is a non-secret local token. It never replaces a
          pass path, and it is not written as a pass command. */ -}}
@@ -228,7 +229,7 @@
   {{- $baseURL := default "" (index $prov "base_url") -}}
   {{- if and (not $baseURL) (hasKey $prov "public_domain") -}}
     {{- $domainSpec := $prov.public_domain -}}
-    {{- $domain := includeTemplate "safe/pass" (merge (dict "path" $domainSpec.path "field" $domainSpec.field) $ctx) | trim -}}
+    {{- $domain := includeTemplate "safe/pass" (dict "path" $domainSpec.path "field" $domainSpec.field "host_env" $ctx.host_env) | trim -}}
     {{- if and (not $domain) (ne $ctx.host_env "ci") (ne (env "CI") "true") (ne (env "CI") "1") (ne (env "GITHUB_ACTIONS") "true") -}}
       {{- fail (printf "magpie: pass %s field %s is empty" $domainSpec.path $domainSpec.field) -}}
     {{- end -}}
@@ -299,7 +300,7 @@
   {{- if hasKey $ref "models_cache" -}}{{- $cacheKey = $ref.models_cache -}}
   {{- else if hasKey $prov "models_cache" -}}{{- $cacheKey = $prov.models_cache -}}{{- end -}}
   {{- if not $cacheKey -}}
-    {{- $cacheKey = includeTemplate "llm/model-cache-key" (merge (dict "provider" $provName "auth_field" $authField) $ctx) | trim -}}
+    {{- $cacheKey = includeTemplate "llm/model-cache-key" (dict "provider" $provName "auth_field" $authField "llm" $ctx.llm) | trim -}}
   {{- end -}}
   {{- if $cacheKey -}}
     {{- $cacheFile := index $ctx.path.cache $cacheKey -}}

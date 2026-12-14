@@ -25,6 +25,9 @@
     url = "{{ (gitHubLatestReleaseAssetURL "helge17/tuxguitar" "tuxguitar-*-macosx-swt-cocoa-x86_64.app.tar.gz") }}"
     stripComponents = 1
 
+{{- $dmgFilter := includeTemplate "script/dmg-to-tar.zsh" -}}
+{{- $dmgCache := joinPath .chezmoi.cacheDir "app-archives" -}}
+
 {{- /* BetterCast publishes a DMG. chezmoi archives are tar or zip, so the
        filter mounts that image and writes a tar of the app.
        Same 50 GB free-space bar as the sidescreen cask. */ -}}
@@ -39,7 +42,7 @@
     stripComponents = 1
     refreshPeriod = "168h"
     filter.command = "/bin/zsh"
-    filter.args = ["-c", {{ `d=$(mktemp -d); trap 'diskutil eject "$d/mnt" >/dev/null 2>&1 || true; rm -rf "$d"' EXIT; cat > "$d/BetterCast.dmg"; diskutil image attach --nobrowse --readOnly --mountPoint "$d/mnt" "$d/BetterCast.dmg" >/dev/null; COPYFILE_DISABLE=1 tar -C "$d/mnt" -cf - BetterCast.app` | quote }}]
+    filter.args = ["-fc", {{ $dmgFilter | quote }}, "dmg-filter", {{ $dmgCache | quote }}, "BetterCast.app"]
 {{- end }}
 {{- end }}
 
@@ -59,7 +62,7 @@
     stripComponents = 1
     refreshPeriod = "168h"
     filter.command = "/bin/zsh"
-    filter.args = ["-c", {{ `d=$(mktemp -d); trap 'diskutil eject "$d/mnt" >/dev/null 2>&1 || true; rm -rf "$d"' EXIT; cat > "$d/Cindy.dmg"; diskutil image attach --nobrowse --readOnly --mountPoint "$d/mnt" "$d/Cindy.dmg" >/dev/null; COPYFILE_DISABLE=1 tar -C "$d/mnt" -cf - Cindy.app` | quote }}]
+    filter.args = ["-fc", {{ $dmgFilter | quote }}, "dmg-filter", {{ $dmgCache | quote }}, "Cindy.app"]
 {{- end }}
 {{- end }}
 

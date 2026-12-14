@@ -1,0 +1,12 @@
+{{- /* Resolve each explicit owner once per batch. Undeclared owners must
+       still fail even when the item's own conditions would exclude it. */ -}}
+{{- $host := omit . "items" -}}
+{{- $owners := dict -}}
+{{- range $item := .items -}}
+  {{- $owner := dig "owner" "" $item -}}
+  {{- if and $owner (not (hasKey $owners $owner)) -}}
+    {{- $enabled := includeTemplate "tool/item-enabled" (merge (dict "item" $item) $host) | fromJson -}}
+    {{- $_ := set $owners $owner $enabled -}}
+  {{- end -}}
+{{- end -}}
+{{- toJson $owners -}}

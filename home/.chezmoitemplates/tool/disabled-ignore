@@ -2,8 +2,9 @@
        foo/** ignores foo so apply does not recreate runtime files.
        Nested files ignore dirname (a/b/c -> a/b), never the first
        segment alone (.config/rclone/x must not ignore .config). */ -}}
-{{- $ctx := . -}}
+{{- $ctx := includeTemplate "when/inputs" . | fromJson -}}
 {{- range $name, $spec := default dict $ctx.tools -}}
+  {{- if not (or (hasKey $spec "remove") (hasKey $spec "purge")) }}{{ continue }}{{ end -}}
   {{- if not (includeTemplate "tool/enabled" (merge (dict "tool" $name) $ctx) | fromJson) -}}
     {{- $patterns := dig "remove" (list) $spec -}}
     {{- range $p := dig "purge" (list) $spec -}}

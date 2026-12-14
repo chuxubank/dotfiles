@@ -194,6 +194,7 @@ start_py() {
 	) >"$_log" 2>&1 &
 	printf '%s|%s\n' "$!" "$_log" >>"$tmpdir/py.jobs"
 }
+start_py dmg-filter sh "$SOURCE/scripts/test-dmg-filter.sh" "$SOURCE"
 start_py semantics python3 "$SOURCE/scripts/check-semantics.py" "$SOURCE"
 start_py integration-engine python3 "$SOURCE/scripts/test-integration-engine.py" "$SOURCE"
 start_py plugin-engine python3 "$SOURCE/scripts/test-plugin-engine.py" "$SOURCE"

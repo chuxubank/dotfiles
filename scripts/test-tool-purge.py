@@ -212,4 +212,32 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not app.exists()
     assert (home / "Trash/MyGo.app/Info.plist").read_text() == "bundle"
 
-print("ok command purge: gates, literal argv/env, uninstall warnings, Trash cleanup/retry and Hermes leftovers")
+directory = (root / "home/.chezmoiscripts/run_after_020_purge-disabled-tools.sh.tmpl").read_text()
+directory_fixture = {
+    "tools": {
+        "off": {
+            "when": {"enabled": False},
+            "purge": [".off/**", ".off/file", {"paths": [".off/cmd"]}],
+        },
+        "on": {"when": {"enabled": True}, "purge": [".on/**"]},
+    },
+    "policies": {"purge_disabled_tools": True},
+    "chezmoi": {"os": "linux"},
+}
+directory_text = render(
+    root,
+    "{{- with $ctx -}}\n" + directory + "{{- end -}}",
+    prefix=context_overlay(directory_fixture, clear=("tools",)),
+)
+assert "/.off" in directory_text and ".on" not in directory_text
+assert ".off/file" not in directory_text and ".off/cmd" not in directory_text
+subprocess.run(["/bin/sh", "-n"], input=directory_text, text=True, check=True)
+policy_off = json.loads(json.dumps(directory_fixture))
+policy_off["policies"]["purge_disabled_tools"] = False
+assert render(
+    root,
+    "{{- with $ctx -}}\n" + directory + "{{- end -}}",
+    prefix=context_overlay(policy_off, clear=("tools",)),
+).strip() == ""
+
+print("ok command and directory purge: gates, literal argv/env, uninstall warnings, Trash cleanup/retry and Hermes leftovers")

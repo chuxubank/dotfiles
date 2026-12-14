@@ -4,6 +4,7 @@
 {{- $selected := list -}}
 {{- $list := .ctx -}}
 {{- range (prepend .path "packages") -}}{{- $list = index $list . -}}{{- end -}}
+{{- $host := includeTemplate "when/inputs" .ctx | fromJson -}}
 {{- range $package := $list -}}
 {{- $enabled := true -}}
 {{- if eq (kindOf $package) "map" -}}
@@ -11,10 +12,10 @@
   {{- $enabled = false -}}
 {{- end -}}
 {{- if $enabled -}}
-  {{- $enabled = includeTemplate "tool/item-enabled" (merge (dict "item" $package "alias" true) $.ctx) | fromJson -}}
+  {{- $enabled = includeTemplate "tool/item-enabled" (merge (dict "item" $package "alias" true) $host) | fromJson -}}
 {{- end -}}
 {{- if and $enabled (hasKey $package "when") -}}
-  {{- $enabled = includeTemplate "when/context" (merge (dict "item" $package) $.ctx) | fromJson -}}
+  {{- $enabled = includeTemplate "when/context" (merge (dict "item" $package) $host) | fromJson -}}
 {{- end -}}
 {{- end -}}
 {{- if $enabled -}}

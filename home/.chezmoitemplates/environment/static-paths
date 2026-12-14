@@ -1,12 +1,13 @@
 {{- /* environment/static-paths — Enabled static PATH entries, in data order.
        Shells and GUI launchers that do not source zshenv both consume this
        list. Input: root context. Output: JSON array of directory strings. */ -}}
-{{- $ctx := . -}}
+{{- $host := includeTemplate "when/inputs" . | fromJson -}}
+{{- $ctx := pick . "path" "chezmoi" -}}
 {{- $paths := list -}}
 {{- range $tool := .environment.static -}}
-  {{- $enabled := includeTemplate "tool/item-enabled" (merge (dict "item" $tool) $ctx) | fromJson -}}
+  {{- $enabled := includeTemplate "tool/item-enabled" (merge (dict "item" $tool) $host) | fromJson -}}
   {{- if and $enabled (hasKey $tool "when") -}}
-    {{- $enabled = includeTemplate "when/context" (merge (dict "item" $tool) $ctx) | fromJson -}}
+    {{- $enabled = includeTemplate "when/context" (merge (dict "item" $tool) $host) | fromJson -}}
   {{- end -}}
   {{- if $enabled -}}
     {{- range dig "path" (list) $tool -}}

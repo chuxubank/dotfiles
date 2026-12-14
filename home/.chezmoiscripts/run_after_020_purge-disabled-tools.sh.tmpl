@@ -1,11 +1,14 @@
-{{- if includeTemplate "policy/enabled" (merge (dict "policy" "purge_disabled_tools") .) | fromJson -}}
+{{- $ctx := includeTemplate "when/inputs" . | fromJson -}}
+{{- $_ := set $ctx "policies" .policies -}}
+{{- if includeTemplate "policy/enabled" (merge (dict "policy" "purge_disabled_tools") $ctx) | fromJson -}}
 #!/bin/sh
 set -e
 
 {{ includeTemplate "script/trash" }}
 
-{{- range $name, $spec := .tools }}
-  {{- if not (includeTemplate "tool/enabled" (merge (dict "tool" $name) $) | fromJson) }}
+{{- range $name, $spec := $ctx.tools }}
+  {{- if not (hasKey $spec "purge") }}{{ continue }}{{ end }}
+  {{- if not (includeTemplate "tool/enabled" (merge (dict "tool" $name) $ctx) | fromJson) }}
     {{- range $pattern := dig "purge" (list) $spec }}
       {{- if and (eq (kindOf $pattern) "string") (hasSuffix "/**" $pattern) }}
         {{- $rel := trimSuffix "/**" $pattern }}

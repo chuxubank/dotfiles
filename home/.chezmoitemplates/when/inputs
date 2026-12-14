@@ -1,0 +1,5 @@
+{{- /* Keep full template data out of repeated host and tool checks.
+       includeTemplate deep-copies its argument on every call. */ -}}
+{{- $ctx := pick . "tools" "device_type" "host_env" "roles" "mem_gb" "disk_gb" "os_version" -}}
+{{- $_ := set $ctx "chezmoi" (pick .chezmoi "os" "arch") -}}
+{{- toJson $ctx -}}

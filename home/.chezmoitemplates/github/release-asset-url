@@ -9,14 +9,14 @@
 {{- if not $url -}}
   {{- $re := printf "^%s$" (replace "*" ".*" (replace "." "\\." $pattern)) -}}
   {{- range gitHubReleases $repo -}}
-    {{- if and (not $url) (not .GetDraft) (not .GetPrerelease) -}}
-      {{- range .Assets -}}
-        {{- $name := .GetName -}}
-        {{- if and (not $url) $name (regexMatch $re $name) -}}
-          {{- $url = .GetBrowserDownloadURL -}}
-        {{- end -}}
+    {{- if or .GetDraft .GetPrerelease }}{{ continue }}{{ end -}}
+    {{- range .Assets -}}
+      {{- if and .GetName (regexMatch $re .GetName) .GetBrowserDownloadURL -}}
+        {{- $url = .GetBrowserDownloadURL -}}
+        {{- break -}}
       {{- end -}}
     {{- end -}}
+    {{- if $url }}{{ break }}{{ end -}}
   {{- end -}}
 {{- end -}}
 {{- $url -}}

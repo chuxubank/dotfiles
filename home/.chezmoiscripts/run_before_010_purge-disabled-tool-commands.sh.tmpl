@@ -1,7 +1,9 @@
-{{- $ctx := . -}}
+{{- $ctx := includeTemplate "when/inputs" . | fromJson -}}
+{{- $_ := set $ctx "policies" .policies -}}
 {{- $items := list -}}
-{{- if includeTemplate "policy/enabled" (merge (dict "policy" "purge_disabled_tools") .) | fromJson -}}
-  {{- range $name, $spec := .tools -}}
+{{- if includeTemplate "policy/enabled" (merge (dict "policy" "purge_disabled_tools") $ctx) | fromJson -}}
+  {{- range $name, $spec := $ctx.tools -}}
+    {{- if not (hasKey $spec "purge") }}{{ continue }}{{ end -}}
     {{- if not (includeTemplate "tool/enabled" (merge (dict "tool" $name) $ctx) | fromJson) -}}
       {{- range $entry := dig "purge" (list) $spec -}}
         {{- if eq (kindOf $entry) "map" -}}
