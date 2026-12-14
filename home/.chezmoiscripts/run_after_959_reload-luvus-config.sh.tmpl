@@ -5,28 +5,38 @@ set -eu
 export PATH="$HOME/bin:$HOME/.local/bin:$PATH"
 command -v luvus >/dev/null 2>&1 || exit 0
 
-# The managed file belongs to ~/.luvus even when apply runs inside another session.
+# Only sessions under ~/.luvus share the file managed by chezmoi.
 unset LUVUS_HOME LUVUS_SESSION LUVUS_SOCKET_PATH LUVUS_API_ADDRESS LUVUS_PANE_ID LUVUS_ENV
 
 uhp() {
-	printf '{"id":"1","method":"%s","params":%s}\n' "$1" "$2" |
-		luvus --session default uhp proxy || {
-		echo "luvus default: $1 failed" >&2
-		return 1
-	}
+	printf '{"id":"1","method":"%s","params":{}}\n' "$2" | luvus --session "$1" uhp proxy
 }
 
-session=$(uhp session.status '{"name":"default"}')
-running=$(printf '%s\n' "$session" | jq -er '
-	.result.session | select(.name == "default") | .running | booleans | tostring')
-[ "$running" = true ] || exit 0
+sync_session() {
+	live=$(uhp "$1" config.get) || return 1
+	changed=$(printf '%s\n' "$live" | jq -er --argjson managed {{ includeTemplate "luvus/config" . | shellQuote }} '
+		.result.config | objects | ((. * $managed) != .) | tostring') || return 1
+	[ "$changed" = true ] || return 0
 
-# Settings can change managed fields without changing the chezmoi source.
-live=$(uhp config.get '{}')
-changed=$(printf '%s\n' "$live" | jq -er --argjson managed {{ includeTemplate "luvus/config" . | shellQuote }} '
-	.result.config | objects | ((. * $managed) != .) | tostring')
-[ "$changed" = true ] || exit 0
+	reply=$(uhp "$1" server.reload_config) || return 1
+	printf '%s\n' "$reply" | jq -e '.result.type == "config_reloaded"' >/dev/null
+}
 
-reply=$(uhp server.reload_config '{}')
-printf '%s\n' "$reply" | jq -e '.result.type == "config_reloaded"' >/dev/null
+sessions=$(luvus session list --json)
+running=$(printf '%s\n' "$sessions" | jq -er '
+	.sessions | arrays
+	| select(all(.[]; (.running | type) == "boolean" and (.name | test("^[^\r\n]+$"))))
+	| map(select(.running) | .name) | join("\n")')
+[ -n "$running" ] || exit 0
+
+failed=0
+while IFS= read -r session; do
+	if ! sync_session "$session"; then
+		echo "luvus: could not sync config for session $session" >&2
+		failed=1
+	fi
+done <<EOF
+$running
+EOF
+exit "$failed"
 {{- end }}

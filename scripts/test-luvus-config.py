@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the Luvus file merge and default-session reload with an offline CLI."""
+"""Check the Luvus file merge and per-session reload with an offline CLI."""
 
 import json
 import shutil
@@ -27,7 +27,13 @@ assert config["layout"]["col_gap"] == 7 and config["language"] == "es"
 
 with tempfile.TemporaryDirectory() as tmp:
     sandbox = Path(tmp)
-    env = {"HOME": tmp, "PATH": tmp, "LUVUS_SESSION": "test", "LUVUS_SOCKET_PATH": "/other"}
+    env = {
+        "HOME": tmp,
+        "PATH": tmp,
+        "LUVUS_SESSION": "test",
+        "LUVUS_HOME": "/other",
+        "LUVUS_SOCKET_PATH": "/other/luvus.sock",
+    }
     (sandbox / "jq").symlink_to(shutil.which("jq"))
     log = sandbox / "calls"
 
@@ -42,39 +48,62 @@ with tempfile.TemporaryDirectory() as tmp:
     client.write_text(f"#!{sys.executable}\n" + '''
 import json, os, sys
 from pathlib import Path
-assert sys.argv[1:] == ["--session", "default", "uhp", "proxy"]
-assert "LUVUS_SESSION" not in os.environ and "LUVUS_SOCKET_PATH" not in os.environ
-request = json.load(sys.stdin)
-method = request["method"]
-assert request["params"] == ({"name": "default"} if method == "session.status" else {})
+assert not any(key.startswith("LUVUS_") for key in os.environ)
 base = Path.home()
+if sys.argv[1:] == ["session", "list", "--json"]:
+    call = "sessions"
+else:
+    assert sys.argv[1] == "--session" and sys.argv[3:] == ["uhp", "proxy"]
+    request = json.load(sys.stdin)
+    assert request["params"] == {}
+    call = sys.argv[2] + "." + request["method"]
 with (base / "calls").open("a") as log:
-    print(method, file=log)
-print((base / method).read_text())
+    print(call, file=log)
+if not (base / call).exists():
+    sys.exit(1)
+print((base / call).read_text())
 ''')
     client.chmod(0o755)
-    status = "session.status"
-    get = "config.get"
-    reload = "server.reload_config"
 
-    def reply(method, **result):
-        (sandbox / method).write_text(json.dumps({"id": "1", "result": result}))
+    def sessions(**states):
+        rows = [{"name": name, "running": running} for name, running in states.items()]
+        (sandbox / "sessions").write_text(json.dumps({"sessions": rows}))
 
-    reply(status, session={"name": "default", "running": False})
-    check(status)
-    reply(status, session={"name": "test", "running": True})
-    check(status, fail=True)
-    reply(status, session={"name": "default", "running": True})
-    reply(get, config=None)
-    check(status, get, fail=True)
+    def reply(call, **result):
+        (sandbox / call).write_text(json.dumps({"id": "1", "result": result}))
+
+    check("sessions", fail=True)  # Discovery failed.
+    sessions()
+    check("sessions")
+    sessions(default=False, test=False)
+    check("sessions")
+    sessions(default="invalid")
+    check("sessions", fail=True)
+
     config["layout"]["col_gap"] = 9
-    reply(get, config=config)
-    check(status, get)
-    config["layout"]["workspace_paths"] = not config["layout"]["workspace_paths"]
-    reply(get, config=config)
-    reply(reload, type="unexpected")
-    check(status, get, reload, fail=True)
-    reply(reload, type="config_reloaded")
-    check(status, get, reload)
+    reply("default.config.get", config=config)
+    reply("test.config.get", config=config)
+    sessions(default=False, test=True)
+    check("sessions", "test.config.get")
+    sessions(default=True, idle=False, test=True)
+    check("sessions", "default.config.get", "test.config.get")
 
-print("ok Luvus config merge, default session, live preferences and reload retry")
+    config["layout"]["workspace_paths"] = not config["layout"]["workspace_paths"]
+    reply("test.config.get", config=config)
+    reply("test.server.reload_config", type="config_reloaded")
+    check("sessions", "default.config.get", "test.config.get", "test.server.reload_config")
+    reply("default.config.get", config=None)
+    check("sessions", "default.config.get", "test.config.get", "test.server.reload_config", fail=True)
+
+    reply("default.config.get", config=config)
+    both = (
+        "sessions", "default.config.get", "default.server.reload_config",
+        "test.config.get", "test.server.reload_config",
+    )
+    check(*both, fail=True)  # The first proxy fails, the second still runs.
+    reply("default.server.reload_config", type="unexpected")
+    check(*both, fail=True)
+    reply("default.server.reload_config", type="config_reloaded")
+    check(*both)
+
+print("ok Luvus config merge, running sessions, selective reload and partial failure")

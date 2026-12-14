@@ -9,8 +9,10 @@ outer terminal window/tab layer.
 A full `chezmoi apply` [merges the managed preferences](../../home/private_dot_luvus/modify_config.json)
 into `~/.luvus/config.json` and preserves other settings. The
 [after script](../../home/.chezmoiscripts/run_after_959_reload-luvus-config.sh.tmpl)
-reloads only a running `default` server whose live preferences differ on a
-managed field. Applying just the JSON file skips the script.
+checks every running session that shares this file and reloads only those
+with a different value for a managed field. If one session fails, the script
+checks the others before reporting failure. Applying just the JSON file skips
+the script.
 
 ## Prefix
 
