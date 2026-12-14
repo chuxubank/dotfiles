@@ -10,6 +10,7 @@
   )
   "prefix" "ctrl+;"
   "check_updates" false
+  "kitty_graphics" true
   "worktree" (dict
     "provider" "asahiart.worktrunk"
   )
