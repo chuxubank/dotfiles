@@ -1,0 +1,45 @@
+{{- /* The fork release manages binary updates. Module policy stays with Luvus.
+       The terminal palette is the fallback when appearance tracking is off
+       or the requested theme is unavailable. */ -}}
+{{- dict
+  "theme" "terminal"
+  "theme_follow" (dict
+    "auto_switch" true
+    "dark" "gruvbox"
+    "light" "gruvbox-light"
+  )
+  "prefix" "ctrl+;"
+  "check_updates" false
+  "worktree" (dict
+    "provider" "asahiart.worktrunk"
+  )
+  "direct_keybindings" (dict
+    "jump_workspace_1" "alt+1"
+    "jump_workspace_2" "alt+2"
+    "jump_workspace_3" "alt+3"
+    "jump_workspace_4" "alt+4"
+    "jump_workspace_5" "alt+5"
+    "jump_workspace_6" "alt+6"
+    "jump_workspace_7" "alt+7"
+    "jump_workspace_8" "alt+8"
+    "jump_workspace_9" "alt+9"
+  )
+  "layout" (dict
+    "agent_title" true
+    "diff_provider" "difftastic"
+    "files_show_hidden" true
+    "file_open" "emacsclient -a=\"\""
+    "workspace_paths" false
+  )
+  "notifications" (dict
+    "sound_on_blocked" true
+  )
+  "sidebars" (dict
+    "left" (dict
+      "docks" (list "workspaces")
+    )
+    "right" (dict
+      "docks" (list "files" "agents")
+      "visible" true
+    )
+  ) | toJson -}}

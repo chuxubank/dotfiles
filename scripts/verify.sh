@@ -31,7 +31,7 @@ cm() {
 
 cd "$SOURCE"
 
-for required in bash chezmoi python3 shellcheck ruff zsh; do
+for required in bash chezmoi jq python3 shellcheck ruff zsh; do
 	if ! command -v "$required" >/dev/null 2>&1; then
 		echo "verify: $required is not on PATH" >&2
 		exit 1
@@ -197,7 +197,7 @@ start_py() {
 start_py semantics python3 "$SOURCE/scripts/check-semantics.py" "$SOURCE"
 start_py integration-engine python3 "$SOURCE/scripts/test-integration-engine.py" "$SOURCE"
 start_py plugin-engine python3 "$SOURCE/scripts/test-plugin-engine.py" "$SOURCE"
-for test in test-hermes-setup.py test-tool-setup.py test-tool-purge.py test-tool-upgrades.py test-rust-setup.py test-uv-setup.py test-llm-providers.py test-llm-client-providers.py test-llm-path-models.py test-skills-setup.py; do
+for test in test-hermes-setup.py test-luvus-config.py test-tool-setup.py test-tool-purge.py test-tool-upgrades.py test-rust-setup.py test-uv-setup.py test-llm-providers.py test-llm-client-providers.py test-llm-path-models.py test-skills-setup.py; do
 	start_py "${test%.py}" python3 "$SOURCE/scripts/$test" "$SOURCE"
 done
 while IFS='|' read -r pid log; do

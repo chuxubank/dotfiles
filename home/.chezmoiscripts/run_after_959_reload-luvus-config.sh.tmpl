@@ -1,0 +1,32 @@
+{{- if includeTemplate "tool/enabled" (merge (dict "tool" "luvus" "require" true) .) | fromJson -}}
+#!/bin/sh
+set -eu
+
+export PATH="$HOME/bin:$HOME/.local/bin:$PATH"
+command -v luvus >/dev/null 2>&1 || exit 0
+
+# The managed file belongs to ~/.luvus even when apply runs inside another session.
+unset LUVUS_HOME LUVUS_SESSION LUVUS_SOCKET_PATH LUVUS_API_ADDRESS LUVUS_PANE_ID LUVUS_ENV
+
+uhp() {
+	printf '{"id":"1","method":"%s","params":%s}\n' "$1" "$2" |
+		luvus --session default uhp proxy || {
+		echo "luvus default: $1 failed" >&2
+		return 1
+	}
+}
+
+session=$(uhp session.status '{"name":"default"}')
+running=$(printf '%s\n' "$session" | jq -er '
+	.result.session | select(.name == "default") | .running | booleans | tostring')
+[ "$running" = true ] || exit 0
+
+# Settings can change managed fields without changing the chezmoi source.
+live=$(uhp config.get '{}')
+changed=$(printf '%s\n' "$live" | jq -er --argjson managed {{ includeTemplate "luvus/config" . | shellQuote }} '
+	.result.config | objects | ((. * $managed) != .) | tostring')
+[ "$changed" = true ] || exit 0
+
+reply=$(uhp server.reload_config '{}')
+printf '%s\n' "$reply" | jq -e '.result.type == "config_reloaded"' >/dev/null
+{{- end }}

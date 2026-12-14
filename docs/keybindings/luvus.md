@@ -1,13 +1,16 @@
 # Luvus keybindings
 
-Source configuration:
-`home/private_dot_luvus/modify_config.json`
+[Managed preferences](../../home/.chezmoitemplates/luvus/config) include the
+prefix and direct shortcuts.
 
 Luvus owns its own workspaces, tabs, and panes. The terminal still owns the
 outer terminal window/tab layer.
 
-Luvus rewrites `config.json` itself, so the prefix is merged in through a
-modify-template rather than owning the whole file.
+A full `chezmoi apply` [merges the managed preferences](../../home/private_dot_luvus/modify_config.json)
+into `~/.luvus/config.json` and preserves other settings. The
+[after script](../../home/.chezmoiscripts/run_after_959_reload-luvus-config.sh.tmpl)
+reloads only a running `default` server whose live preferences differ on a
+managed field. Applying just the JSON file skips the script.
 
 ## Prefix
 
