@@ -228,7 +228,7 @@ remove_undeclared cleanup_enabled installed declared \
   'skill' skills remove {} -g --yes
 
 if (( ${#managed[@]} )); then
-  if ! skills update -g "${managed[@]}"; then
+  if ! skills update -g -y "${managed[@]}"; then
     had_errors=true
   fi
 fi

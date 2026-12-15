@@ -173,6 +173,7 @@ elif args[0] != "remove":
     expected = [
         "update",
         "-g",
+        "-y",
         "direct",
         "nested",
         "category-a",
@@ -352,7 +353,7 @@ elif args[0] != "remove":
         check=False,
     )
     assert result.returncode == 7, result.stderr
-    assert json.loads(log.read_text()) == ["update", "-g", "nested"]
+    assert json.loads(log.read_text()) == ["update", "-g", "-y", "nested"]
 
 # Reusing a switch must preserve each provider's own agent conditions.
 conditions = {"enabled": {"tool": ["custom-slug"]}}
