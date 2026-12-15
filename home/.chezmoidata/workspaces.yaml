@@ -95,6 +95,16 @@ workspaces:
             dest: ivc
             name: ivc
 
+  - name: ivp
+    when: *iv_only
+    tabs:
+      - label: ivp
+        panes:
+          - <<: *pane_launch
+            path: [workspace, iv]
+            dest: ivp
+            name: ivp
+
   - name: ivu
     when: *iv_only
     tabs:
