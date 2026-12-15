@@ -181,6 +181,32 @@ tools:
     purge:
       - ".cursor/**"
 
+  # No Homebrew cask. The Applications external unpacks the notarized DMG
+  # only while this is on and ~/Applications/ego lite.app is absent;
+  # EgoUpdater then replaces that bundle in place. Onboarding appends a PATH
+  # line to the managed ~/.zshrc. Vendor trees are purged whole. The CLI
+  # symlink, LaunchAgents, and preference file are exact paths in shared
+  # directories.
+  ego-lite:
+    when: *disabled
+    purge:
+      - when:
+          enabled:
+            os: [darwin]
+        paths:
+          - "Applications/ego lite.app"
+          - ".local/bin/ego-browser"
+          - ".local/share/ego/**"
+          - "Library/Application Support/Citro Labs/**"
+          - "Library/Caches/Citro Labs/**"
+          - "Library/Caches/com.citrolabs.EgoUpdater/**"
+          - "Library/Citro Labs/**"
+          - "Library/HTTPStorages/com.citrolabs.EgoUpdater/**"
+          - "Library/LaunchAgents/com.citrolabs.EgoUpdater.wake.plist"
+          - "Library/LaunchAgents/com.citrolabs.keystone.agent.plist"
+          - "Library/LaunchAgents/com.citrolabs.keystone.xpcservice.plist"
+          - "Library/Preferences/com.citrolabs.ego.lite.plist"
+
   gemini-cli:
     when: *disabled
     remove:

@@ -113,12 +113,12 @@ switches in the same file both stay off. Turning =playwright-cli= on installs
 the CLI and the =playwright-cli= skill, then downloads the browser in a separate
 =run_onchange= script.
 
-[[https://github.com/citrolabs/ego-lite][ego lite]]'s official =ego-browser= skill is distributed on non-CI macOS
-hosts through the same skills manager. The bundle comes from
-[[file:home/Applications/.chezmoiexternal.toml.tmpl][home/Applications/.chezmoiexternal.toml.tmpl]]
-only while =~/Applications/ego lite.app= is absent; the app then updates itself.
-First-run onboarding registers the CLI. Chezmoi does not import browser data.
-Only the browser skill is selected, not the repository's internal development skills.
+[[https://github.com/citrolabs/ego-lite][ego lite]] follows the =ego-lite= switch in
+[[file:home/.chezmoidata/tools.yaml][tools.yaml]], which is off. While that switch is on,
+non-CI macOS hosts get the =ego-browser= skill, and
+[[file:home/Applications/.chezmoiexternal.toml.tmpl][the Applications external]]
+installs the bundle only while =~/Applications/ego lite.app= is absent.
+Chezmoi does not import browser data.
 
 ** Recoverable deletion
 

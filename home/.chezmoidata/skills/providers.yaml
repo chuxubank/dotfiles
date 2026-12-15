@@ -100,6 +100,7 @@ skills:
       # The macOS app owns the ego-browser CLI; first-run onboarding is manual.
       - name: ego-browser
         source: citrolabs/ego-lite
+        owner: ego-lite
         when:
           enabled:
             os: darwin
