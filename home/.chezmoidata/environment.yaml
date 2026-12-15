@@ -92,6 +92,16 @@ environment:
         - home: [Library, Android, sdk, platform-tools]
         - home: [Library, Android, sdk, cmdline-tools, latest, bin]
 
+    # The Homebrew cask links the NDK here, not under the SDK tree.
+    - tool: android-ndk
+      when:
+        enabled:
+          os: [darwin]
+      variables:
+        ANDROID_NDK_HOME:
+          path: usr
+          suffix: [share, android-ndk]
+
     # A source checkout keeps .env and traces in the repo unless this is set.
     - tool: artemis
       owner: artemis
