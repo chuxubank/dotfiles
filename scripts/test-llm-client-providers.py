@@ -683,7 +683,8 @@ def check_craft(home):
         },
         "tools": {"craft-agents": {"model": "gateway/vendor/model"}},
     }
-    craft = json.loads(render("home/dot_craft-agent/config.json.tmpl", craft_llm, home))
+    craft_path = "home/dot_craft-agent/modify_config.json"
+    craft = json.loads(render(craft_path, craft_llm, home, stdin=""))
     bases = {item["slug"]: item.get("baseUrl") for item in craft["llmConnections"]}
     assert bases == {
         "gateway": "https://gateway.example/v1",
@@ -696,6 +697,29 @@ def check_craft(home):
     assert craft["defaultLlmConnection"] == "gateway"
     winner = next(item for item in craft["llmConnections"] if item["slug"] == "gateway")
     assert winner["defaultModel"] == "vendor/model", winner
+    assert craft["workspaces"] == []
+    assert craft["activeWorkspaceId"] is None
+    assert craft["activeSessionId"] is None
+
+    # Existing state from stdin preserves unmanaged keys, per-slug createdAt,
+    # and workspace fallback timestamps; map-valued models stay sorted.
+    craft_llm["providers"]["gateway"]["models"] = {"z-model": "Z", "a-model": "A"}
+    prior = json.dumps({
+        "llmConnections": [{"slug": "gateway", "createdAt": 1700000100}],
+        "workspaces": [{"id": "ws-1", "createdAt": 1700000000}],
+        "activeWorkspaceId": "ws-1",
+        "activeSessionId": "sess-1",
+        "unmanagedFlag": True,
+    })
+    merged = json.loads(render(craft_path, craft_llm, home, stdin=prior))
+    assert merged["unmanagedFlag"] is True
+    assert merged["activeWorkspaceId"] == "ws-1"
+    assert merged["activeSessionId"] == "sess-1"
+    assert merged["workspaces"] == [{"id": "ws-1", "createdAt": 1700000000}]
+    by_slug = {item["slug"]: item for item in merged["llmConnections"]}
+    assert by_slug["gateway"]["createdAt"] == 1700000100
+    assert by_slug["router"]["createdAt"] == 1700000000
+    assert by_slug["gateway"]["models"] == ["a-model", "z-model"]
 
 def check_model_cache(home):
     # Cache refresh consumes raw providers, before tool-config negotiates an alias type.

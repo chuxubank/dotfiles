@@ -1,5 +1,5 @@
 {{ if not (eq .host_env "ci") -}}
 #!/bin/zsh
-echo "{{ template "time/floor-time" 14400 }} 󰯁 Pull password"
+echo "󰁫  {{ date "2006-01-02 15:04" (mul (div now.Unix 14400) 14400) }} 󰯁 Pull password"
 pass git pull
 {{ end -}}

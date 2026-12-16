@@ -10,7 +10,12 @@
        rewrite every file). */ -}}
 {{- $empty := eq .chezmoi.os "windows" | ternary "file://NUL" "file:///dev/null" -}}
 {{- range $path := includeTemplate "trust/paths" . | fromJson -}}
-{{- $id := includeTemplate "trust/cursor-slug" $path -}}
+{{- /* Encode an absolute path the way cursor-agent names
+       ~/.cursor/projects/<slug> (replace non-alnum with -, collapse,
+       trim). */ -}}
+{{- $id := regexReplaceAll "[^a-zA-Z0-9]" $path "-" -}}
+{{- $id = regexReplaceAll "-+" $id "-" -}}
+{{- $id = regexReplaceAll "^-+|-+$" $id "" -}}
 [{{ printf "%s/.workspace-trusted" $id | quote }}]
     type = "file"
     url = {{ $empty | quote }}

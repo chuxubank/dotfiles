@@ -1,9 +1,11 @@
+{{- /* chezmoi:modify-template */ -}}
+
 {{- /* https://agents.craft.do/docs/reference/config/config-file */ -}}
 {{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "craft-agents") .) | fromJson -}}
-{{- $configPath := joinPath .chezmoi.homeDir ".craft-agent" "config.json" -}}
+{{- $input := trim (dig "stdin" "" .chezmoi) -}}
 {{- $existing := dict -}}
-{{- if stat $configPath -}}
-  {{- $existing = output "cat" $configPath | fromJson -}}
+{{- if gt (len $input) 0 -}}
+  {{- $existing = fromJson $input -}}
 {{- end -}}
 
 {{- $connections := list -}}
@@ -32,13 +34,13 @@
         {{- $models = append $models $id -}}
       {{- end -}}
     {{- else if ne (kindOf $ep.models) "bool" -}}
-      {{- range $id, $_ := $ep.models -}}
+      {{- range $id := keys $ep.models | sortAlpha -}}
         {{- $models = append $models $id -}}
       {{- end -}}
     {{- end -}}
   {{- else -}}
     {{- $fetched := includeTemplate "llm/fetch-models" $ep | fromJson -}}
-    {{- range $id, $_ := $fetched -}}
+    {{- range $id := keys $fetched | sortAlpha -}}
       {{- $models = append $models $id -}}
     {{- end -}}
   {{- end -}}
@@ -85,11 +87,16 @@
   {{- $connections = append $connections $conn -}}
 {{- end -}}
 
-{{- $_ := set $existing "llmConnections" $connections -}}
+{{- $managed := dict -}}
 {{- if $cfg.model_provider -}}
-  {{- $_ := set $existing "defaultLlmConnection" $cfg.model_provider -}}
+  {{- $_ := set $managed "defaultLlmConnection" $cfg.model_provider -}}
 {{- end -}}
-{{- if not (hasKey $existing "workspaces") -}}{{- $_ := set $existing "workspaces" list -}}{{- end -}}
-{{- if not (hasKey $existing "activeWorkspaceId") -}}{{- $_ := set $existing "activeWorkspaceId" nil -}}{{- end -}}
-{{- if not (hasKey $existing "activeSessionId") -}}{{- $_ := set $existing "activeSessionId" nil -}}{{- end -}}
-{{ $existing | toPrettyJson }}
+{{- if not (hasKey $existing "workspaces") -}}{{- $_ := set $managed "workspaces" list -}}{{- end -}}
+{{- if not (hasKey $existing "activeWorkspaceId") -}}{{- $_ := set $managed "activeWorkspaceId" nil -}}{{- end -}}
+{{- if not (hasKey $existing "activeSessionId") -}}{{- $_ := set $managed "activeSessionId" nil -}}{{- end -}}
+{{ includeTemplate "config/merge" (dict
+  "format" "json"
+  "input" $input
+  "managed" $managed
+  "replace" (dict "llmConnections" $connections)
+) }}

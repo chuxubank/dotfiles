@@ -2,7 +2,35 @@
 
 {{- /* https://opencode.ai/docs/config/ */ -}}
 
-{{- $mcpServers := includeTemplate "mcp/opencode" (merge (dict "tool" "opencode") .) | fromJson -}}
+{{- /* https://opencode.ai/docs/mcp-servers/ */ -}}
+{{- $mcpServers := dict -}}
+{{- range $s := includeTemplate "mcp/servers" (merge (dict "tool" "opencode") .) | fromJson -}}
+  {{- $server := dict -}}
+  {{- if eq $s.type "stdio" -}}
+    {{- $cmd := prepend $s.args $s.cmd -}}
+    {{- $_ := set $server "type" "local" -}}
+    {{- $_ := set $server "command" $cmd -}}
+  {{- else if or (eq $s.type "http") (eq $s.type "sse") -}}
+    {{- $_ := set $server "type" "remote" -}}
+    {{- $_ := set $server "url" $s.uri -}}
+    {{- if hasKey $s "headers" -}}
+      {{- $_ := set $server "headers" $s.headers -}}
+    {{- end -}}
+    {{- if or (hasPrefix "http://localhost" $s.uri) (hasPrefix "http://127.0.0.1" $s.uri) -}}
+      {{- $_ := set $server "oauth" false -}}
+    {{- end -}}
+  {{- else -}}
+    {{- continue -}}
+  {{- end -}}
+  {{- $_ := set $server "enabled" $s.enabled -}}
+  {{- if gt $s.timeout 0 -}}
+    {{- $_ := set $server "timeout" (mul $s.timeout 1000) -}}
+  {{- end -}}
+  {{- if gt (len $s.envs) 0 -}}
+    {{- $_ := set $server "environment" $s.envs -}}
+  {{- end -}}
+  {{- $_ := set $mcpServers $s.name_snake $server -}}
+{{- end -}}
 {{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "opencode") .) | fromJson -}}
 
 {{- $provider := dict -}}
@@ -111,7 +139,13 @@
   {{- $_ := set $provider $alias $provDict -}}
 {{- end }}
 
-{{- $plugins := includeTemplate "plugins/opencode" (merge (dict "tool" "opencode") .) | fromJson -}}
+{{- /* OpenCode installs what is listed, so disabled plugins are omitted. */ -}}
+{{- $plugins := list -}}
+{{- range $p := includeTemplate "plugins/resolve" (merge (dict "tool" "opencode") .) | fromJson -}}
+  {{- if $p.enabled -}}
+    {{- $plugins = append $plugins $p.source -}}
+  {{- end -}}
+{{- end -}}
 
 {{- $references := dict -}}
 {{- range $name, $path := .path.personal }}

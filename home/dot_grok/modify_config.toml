@@ -1,7 +1,40 @@
 {{- /* chezmoi:modify-template */ -}}
 
-{{- $servers := includeTemplate "mcp/grok" (merge (dict "tool" "grok") .) | fromJson -}}
-{{- $enabledPlugins := includeTemplate "plugins/enabled-names" (merge (dict "tool" "grok") .) | fromJson -}}
+{{- /* https://grok.x.ai docs: ~/.grok/docs/user-guide/07-mcp-servers.md */ -}}
+{{- $servers := dict -}}
+{{- range $s := includeTemplate "mcp/servers" (merge (dict "tool" "grok") .) | fromJson -}}
+  {{- $server := dict -}}
+  {{- if eq $s.type "stdio" -}}
+    {{- $_ := set $server "command" $s.cmd -}}
+    {{- if $s.args -}}
+      {{- $_ := set $server "args" $s.args -}}
+    {{- end -}}
+  {{- else if or (eq $s.type "http") (eq $s.type "sse") -}}
+    {{- $_ := set $server "url" $s.uri -}}
+    {{- if hasKey $s "headers" -}}
+      {{- $_ := set $server "headers" $s.headers -}}
+    {{- end -}}
+  {{- else -}}
+    {{- continue -}}
+  {{- end -}}
+  {{- if gt $s.tool_timeout 0 -}}
+    {{- $_ := set $server "tool_timeout_sec" $s.tool_timeout -}}
+  {{- end -}}
+  {{- if gt $s.timeout 0 -}}
+    {{- $_ := set $server "startup_timeout_sec" $s.timeout -}}
+  {{- end -}}
+  {{- $_ := set $server "enabled" $s.enabled -}}
+  {{- if gt (len $s.envs) 0 -}}
+    {{- $_ := set $server "env" $s.envs -}}
+  {{- end -}}
+  {{- $_ := set $servers $s.name $server -}}
+{{- end -}}
+{{- $enabledPlugins := list -}}
+{{- range $p := includeTemplate "plugins/resolve" (merge (dict "tool" "grok") .) | fromJson -}}
+  {{- if $p.enabled -}}
+    {{- $enabledPlugins = append $enabledPlugins $p.name -}}
+  {{- end -}}
+{{- end -}}
 
 {{- $sources := list -}}
 {{- range $marketplace := dig "marketplaces" (list) (dig "grok" (dict) .plugins) }}

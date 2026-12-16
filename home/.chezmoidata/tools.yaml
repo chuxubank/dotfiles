@@ -103,6 +103,10 @@ tools:
     remove:
       - ".local/share/artemis/.env"
     purge:
+      - paths:
+          - "bin/artemis"
+          - "bin/artemis-mcp"
+          - ".cursor/rules/artemis.mdc"
       - ".local/share/artemis/**"
 
   # Extra completion specs beside fzf-tab, not a replacement for it.
@@ -229,6 +233,8 @@ tools:
     remove:
       - ".freehand/config.json"
     purge:
+      - paths:
+          - "bin/freehand"
       - ".freehand/**"
 
   # Fuzzy UI for Zsh's native completion system. Unlike PTY wrappers, this
@@ -517,6 +523,12 @@ tools:
     purge:
       - ".config/opencode/**"
       - ".local/share/opencode/**"
+
+  # Desktop app cask. Not the `opencode` CLI switch.
+  opencode-desktop:
+    when:
+      enabled:
+        host_env: [personal, iv]
 
   orca:
     when: *disabled
