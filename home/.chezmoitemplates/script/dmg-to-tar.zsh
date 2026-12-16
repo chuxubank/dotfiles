@@ -17,7 +17,7 @@ if [[ -n $cache && -s ../checksums ]] && ln ../bundle.tar bundle.tar 2>/dev/null
 fi
 rm -f bundle.tar
 diskutil image attach --nobrowse --readOnly --mountPoint "$d/mnt" "$d/image.dmg" >/dev/null
-trap 'diskutil eject "$d/mnt" >/dev/null && rm -rf "$d"' EXIT
+trap 'diskutil eject "$d/mnt" >/dev/null 2>&1 || true; rm -rf "$d"' EXIT
 COPYFILE_DISABLE=1 tar -C mnt -cf bundle.tar "$2"
 diskutil eject "$d/mnt" >/dev/null
 trap 'rm -rf "$d"' EXIT

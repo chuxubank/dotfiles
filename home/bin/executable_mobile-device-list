@@ -3,6 +3,8 @@
 platforms="android,ios"
 types="simulator,usb,wifi"
 format="json"
+cache_dir=""
+cache_ttl=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -18,12 +20,33 @@ while [[ $# -gt 0 ]]; do
             format="$2"
             shift 2
             ;;
+        --cache-dir)
+            cache_dir="$2"
+            shift 2
+            ;;
+        --cache-ttl)
+            cache_ttl="$2"
+            shift 2
+            ;;
         *)
             echo "Unknown argument: $1" >&2
             exit 2
             ;;
     esac
 done
+
+case "$format" in
+    json|tsv) ;;
+    *)
+        echo "Unsupported format: $format" >&2
+        exit 2
+        ;;
+esac
+
+if [[ "$cache_ttl" != <-> ]]; then
+    echo "Invalid --cache-ttl: $cache_ttl" >&2
+    exit 2
+fi
 
 if ! command -v jq >/dev/null 2>&1; then
     echo "jq is required to list mobile devices." >&2
@@ -131,15 +154,45 @@ list_devices() {
     fi
 }
 
-case "$format" in
-    json)
-        list_devices | jq -s '.'
-        ;;
-    tsv)
-        list_devices | jq -r '[.kind, .id, .title] | @tsv'
-        ;;
-    *)
-        echo "Unsupported format: $format" >&2
-        exit 2
-        ;;
-esac
+render_output() {
+    case "$format" in
+        json)
+            list_devices | jq -s '.'
+            ;;
+        tsv)
+            list_devices | jq -r '[.kind, .id, .title] | @tsv'
+            ;;
+    esac
+}
+
+if [[ -n "$cache_dir" && "$cache_ttl" -gt 0 ]]; then
+    cache_key="${platforms//[^A-Za-z0-9._-]/_}_${types//[^A-Za-z0-9._-]/_}_${format//[^A-Za-z0-9._-]/_}"
+    cache_file="$cache_dir/$cache_key.cache"
+    if [[ -r "$cache_file" ]] \
+        && zmodload -F zsh/stat b:zstat 2>/dev/null \
+        && zmodload zsh/datetime 2>/dev/null; then
+        zstat -A cache_mtime +mtime "$cache_file" 2>/dev/null
+        if (( ${#cache_mtime} && EPOCHSECONDS >= cache_mtime[1] && (EPOCHSECONDS - cache_mtime[1]) < cache_ttl )); then
+            cat "$cache_file"
+            exit 0
+        fi
+    fi
+
+    output=$(render_output) || exit $?
+    if [[ -n "$output" ]]; then
+        printf '%s\n' "$output"
+    fi
+    (
+        umask 077
+        mkdir -p "$cache_dir" 2>/dev/null || exit 0
+        tmp_cache=$(mktemp "$cache_dir/.tmp.XXXXXX" 2>/dev/null) || exit 0
+        if { [[ -n "$output" ]] && printf '%s\n' "$output" >"$tmp_cache" || : >"$tmp_cache"; } 2>/dev/null; then
+            mv -f "$tmp_cache" "$cache_file" 2>/dev/null || rm -f "$tmp_cache"
+        else
+            rm -f "$tmp_cache"
+        fi
+    )
+    exit 0
+fi
+
+render_output

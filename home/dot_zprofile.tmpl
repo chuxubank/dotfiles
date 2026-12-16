@@ -24,7 +24,7 @@ export HOMEBREW_BOTTLE_DOMAIN="https://mirrors.ustc.edu.cn/homebrew-bottles"
 export HOMEBREW_API_DOMAIN="https://mirrors.ustc.edu.cn/homebrew-bottles/api"
 {{- end }}
 
-export LIBRARY_PATH=$LIBRARY_PATH:{{ joinPath .path.usr "lib" }}
+export LIBRARY_PATH="${LIBRARY_PATH:+$LIBRARY_PATH:}{{ joinPath .path.usr "lib" }}"
 
 # Homebrew links formulae under $HOMEBREW_PREFIX/opt. Do not call
 # `brew --prefix` here; this file runs for every login shell.
@@ -41,9 +41,13 @@ export SUDO_ASKPASS="$SSH_ASKPASS"
 
 # Dynamic PATH entries resolved at login.
 typeset -a dotfiles_dynamic_path=()
-if [ -d "$ANDROID_HOME/build-tools" ]; then
-  export ANDROID_BUILD_TOOLS_VERSION=$(ls -1 "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)
-  dotfiles_dynamic_path+=("$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS_VERSION")
+if [[ -n "${ANDROID_HOME:-}" && -d "$ANDROID_HOME/build-tools" ]]; then
+  typeset -a _android_build_tools=("$ANDROID_HOME"/build-tools/*(N-/nOn[1]))
+  if (( ${#_android_build_tools} )); then
+    export ANDROID_BUILD_TOOLS_VERSION=${_android_build_tools[1]:t}
+    dotfiles_dynamic_path+=("${_android_build_tools[1]}")
+  fi
+  unset _android_build_tools
 fi
 
 {{- if $brewBin }}

@@ -5,13 +5,26 @@
 */ -}}
 {{- $platforms := default (list "android" "ios") (index . "platforms") -}}
 {{- $types := default (list "simulator" "usb" "wifi") (index . "types") -}}
+{{- $hostEnv := "" -}}
+{{- if hasKey . "host_env" -}}
+  {{- $hostEnv = .host_env -}}
+{{- else if and (hasKey .chezmoi "config") (hasKey .chezmoi.config "data") (hasKey .chezmoi.config.data "host_env") -}}
+  {{- $hostEnv = .chezmoi.config.data.host_env -}}
+{{- end -}}
+{{- $inCI := or (eq $hostEnv "ci") (eq (env "CI") "true") (eq (env "CI") "1") (eq (env "GITHUB_ACTIONS") "true") -}}
 {{- $devices := list -}}
-{{- if eq .chezmoi.os "darwin" -}}
+{{- if and (eq .chezmoi.os "darwin") (not $inCI) -}}
 {{- $helper := joinPath .chezmoi.sourceDir "bin/executable_mobile-device-list" -}}
+{{- $cacheDir := "" -}}
+{{- if and (hasKey .chezmoi "cacheDir") .chezmoi.cacheDir -}}
+  {{- $cacheDir = joinPath .chezmoi.cacheDir "mobile-devices" -}}
+{{- end -}}
 {{- $devices = output "zsh" "-f" $helper
       "--platforms" (join "," $platforms)
       "--types" (join "," $types)
-      "--format" "json" | fromJson -}}
+      "--format" "json"
+      "--cache-dir" $cacheDir
+      "--cache-ttl" "60" | fromJson -}}
 {{- end -}}
 {{- $platformNames := dict "android" "Android" "ios" "iOS" -}}
 {{- if $devices -}}

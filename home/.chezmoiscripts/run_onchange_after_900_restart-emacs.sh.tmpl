@@ -11,7 +11,11 @@ set -eu
 {{ $emacsDir := joinPath .chezmoi.homeDir .path.personal.emacs -}}
 {{ $orgDir := joinPath $emacsDir "elpa" "org-mode" -}}
 
+{{ if stat (joinPath $emacsDir ".git") -}}
 EMACS_VER="{{ output "git" "-C" $emacsDir "rev-parse" "--short" "HEAD" | trim }}"
+{{ else -}}
+EMACS_VER=""
+{{ end -}}
 {{ if stat (joinPath $orgDir ".git") -}}
 ORG_VER="{{ output "git" "-C" $orgDir "rev-parse" "--short" "HEAD" | trim }}"
 {{ else -}}
@@ -35,6 +39,6 @@ if [ -n "$ORG_VER" ] && [ "$ORG_VER" != "$LAST_ORG_VER" ]; then
     echo "$ORG_VER" > "$CACHE_FILE"
 fi
 
-echo "󰯁 Restart emacs with $EMACS_VER, org-mode ver ${ORG_VER:-not-installed}"
+echo "󰯁 Restart emacs with ${EMACS_VER:-not-installed}, org-mode ver ${ORG_VER:-not-installed}"
 {{ template "emacs/restart.sh" . }}
 {{ end -}}

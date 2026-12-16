@@ -12,13 +12,18 @@ cat >"$sandbox/diskutil" <<'EOF'
 set -eu
 if [ "$1" = eject ]; then
     echo eject >>"$LOG"
+    case "${FAIL:-}" in
+        *eject*) exit 1 ;;
+    esac
     exit 0
 fi
 [ "$1 $2" = 'image attach' ] && [ "$5" = --mountPoint ] || exit 1
 echo attach >>"$LOG"
 [ "${FAIL:-}" != attach ] || exit 1
 mkdir "$6"
-[ "${FAIL:-}" != tar ] || exit 0
+case "${FAIL:-}" in
+    tar|tar-eject) exit 0 ;;
+esac
 mkdir "$6/Test App.app"
 cp "$7" "$6/Test App.app/data"
 ln -s data "$6/Test App.app/link"
@@ -41,6 +46,8 @@ convert first
 if convert second attach 2>/dev/null; then exit 1; fi
 if convert second tar 2>/dev/null; then exit 1; fi
 [ "$(tail -1 "$LOG")" = eject ]
+if convert second tar-eject 2>/dev/null; then exit 1; fi
+[ -z "$(find "$sandbox/cache" -type d -name 'tmp.*')" ]
 convert second
 [ "$(tar -xOf "$sandbox/out.tar" 'Test App.app/data')" = second ]
 [ -z "$(find "$sandbox/cache" -type d -name 'tmp.*')" ]

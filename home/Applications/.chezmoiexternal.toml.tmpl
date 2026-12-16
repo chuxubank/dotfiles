@@ -12,18 +12,18 @@
     refreshPeriod = "168h"
 {{- end }}
 {{- end }}
-{{- end }}
 
-{{- if and (eq .chezmoi.os "darwin") (ne .host_env "ci") }}
 ["iloader.app"]
     type = "archive"
     url = "{{ (gitHubLatestReleaseAssetURL "nab138/iloader" "iloader-darwin-universal.app.tar.gz") }}"
     stripComponents = 1
+    refreshPeriod = "168h"
 
 ["TuxGuitar.app"]
     type = "archive"
     url = "{{ (gitHubLatestReleaseAssetURL "helge17/tuxguitar" "tuxguitar-*-macosx-swt-cocoa-x86_64.app.tar.gz") }}"
     stripComponents = 1
+    refreshPeriod = "168h"
 
 {{- $dmgFilter := includeTemplate "script/dmg-to-tar.zsh" -}}
 {{- $dmgCache := joinPath .chezmoi.cacheDir "app-archives" -}}
@@ -84,6 +84,6 @@
     stripComponents = 1
     refreshPeriod = "168h"
     filter.command = "/bin/zsh"
-    filter.args = ["-c", {{ `d=$(mktemp -d); trap 'diskutil eject "$d/mnt" >/dev/null 2>&1 || true; rm -rf "$d"' EXIT; cat > "$d/egolite.dmg"; diskutil image attach --nobrowse --readOnly --mountPoint "$d/mnt" "$d/egolite.dmg" >/dev/null; COPYFILE_DISABLE=1 tar -C "$d/mnt" -cf - "ego lite.app"` | quote }}]
+    filter.args = ["-fc", {{ $dmgFilter | quote }}, "dmg-filter", {{ $dmgCache | quote }}, "ego lite.app"]
 {{- end }}
 {{- end }}

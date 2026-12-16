@@ -1,10 +1,13 @@
 {{ if not (has .host_env (list "ci" "cloud")) -}}
+{{- $proxyDir := joinPath .chezmoi.homeDir .path.personal.proxy -}}
+{{- if stat (joinPath $proxyDir ".git") -}}
 #!/bin/sh
 
-echo "󰯁 Setup proxy with {{ output "git" "-C" (joinPath .chezmoi.homeDir .path.personal.proxy) "rev-parse" "HEAD" }}"
+echo "󰯁 Setup proxy with {{ output "git" "-C" $proxyDir "rev-parse" "HEAD" | trim }}"
 
 {{ if lookPath "ansible-playbook" }}
-make -C {{ joinPath .chezmoi.homeDir .path.personal.proxy }} local
+make -C {{ $proxyDir | quote }} local
 {{ end }}
 
+{{- end -}}
 {{ end -}}

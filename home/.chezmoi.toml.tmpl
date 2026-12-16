@@ -71,14 +71,18 @@ encryption = "gpg"
 {{- includeTemplate "path/platform" (dict "os" $os "arch" .chezmoi.arch "homeDir" .chezmoi.homeDir) }}
 
 [diff]
+{{- if lookPath "difft" }}
     command = "difft"
     args = ["--color", "always"]
+{{- end }}
     exclude = ["scripts", "externals"]
 
 [gitHub]
     refreshPeriod = "24h"
+{{- if eq $os "darwin" }}
 
 [[textconv]]
     pattern = "**/*.plist"
     command = "plutil"
     args = ["-convert", "xml1", "-o", "-", "-"]
+{{- end }}

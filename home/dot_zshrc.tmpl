@@ -8,12 +8,6 @@ ZSH_COMPDUMP=$ZSH/cache/.zcompdump-$HOST-$ZSH_VERSION
 [[ -o login ]] && ZSH_COMPDUMP+=-login
 export ZSHZ_DATA=$ZSH/cache/.z
 
-{{ if eq .chezmoi.os "android" -}}
-ZSH_THEME="lambda"
-{{ else -}}
-ZSH_THEME="half-life"
-{{ end -}}
-
 SHELLPROXY_CONFIG="$HOME/.config/shell-proxy.sh"
 
 PYTHON_VENV_NAME=".venv"
@@ -53,18 +47,25 @@ plugins=(
     z
 )
 
-if [[ "$TERM_PROGRAM" =~ ^(WezTerm|ghostty|termio)$ || -n "$WT_SESSION" ]]; then
-    plugins+=(starship)
+# Starship replaces the prompt after Oh My Zsh loads, so skip the fallback
+# theme and prompt plugins it would override.
+if command -v starship >/dev/null; then
+    ZSH_THEME=""
 else
+{{ if eq .chezmoi.os "android" -}}
+    ZSH_THEME="lambda"
+{{ else -}}
+    ZSH_THEME="half-life"
+{{ end -}}
     plugins+=(
         timer
         virtualenv
     )
 fi
 
-if [[ "$(uname)" = 'Darwin' ]]; then
-    plugins+=(macos)
-fi
+{{ if eq .chezmoi.os "darwin" -}}
+plugins+=(macos)
+{{ end -}}
 
 {{ if eq .host_env "aa" -}}
 plugins+=(jira aws)
@@ -75,7 +76,7 @@ plugins+=(jira aws)
 zstyle ':omz:plugins:gpg-agent' ssh-support yes
 {{ end -}}
 source_if $ZSH/oh-my-zsh.sh
-if command -v starship >/dev/null && [[ -z ${STARSHIP_SHELL:-} ]]; then
+if command -v starship >/dev/null && (( ! $+functions[prompt_starship_precmd] )); then
   eval "$(starship init zsh)"
 fi
 
@@ -189,15 +190,16 @@ function webp-duration () {
 function iploc() {
   local prev=""
   local dig_args=(+short)
-  local endpoint authority path
+  # zsh ties a local named path to $PATH.
+  local endpoint authority req_path
 
   case "$2" in
     https://*|http://*)
       endpoint="${2#*://}"
       authority="${endpoint%%/*}"
-      [[ "$endpoint" == */* ]] && path="/${endpoint#*/}" || path="/"
+      [[ "$endpoint" == */* ]] && req_path="/${endpoint#*/}" || req_path="/"
       dig_args+=("@$authority")
-      [[ "$2" == https://* ]] && dig_args+=("+https=$path") || dig_args+=("+http-plain=$path")
+      [[ "$2" == https://* ]] && dig_args+=("+https=$req_path") || dig_args+=("+http-plain=$req_path")
       dig_args+=("${@:3}")
       ;;
     tls://*)
@@ -251,10 +253,10 @@ _load_generated_completion() {
 
 {{- if eq .host_env "aa" }}
 alias ci="export CIRCLECI=true && export CI=true && export key_file_path='/' && export key_alias='' && export key_password='' && export key_alias_password=''"
-source <(fly completion --shell zsh)
+_register_lazy_completion fly completion --shell zsh
 source $HOME/.config/op/plugins.sh
 {{- else if eq .host_env "iv" }}
-source <(glab completion -s zsh)
+_register_lazy_completion glab completion -s zsh
 {{- end }}
 {{- includeTemplate "shell/zshrc-hooks" (merge (dict "at" "tail") .) }}
 {{- includeTemplate "shell/zshrc-hooks" (merge (dict "at" "last") .) }}
