@@ -284,7 +284,9 @@ elif args[0] != "remove":
     old = sandbox / "Exported Plugins" / "old" / "codex"
     new = sandbox / "Exported Plugins" / "new" / "codex"
     for plugin in (old, new):
-        (plugin / "skills").mkdir(parents=True)
+        skill = plugin / "skills" / "apple-current"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text("---\nname: apple-current\n---\n")
     old_script = render_xcode(old)
     new_script = render_xcode(new)
     assert old_script != new_script, "Xcode build switch must trigger run_onchange"
@@ -306,12 +308,17 @@ elif args[0] != "remove":
     assert ["remove", "apple-retired", "-g", "--yes"] in calls, calls
     assert not any(call[0] == "update" for call in calls), calls
 
-    script.write_text(render_xcode(""))
+    unavailable = render_xcode("")
+    script.write_text(unavailable)
     result, calls = run("xcode")
     assert result.returncode == 0, result.stderr
     assert not any(call[0] == "add" or call[1] in ("apple-current", "apple-retired")
                    for call in calls), calls
     assert ["remove", "undeclared", "-g", "--yes"] in calls, calls
+
+    bare = sandbox / "Exported Plugins" / "bare" / "codex"
+    (bare / "skills").mkdir(parents=True)
+    assert render_xcode(bare) == unavailable, "skill-less export must keep installed snapshots"
 
     # Export Rex's embedded skill through the OpenCode-only project path.
     rex_prefix = (

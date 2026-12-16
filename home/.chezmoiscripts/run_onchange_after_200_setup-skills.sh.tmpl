@@ -191,7 +191,14 @@ reconcile_skills() {
   {{- if eq $source "xcrun://agent-plugin/codex/skills" -}}
     {{- $mode = "snapshot" -}}
     {{- $plugin := includeTemplate "xcode/plugin-path" (merge (dict "format" "codex") $) -}}
-    {{- if not $plugin }}
+    {{- $skillsDir := "" -}}
+    {{- if $plugin -}}
+      {{- $candidate := joinPath $plugin "skills" -}}
+      {{- if output "find" $candidate "-name" "SKILL.md" "-print" "-quit" | trim -}}
+        {{- $skillsDir = $candidate -}}
+      {{- end -}}
+    {{- end -}}
+    {{- if not $skillsDir }}
 # A temporarily unavailable Xcode export must not retire installed snapshots.
 if xcode_installed=$(jq -r '.[] | select(.sourceType == "local")
   | select((.sourceUrl // "") | test("/Library/Developer/Xcode/CodingAssistant/ExportedPlugins/[^/]+/codex/skills$"))
@@ -203,7 +210,7 @@ else
 fi
       {{- continue -}}
     {{- end -}}
-    {{- $source = joinPath $plugin "skills" -}}
+    {{- $source = $skillsDir -}}
 
   {{- end -}}
   {{- $patterns := $skill.name -}}
