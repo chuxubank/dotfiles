@@ -22,7 +22,6 @@ Library
 .config/raycast
 .codex/marketplaces/xcode
 .claude/marketplaces/xcode
-.gemini/extensions/xcode-integration
 {{- end }}
 
 {{- if and

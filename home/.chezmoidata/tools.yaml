@@ -51,6 +51,16 @@ tools:
     purge:
       - ".agent-browser/**"
 
+  # Antigravity CLI (`agy`). The installer script is its own retry unit.
+  # Settings and conversations stay under ~/.gemini/antigravity-cli.
+  # MCP, hooks, plugins, and skills are the shared ~/.gemini/config tree.
+  agy:
+    when: *non_ci
+    remove:
+      - ".gemini/config/mcp_config.json"
+    purge:
+      - ".gemini/**"
+
   # Settings and chat state stay in Application Support. brew zap covers
   # those plus Preferences, ByHost, and SFL under shared parents. mcp.json
   # matches the entry Alma's registrar writes, so launch does not rewrite
@@ -206,13 +216,6 @@ tools:
           - "Library/LaunchAgents/com.citrolabs.keystone.agent.plist"
           - "Library/LaunchAgents/com.citrolabs.keystone.xpcservice.plist"
           - "Library/Preferences/com.citrolabs.ego.lite.plist"
-
-  gemini-cli:
-    when: *disabled
-    remove:
-      - ".gemini/antigravity-cli/mcp_config.json"
-    purge:
-      - ".gemini/**"
 
   # CLI via uv (PyPI freehand-ai, Python 3.12). The harness has no approval
   # prompt, so the launch wrapper does not invent one. config.json is the

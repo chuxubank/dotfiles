@@ -11,7 +11,7 @@ skills:
           enabled:
             os: darwin
           disabled:
-            tool: [codex, claude-code, gemini-cli]
+            tool: [codex, claude-code]
 
     10-general:
       - name: rex

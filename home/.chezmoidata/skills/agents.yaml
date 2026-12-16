@@ -6,7 +6,8 @@ skills:
     - codex
     - cursor
     - droid
-    - gemini-cli
+    - name: antigravity-cli
+      owner: agy
     - goose
     - github-copilot
     - grok

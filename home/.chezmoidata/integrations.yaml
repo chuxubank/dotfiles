@@ -4,8 +4,8 @@ integration_agents:
   amp: ".config/amp"
   claude-code: ".claude"
   codex: ".codex"
+  agy: ".gemini"
   cursor: ".cursor"
-  gemini-cli: ".gemini"
   github-copilot: ".copilot"
   grok: ".grok"
   opencode: ".config/opencode"
@@ -28,7 +28,7 @@ integration_owners:
           claude-code: [.claude/hooks/herdr-agent-state.sh]
           codex: [.codex/herdr-agent-state.sh]
           cursor: [.cursor/herdr-agent-state.sh]
-          gemini-cli: [.gemini/config/hooks/herdr-agent-state.sh]
+          agy: [.gemini/config/hooks/herdr-agent-state.sh]
           github-copilot: [.copilot/hooks/herdr-agent-state.sh]
           grok: [.grok/hooks/herdr-agent-state.sh, .grok/hooks/herdr.json]
           opencode: [.config/opencode/plugins/herdr-agent-state.js]
@@ -53,7 +53,7 @@ integration_owners:
         args: ["codex"]
       - tool: cursor
         args: ["cursor"]
-      - tool: gemini-cli
+      - tool: agy
         args: ["antigravity-cli"]
       - tool: github-copilot
         args: ["copilot"]
@@ -89,7 +89,7 @@ integration_owners:
       - tool: claude-code
       - tool: codex
       - tool: cursor
-      - tool: gemini-cli
+      - tool: agy
       - tool: github-copilot
       - tool: grok
       - tool: opencode
@@ -106,14 +106,16 @@ integration_owners:
         standalone:
           claude-code: [.claude/RTK.md]
           codex: [.codex/RTK.md]
-          gemini-cli: [.gemini/hooks/rtk-hook-gemini.sh, .gemini/hooks/.rtk-hook.sha256]
+          agy:
+            - .gemini/config/plugins/rtk/rules/AGENTS.md
+            - .gemini/config/plugins/rtk/hooks.json
+            - .gemini/config/plugins/rtk/plugin.json
           github-copilot: [.copilot/hooks/rtk-rewrite.json]
           opencode: [.config/opencode/plugins/rtk.ts]
           pi: [.pi/agent/extensions/rtk.ts]
         json_hooks:
           claude-code: [.claude/settings.json]
           cursor: [.cursor/hooks.json]
-          gemini-cli: [.gemini/settings.json]
         command_exact: [rtk]
         command_prefixes: ["rtk "]
         needles: ["rtk hook", rtk-hook-]
@@ -123,11 +125,6 @@ integration_owners:
             claude-code: [.claude/CLAUDE.md]
             codex: [.codex/AGENTS.md]
         marked_files:
-          gemini-cli:
-            - path: .gemini/GEMINI.md
-              contains: ["Rust Token Killer"]
-              head_contains: ["# RTK"]
-              head_chars: 120
           github-copilot:
             - path: .copilot/copilot-instructions.md
               contains: ["Rust Token Killer"]
@@ -138,8 +135,8 @@ integration_owners:
         args: ["--global", "--auto-patch"]
       - tool: codex
         args: ["--global", "--codex"]
-      - tool: gemini-cli
-        args: ["--global", "--gemini", "--auto-patch"]
+      - tool: agy
+        args: ["--global", "--agent", "antigravity", "--auto-patch"]
       - tool: opencode
         args: ["--global", "--opencode"]
       - tool: pi
