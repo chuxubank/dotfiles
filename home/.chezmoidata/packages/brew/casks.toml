@@ -6,6 +6,7 @@ casks = [
   "android-platform-tools",
   "android-studio",
   "anki",
+  { name = "antigravity-cli", owner = "agy" },
   "appcleaner",
   "basictex",
   "cap",

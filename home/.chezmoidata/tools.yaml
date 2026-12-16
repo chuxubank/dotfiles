@@ -51,15 +51,15 @@ tools:
     purge:
       - ".agent-browser/**"
 
-  # Antigravity CLI (`agy`). The installer script is its own retry unit.
-  # Settings and conversations stay under ~/.gemini/antigravity-cli.
-  # MCP, hooks, plugins, and skills are the shared ~/.gemini/config tree.
+  # Antigravity CLI (`agy`), from the antigravity-cli cask. The cask zaps
+  # ~/.gemini/antigravity-cli. MCP, hooks, plugins, and skills stay under
+  # ~/.gemini/config.
   agy:
     when: *non_ci
     remove:
       - ".gemini/config/mcp_config.json"
     purge:
-      - ".gemini/**"
+      - ".gemini/config/**"
 
   # Settings and chat state stay in Application Support. brew zap covers
   # those plus Preferences, ByHost, and SFL under shared parents. mcp.json
