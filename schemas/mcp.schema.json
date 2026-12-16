@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MCP server declarations",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["mcp"],
+  "properties": {
+    "mcp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["providers"],
+      "properties": {
+        "providers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/provider" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "string": { "type": "string", "minLength": 1 },
+    "timeout": { "type": "integer", "minimum": 1 },
+    "passSecret": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": {
+        "type": { "const": "pass" },
+        "path": { "$ref": "#/$defs/string" },
+        "field": { "$ref": "#/$defs/string" },
+        "trim": { "type": "boolean" },
+        "prefix": { "type": "string" }
+      }
+    },
+    "outputSecret": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "cmd", "args"],
+      "properties": {
+        "type": { "const": "output" },
+        "cmd": { "$ref": "#/$defs/string" },
+        "args": { "type": "array", "items": { "type": "string" } },
+        "trim": { "type": "boolean" },
+        "prefix": { "type": "string" }
+      }
+    },
+    "envValue": {
+      "oneOf": [
+        { "type": "string" },
+        { "$ref": "#/$defs/passSecret" },
+        { "$ref": "#/$defs/outputSecret" }
+      ]
+    },
+    "valueMap": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/envValue" }
+    },
+    "stdioExecution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "cmd"],
+      "properties": {
+        "type": { "const": "stdio" },
+        "cmd": { "$ref": "#/$defs/string" },
+        "args": { "type": "array", "items": { "type": "string" } },
+        "timeout": { "$ref": "#/$defs/timeout" },
+        "tool_timeout": { "$ref": "#/$defs/timeout" },
+        "envs": { "$ref": "#/$defs/valueMap" }
+      }
+    },
+    "remoteExecution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "uri"],
+      "properties": {
+        "type": { "enum": ["http", "sse"] },
+        "uri": { "type": "string", "pattern": "^https?://.+" },
+        "timeout": { "$ref": "#/$defs/timeout" },
+        "tool_timeout": { "$ref": "#/$defs/timeout" },
+        "headers": { "$ref": "#/$defs/valueMap" },
+        "env_headers": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/string" }
+        },
+        "bearer_token_env_var": { "$ref": "#/$defs/string" },
+        "envs": { "$ref": "#/$defs/valueMap" }
+      }
+    },
+    "execution": {
+      "oneOf": [
+        { "$ref": "#/$defs/stdioExecution" },
+        { "$ref": "#/$defs/remoteExecution" }
+      ]
+    },
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "description", "execution"],
+      "properties": {
+        "name": { "$ref": "#/$defs/string" },
+        "description": { "$ref": "#/$defs/string" },
+        "owner": { "$ref": "#/$defs/string" },
+        "when": { "$ref": "skills.schema.json#/$defs/when" },
+        "execution": { "$ref": "#/$defs/execution" }
+      }
+    }
+  }
+}

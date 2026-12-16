@@ -40,18 +40,6 @@ done
 
 CHECK_JSONSCHEMA_VERSION=0.38.0
 
-check_schema() {
-	if command -v uvx >/dev/null 2>&1; then
-		uvx --from "check-jsonschema==$CHECK_JSONSCHEMA_VERSION" check-jsonschema "$@"
-	elif command -v check-jsonschema >/dev/null 2>&1 &&
-		[ "$(check-jsonschema --version)" = "check-jsonschema, version $CHECK_JSONSCHEMA_VERSION" ]; then
-		check-jsonschema "$@"
-	else
-		echo "verify: uvx or check-jsonschema $CHECK_JSONSCHEMA_VERSION is required" >&2
-		return 1
-	fi
-}
-
 run_template() {
 	name=$1
 	out=
@@ -71,23 +59,26 @@ run_template() {
 }
 
 # Validate static declaration contracts before templates consume typed fields.
-# One interpreter load when uvx is available. Exit 1 aborts on data/schema
+# One interpreter load when uvx is available; without uvx, the pinned
+# check-jsonschema binary runs the same manifest. Exit 1 aborts on data/schema
 # failures; exit 2 is only the workflow file, which must not hide later checks.
-# Without uvx, the pinned check-jsonschema binary still batches metaschemas.
-schema_status=0
-if command -v uvx >/dev/null 2>&1; then
-	uvx --from "check-jsonschema==$CHECK_JSONSCHEMA_VERSION" python3 - "$SOURCE" <<'PY' || schema_status=$?
+schema_script="$tmpdir/check-schemas.py"
+python3 -c 'import pathlib, sys; pathlib.Path(sys.argv[1]).write_text(sys.stdin.read(), encoding="utf-8")' "$schema_script" <<'PY'
+import subprocess
 import sys
 from pathlib import Path
 
-from check_jsonschema.cli import main
-
 source = Path(sys.argv[1])
+mode = sys.argv[2]
 
 
 def run(args):
-    code = main.main(list(args), standalone_mode=False)
-    return int(code or 0)
+    if mode == "inprocess":
+        from check_jsonschema.cli import main
+
+        code = main.main(list(args), standalone_mode=False)
+        return int(code or 0)
+    return subprocess.run(["check-jsonschema", *args], check=False).returncode
 
 
 def instances(schema, paths):
@@ -111,6 +102,8 @@ groups = (
     ("defaults.schema.json", [data / "defaults.yaml"]),
     ("integrations.schema.json", [data / "integrations.yaml"]),
     ("plugin-managers.schema.json", [data / "plugin-managers.yaml"]),
+    ("mcp.schema.json", [data / "mcp.yaml"]),
+    ("repositories.schema.json", [data / "repositories.yaml"]),
     (
         "packages.schema.json",
         sorted(packages.glob("*.toml")) + sorted((packages / "brew").glob("*.toml")),
@@ -137,38 +130,15 @@ if run(
     sys.exit(2)
 sys.exit(0)
 PY
+schema_status=0
+if command -v uvx >/dev/null 2>&1; then
+	uvx --from "check-jsonschema==$CHECK_JSONSCHEMA_VERSION" python3 "$schema_script" "$SOURCE" inprocess || schema_status=$?
+elif command -v check-jsonschema >/dev/null 2>&1 &&
+	[ "$(check-jsonschema --version)" = "check-jsonschema, version $CHECK_JSONSCHEMA_VERSION" ]; then
+	python3 "$schema_script" "$SOURCE" cli || schema_status=$?
 else
-	check_schema --check-metaschema "$SOURCE"/schemas/*.schema.json || schema_status=1
-	if [ "$schema_status" -eq 0 ]; then
-		for domain in tools defaults integrations plugin-managers; do
-			check_schema --schemafile "$SOURCE/schemas/$domain.schema.json" \
-				--regex-variant python "$SOURCE/home/.chezmoidata/$domain.yaml" || schema_status=1
-			[ "$schema_status" -eq 0 ] || break
-		done
-	fi
-	if [ "$schema_status" -eq 0 ]; then
-		check_schema --schemafile "$SOURCE/schemas/packages.schema.json" \
-			--regex-variant python "$SOURCE"/home/.chezmoidata/packages/*.toml \
-			"$SOURCE"/home/.chezmoidata/packages/brew/*.toml || schema_status=1
-	fi
-	if [ "$schema_status" -eq 0 ]; then
-		check_schema --schemafile "$SOURCE/schemas/skills.schema.json" \
-			--regex-variant python "$SOURCE"/home/.chezmoidata/skills/*.yaml || schema_status=1
-	fi
-	if [ "$schema_status" -eq 0 ]; then
-		check_schema --schemafile "$SOURCE/schemas/plugins.schema.json" \
-			--regex-variant python "$SOURCE"/home/.chezmoidata/plugins/*.yaml || schema_status=1
-	fi
-	if [ "$schema_status" -eq 0 ]; then
-		check_schema --schemafile "$SOURCE/schemas/llm-policy.schema.json" \
-			--regex-variant python "$SOURCE"/home/.chezmoidata/llm/*.yaml \
-			"$SOURCE"/home/.chezmoidata/llm/tools/*.yaml \
-			"$SOURCE"/home/.chezmoidata/llm/catalogs/*.yaml || schema_status=1
-	fi
-	if [ "$schema_status" -eq 0 ]; then
-		check_schema --builtin-schema vendor.github-workflows \
-			"$SOURCE/.github/workflows/ci.yaml" || schema_status=2
-	fi
+	echo "verify: uvx or check-jsonschema $CHECK_JSONSCHEMA_VERSION is required" >&2
+	exit 1
 fi
 if [ "$schema_status" -eq 2 ]; then
 	failed=1
@@ -196,11 +166,20 @@ start_py() {
 }
 start_py dmg-filter sh "$SOURCE/scripts/test-dmg-filter.sh" "$SOURCE"
 start_py semantics python3 "$SOURCE/scripts/check-semantics.py" "$SOURCE"
-start_py integration-engine python3 "$SOURCE/scripts/test-integration-engine.py" "$SOURCE"
-start_py plugin-engine python3 "$SOURCE/scripts/test-plugin-engine.py" "$SOURCE"
-for test in test-hermes-setup.py test-luvus-config.py test-tool-setup.py test-tool-purge.py test-tool-upgrades.py test-rust-setup.py test-uv-setup.py test-llm-providers.py test-llm-client-providers.py test-llm-path-models.py test-skills-setup.py; do
-	start_py "${test%.py}" python3 "$SOURCE/scripts/$test" "$SOURCE"
+found_py_tests=0
+for test in "$SOURCE"/scripts/test-*.py; do
+	[ -f "$test" ] || continue
+	base=${test##*/}
+	case $base in
+	_*) continue ;;
+	esac
+	found_py_tests=1
+	start_py "${base%.py}" python3 "$test" "$SOURCE"
 done
+if [ "$found_py_tests" -eq 0 ]; then
+	echo "verify: no scripts/test-*.py files found" >&2
+	failed=1
+fi
 while IFS='|' read -r pid log; do
 	if ! wait "$pid"; then
 		failed=1
@@ -209,11 +188,13 @@ while IFS='|' read -r pid log; do
 done <"$tmpdir/py.jobs"
 
 if ! python3 - "$SOURCE" <<'PY'; then
+import os
 import re
 import sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
+skip_dirs = {".git", ".ruff_cache", "__pycache__"}
 skip_suffixes = {".asc", ".gpg", ".png", ".jpg", ".jpeg", ".webp", ".ico"}
 secret_res = [
     re.compile(r"BEGIN (?:RSA |OPENSSH |EC |DSA )?PRIVATE KEY"),
@@ -228,7 +209,19 @@ secret_res = [
 ]
 failed = False
 tools_text = (root / "home/.chezmoidata/tools.yaml").read_text(encoding="utf-8")
-owner_names = set(re.findall(r"^  ([a-z0-9][a-z0-9-]*):$", tools_text, re.MULTILINE))
+tools_match = re.search(
+    r"^tools:[ \t]*\n(.*?)(?=^[A-Za-z_]|\Z)",
+    tools_text,
+    re.MULTILINE | re.DOTALL,
+)
+tools_block = tools_match.group(1) if tools_match else ""
+owner_names = set(
+    re.findall(
+        r"^  ([a-z0-9][a-z0-9-]*):(?:[ \t]*\{\})?[ \t]*(?:#.*)?$",
+        tools_block,
+        re.MULTILINE,
+    )
+)
 for path in (root / "home/.chezmoiscripts").glob("*.py.tmpl"):
     name = path.name
     for owner in owner_names:
@@ -248,25 +241,26 @@ for owner in owner_names:
                 file=sys.stderr,
             )
             failed = True
-for path in root.rglob("*"):
-    if not path.is_file():
-        continue
-    rel = path.relative_to(root).as_posix()
-    if rel.startswith(".git/") or "/.git/" in rel:
-        continue
-    if path.suffix.lower() in skip_suffixes:
-        continue
-    try:
-        text = path.read_text(encoding="utf-8")
-    except UnicodeDecodeError:
-        continue
-    for i, line in enumerate(text.splitlines(), 1):
-        if 'includeTemplate "safe/pass"' in line or "includeTemplate 'safe/pass'" in line:
+for dirpath, dirnames, filenames in os.walk(root):
+    dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
+    for filename in sorted(filenames):
+        path = Path(dirpath) / filename
+        if not path.is_file():
             continue
-        for rx in secret_res:
-            if rx.search(line):
-                print(f"verify: possible secret {rel}:{i}: {line.strip()}", file=sys.stderr)
-                failed = True
+        rel = path.relative_to(root).as_posix()
+        if path.suffix.lower() in skip_suffixes:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        for i, line in enumerate(text.splitlines(), 1):
+            if 'includeTemplate "safe/pass"' in line or "includeTemplate 'safe/pass'" in line:
+                continue
+            for rx in secret_res:
+                if rx.search(line):
+                    print(f"verify: possible secret {rel}:{i}: {line.strip()}", file=sys.stderr)
+                    failed = True
 if failed:
     sys.exit(1)
 print("ok credentials")
@@ -281,130 +275,59 @@ mark_syntax_failed() {
 	echo 1 >"$tmpdir/syntax_failed"
 }
 
-check_shell() {
+check_shell_batch() {
 	interp=$1
-	src=$2
-	file=$3
-	if [ "$interp" = sh ]; then
-		bash -n "$file" || {
-			echo "verify: bash -n failed: $src" >&2
-			mark_syntax_failed
-		}
-	else
-		"$interp" -n "$file" || {
+	list=$tmpdir/shell.$interp
+	[ -s "$list" ] || return 0
+	set --
+	while IFS='	' read -r src file; do
+		if ! "$interp" -n "$file"; then
 			echo "verify: $interp -n failed: $src" >&2
 			mark_syntax_failed
-		}
-	fi
-
+		fi
+		set -- "$@" "$file"
+	done <"$list"
 	case $interp in
 	sh | bash)
-		printf '%s\n' "$file" >>"$tmpdir/shellcheck.$interp"
+		if ! shellcheck --severity=warning --shell="$interp" "$@"; then
+			echo "verify: shellcheck ($interp) failed" >&2
+			mark_syntax_failed
+		fi
 		;;
 	esac
 }
 
-flush_shellcheck() {
-	interp=$1
-	list=$tmpdir/shellcheck.$interp
+check_python_batch() {
+	list=$tmpdir/python.list
 	[ -s "$list" ] || return 0
-	set --
-	while IFS= read -r file; do
-		set -- "$@" "$file"
-	done <"$list"
-	if ! shellcheck --severity=warning --shell="$interp" "$@"; then
-		echo "verify: shellcheck ($interp) failed" >&2
-		mark_syntax_failed
-	fi
-}
-
-check_python() {
-	src=$1
-	file=$2
-	if ! python3 -W error::SyntaxWarning -W error::DeprecationWarning -m py_compile \
-		"$file"; then
-		echo "verify: python3 py_compile failed: $src" >&2
-		mark_syntax_failed
-	fi
-	if ! ruff check --quiet --select E9,F63,F7,F82 \
-		--stdin-filename "${src%.tmpl}" - <"$file"; then
-		echo "verify: ruff failed: $src" >&2
-		mark_syntax_failed
-	fi
-}
-
-check_python_heredocs() {
-	src=$1
-	file=$2
-	if ! blocks=$(python3 - "$file" "$tmpdir" <<'PY'
-import re
+	if ! python3 -W error::SyntaxWarning -W error::DeprecationWarning - "$list" <<'PY'; then
+import py_compile
 import sys
 from pathlib import Path
 
-source = Path(sys.argv[1])
-outdir = Path(sys.argv[2])
-heredoc = re.compile(
-    r"(?<![\w.-])python3?(?![\w.-])[^\n<]*<<-?[ \t]*"
-    r"(?:'([^']+)'|\"([^\"]+)\"|\\([^ \t\r\n]+))"
-)
-lines = source.read_text(encoding="utf-8").splitlines(keepends=True)
-block = 0
-for line_number, line in enumerate(lines):
-    if line.lstrip().startswith("#"):
-        continue
-    match = heredoc.search(line)
-    if not match:
-        continue
-    delimiter = next(value for value in match.groups() if value is not None)
-    strip_tabs = "<<-" in line[match.start() : match.end()]
-    body = []
-    for body_line in lines[line_number + 1 :]:
-        candidate = body_line.rstrip("\r\n")
-        if (candidate.lstrip("\t") if strip_tabs else candidate) == delimiter:
-            break
-        body.append(body_line)
-    else:
-        raise SystemExit(
-            f"verify: unclosed quoted Python heredoc in {source}:{line_number + 1}"
-        )
-    block += 1
-    path = outdir / f"python-heredoc-{block}.py"
-    path.write_text("".join(body), encoding="utf-8")
-    print(path)
+failed = False
+for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
+    src, file_path = line.split("\t", 1)
+    try:
+        py_compile.compile(file_path, dfile=src, doraise=True)
+    except (py_compile.PyCompileError, Warning, OSError) as exc:
+        msg = getattr(exc, "msg", str(exc))
+        print(msg, file=sys.stderr)
+        print(f"verify: python3 py_compile failed: {src}", file=sys.stderr)
+        failed = True
+if failed:
+    sys.exit(1)
 PY
-	); then
-		echo "verify: Python heredoc extraction failed: $src" >&2
 		mark_syntax_failed
-		return
 	fi
-	block=0
-	for heredoc in $blocks; do
-		block=$((block + 1))
-		check_python "$src Python heredoc $block" "$heredoc"
-	done
-}
-
-check_by_shebang() {
-	src=$1
-	file=$2
-	first=$3
-	case $first in
-	'#!'*zsh*)
-		check_shell zsh "$src" "$file"
-		check_python_heredocs "$src" "$file"
-		;;
-	'#!'*bash*)
-		check_shell bash "$src" "$file"
-		check_python_heredocs "$src" "$file"
-		;;
-	'#!/bin/sh'* | '#!/usr/bin/env sh'*)
-		check_shell sh "$src" "$file"
-		check_python_heredocs "$src" "$file"
-		;;
-	'#!'*python*)
-		check_python "$src" "$file"
-		;;
-	esac
+	set --
+	while IFS='	' read -r _src file; do
+		set -- "$@" "$file"
+	done <"$list"
+	if ! ruff check --quiet --no-cache --select E9,F63,F7,F82 "$@"; then
+		echo "verify: ruff failed" >&2
+		mark_syntax_failed
+	fi
 }
 
 render_dir="$tmpdir/rendered-templates"
@@ -503,53 +426,146 @@ PY
 	failed=1
 fi
 
-if [ -f "$render_dir/manifest" ]; then
-while IFS='	' read -r kind tmpl status; do
-	out="$render_dir/$tmpl"
-	if [ "$status" -ne 0 ]; then
-		echo "verify: template failed: $tmpl" >&2
-		cat "$out.stderr" >&2
-		mark_syntax_failed
-		continue
-	fi
-	# Syntax checks stay on script templates. modify_* and other configs are
-	# only required to render, including an empty fresh-machine stdin.
-	[ "$kind" = script ] || continue
-	stripped=$(tr -d '[:space:]' <"$out")
-	[ -n "$stripped" ] || continue
-	first=$(sed -n '/[^[:space:]]/{p;q;}' "$out")
-	case $first in
-	'#!'*) ;;
-	*)
-		echo "verify: executable template has no shebang: $tmpl" >&2
-		mark_syntax_failed
-		continue
-		;;
-	esac
-	check_by_shebang "$tmpl" "$out" "$first"
-done <"$render_dir/manifest"
+if ! python3 - "$SOURCE" "$render_dir" "$tmpdir" <<'PY'; then
+import os
+import re
+import sys
+from pathlib import Path
+
+source, render_dir, tmpdir = map(Path, sys.argv[1:])
+heredoc_dir = tmpdir / "heredocs"
+heredoc_re = re.compile(
+    r"(?<![\w.-])python3?(?![\w.-])[^\n<]*<<-?[ \t]*"
+    r"(?:'([^']+)'|\"([^\"]+)\"|\\([^ \t\r\n]+))"
+)
+skip_dirs = {".git", "__pycache__", ".ruff_cache", ".chezmoitemplates"}
+shells = {"sh": [], "bash": [], "zsh": []}
+pythons = []
+failed = False
+
+
+def first_nonblank_line(path: Path):
+    try:
+        with path.open("rb") as fh:
+            for raw in fh:
+                if raw.strip():
+                    return raw.decode("utf-8", errors="ignore").rstrip("\r\n")
+    except OSError:
+        return None
+    return None
+
+
+def extract_python_heredocs(src: str, path: Path):
+    global failed
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    block = 0
+    for line_number, line in enumerate(lines):
+        if line.lstrip().startswith("#"):
+            continue
+        match = heredoc_re.search(line)
+        if not match:
+            continue
+        delimiter = next(value for value in match.groups() if value is not None)
+        strip_tabs = "<<-" in line[match.start() : match.end()]
+        body = []
+        for body_line in lines[line_number + 1 :]:
+            candidate = body_line.rstrip("\r\n")
+            if (candidate.lstrip("\t") if strip_tabs else candidate) == delimiter:
+                break
+            body.append(body_line)
+        else:
+            print(
+                f"verify: unclosed quoted Python heredoc in {path}:{line_number + 1}",
+                file=sys.stderr,
+            )
+            print(f"verify: Python heredoc extraction failed: {src}", file=sys.stderr)
+            failed = True
+            return
+        block += 1
+        out_path = heredoc_dir / f"{src}.heredoc-{block}.py"
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text("".join(body), encoding="utf-8")
+        pythons.append((f"{src} Python heredoc {block}", str(out_path)))
+
+
+def classify_shebang(src: str, path: Path, first: str):
+    if not first.startswith("#!"):
+        return
+    if "zsh" in first:
+        interp = "zsh"
+    elif "bash" in first:
+        interp = "bash"
+    elif first.startswith(("#!/bin/sh", "#!/usr/bin/env sh")):
+        interp = "sh"
+    elif "python" in first:
+        pythons.append((src, str(path)))
+        return
+    else:
+        return
+    shells[interp].append((src, str(path)))
+    extract_python_heredocs(src, path)
+
+
+manifest = render_dir / "manifest"
+if manifest.is_file():
+    for line in manifest.read_text(encoding="utf-8").splitlines():
+        kind, tmpl, status_str = line.split("\t")
+        out = render_dir / tmpl
+        if int(status_str) != 0:
+            print(f"verify: template failed: {tmpl}", file=sys.stderr)
+            err_file = out.with_suffix(out.suffix + ".stderr")
+            if err_file.is_file():
+                sys.stderr.write(err_file.read_text(encoding="utf-8", errors="replace"))
+            failed = True
+            continue
+        # Syntax checks stay on script templates. modify_* and other configs are
+        # only required to render, including an empty fresh-machine stdin.
+        if kind != "script":
+            continue
+        first = first_nonblank_line(out)
+        if first is None:
+            continue
+        if not first.startswith("#!"):
+            print(f"verify: executable template has no shebang: {tmpl}", file=sys.stderr)
+            failed = True
+            continue
+        classify_shebang(tmpl, out, first)
+
+for dirpath, dirnames, filenames in os.walk(source):
+    dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
+    for filename in sorted(filenames):
+        if filename.endswith((".tmpl", ".pyc")):
+            continue
+        path = Path(dirpath) / filename
+        if not path.is_file():
+            continue
+        rel = path.relative_to(source).as_posix()
+        if rel.endswith(".py"):
+            pythons.append((rel, str(path)))
+            continue
+        first = first_nonblank_line(path)
+        if first and first.startswith("#!"):
+            classify_shebang(rel, path, first)
+
+for interp, entries in shells.items():
+    with (tmpdir / f"shell.{interp}").open("w", encoding="utf-8") as fh:
+        for src, file_path in entries:
+            print(src, file_path, sep="\t", file=fh)
+
+with (tmpdir / "python.list").open("w", encoding="utf-8") as fh:
+    for src, file_path in pythons:
+        print(src, file_path, sep="\t", file=fh)
+
+if failed:
+    sys.exit(1)
+PY
+	mark_syntax_failed
 fi
 
-find . \
-	-name .git -prune -o \
-	-name __pycache__ -prune -o \
-	-name .chezmoitemplates -prune -o \
-	-type f ! -name '*.tmpl' ! -name '*.pyc' -print |
-	sort |
-	while IFS= read -r file; do
-		rel=${file#./}
-		case $rel in
-		*.py)
-			check_python "$rel" "$file"
-			continue
-			;;
-		esac
-		first=$(sed -n '/[^[:space:]]/{p;q;}' "$file" 2>/dev/null) || continue
-		check_by_shebang "$rel" "$file" "$first"
-	done
-
-flush_shellcheck sh
-flush_shellcheck bash
+check_shell_batch sh
+check_shell_batch bash
+check_shell_batch zsh
+check_python_batch
 
 if [ -s "$tmpdir/syntax_failed" ]; then
 	failed=1

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Managed git repository externals",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["repositories"],
+  "properties": {
+    "repository_conditions": {
+      "type": "object",
+      "additionalProperties": { "$ref": "tools.schema.json#/$defs/when" }
+    },
+    "repositories": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/repository" }
+    }
+  },
+  "$defs": {
+    "string": { "type": "string", "minLength": 1 },
+    "repository": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "url", "refresh_period"],
+      "dependentRequired": {
+        "upstream": ["branch"]
+      },
+      "properties": {
+        "path": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/string" }
+        },
+        "dest": { "$ref": "#/$defs/string" },
+        "url": { "$ref": "#/$defs/string" },
+        "upstream": { "$ref": "#/$defs/string" },
+        "refresh_period": {
+          "type": "string",
+          "pattern": "^([0-9]+(ns|us|µs|ms|s|m|h))+$"
+        },
+        "branch": { "$ref": "#/$defs/string" },
+        "depth": { "type": "integer", "minimum": 1 },
+        "owner": { "$ref": "#/$defs/string" },
+        "when": { "$ref": "tools.schema.json#/$defs/when" }
+      }
+    }
+  }
+}

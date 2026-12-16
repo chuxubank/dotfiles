@@ -13,6 +13,8 @@ resolver templates. Schema checks do not fetch model catalogs or credentials.
 | `llm-policy.schema.json` | `llm/*.yaml`, `llm/tools/*.yaml`, `llm/catalogs/*.yaml` | provider defaults/refs, protocol capabilities and exclusions; no direct OpenRouter provider on Pi, OMP, Hermes or OpenCode |
 | `integrations.schema.json` | `integrations.yaml` | integration declaration structure |
 | `plugin-managers.schema.json` | `plugin-managers.yaml` | plugin lifecycle manager structure |
+| `mcp.schema.json` | `mcp.yaml` | MCP providers, stdio/http/sse execution fields, secret/env refs, owners and conditions |
+| `repositories.schema.json` | `repositories.yaml` | git external paths, URLs, refresh periods, fork upstreams, owners and conditions |
 
 `llm-policy` is intentionally a policy overlay, not a schema for all model
 metadata. It allows unrelated catalog fields and providers. Effective provider
@@ -23,8 +25,9 @@ share one declaration shape across ecosystems; this does not prove a particular
 package manager accepts every option.
 
 YAML files with full schemas carry a `yaml-language-server` schema comment.
-Schemas reuse the shared host-condition definitions; skill/plugin conditions
-also accept `tool` because it identifies the target agent, not the owner.
+Schemas reuse the shared host-condition definitions; skill, plugin, and MCP
+conditions also accept `tool` because it identifies the target agent, not the
+owner.
 
 Keep the following outside static schema checks:
 

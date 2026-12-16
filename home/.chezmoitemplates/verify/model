@@ -71,6 +71,9 @@
       (list "sdkman")
       (list "rust" "cargo")
       (list "go")
+      (list "scoop" "buckets")
+      (list "scoop" "apps")
+      (list "winget" "apps")
 -}}
 {{- range $path := $pkgPaths -}}
   {{- $list := $.packages -}}
@@ -108,6 +111,39 @@
     {{- $owner := dig "owner" "" $agentEntry -}}
     {{- if and $owner (not (hasKey $declared $owner)) -}}
       {{- fail (printf "skills agent %s: unknown owner %q" (dig "name" "?" $agentEntry) $owner) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- range $entry := default (list) .skills.external -}}
+  {{- if eq (kindOf $entry) "map" -}}
+    {{- $owner := dig "owner" "" $entry -}}
+    {{- if and $owner (not (hasKey $declared $owner)) -}}
+      {{- fail (printf "external skill %s: unknown owner %q" (dig "name" "?" $entry) $owner) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- range $repo := default (list) .repositories -}}
+  {{- if eq (kindOf $repo) "map" -}}
+    {{- $owner := dig "owner" "" $repo -}}
+    {{- if and $owner (not (hasKey $declared $owner)) -}}
+      {{- $label := join "." (dig "path" (list) $repo) -}}
+      {{- if dig "dest" "" $repo -}}
+        {{- $label = printf "%s/%s" $label $repo.dest -}}
+      {{- end -}}
+      {{- fail (printf "repository %s: unknown owner %q" (default "?" $label) $owner) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- $llmProviders := dig "providers" dict (default dict .llm) -}}
+{{- range $alias := keys $llmProviders | sortAlpha -}}
+  {{- $spec := index $llmProviders $alias -}}
+  {{- if eq (kindOf $spec) "map" -}}
+    {{- $owner := dig "owner" "" $spec -}}
+    {{- if and $owner (not (hasKey $declared $owner)) -}}
+      {{- fail (printf "llm provider %s: unknown owner %q" $alias $owner) -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
@@ -154,7 +190,7 @@
 {{- end -}}
 
 {{- /* Provider resolution only. Candidate order is chosen by hand
-       in llm/pi.yaml, so do not assert which model wins.
+       in llm/tools/pi.yaml, so do not assert which model wins.
        models: false keeps xAI out of the custom-provider file.
        openai-codex stays off via when. */ -}}
 {{- $personal := includeTemplate "llm/tool-config" (mergeOverwrite (deepCopy .) (dict "tool" "pi" "host_env" "personal")) | fromJson -}}
