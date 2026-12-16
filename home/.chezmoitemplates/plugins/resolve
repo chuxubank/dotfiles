@@ -43,20 +43,32 @@
   {{- end -}}
 {{- end -}}
 
+{{- $whenItems := list -}}
+{{- range $pair := $pairs -}}
+  {{- if hasKey $pair.provider "when" -}}
+    {{- $whenItems = append $whenItems $pair.provider -}}
+  {{- end -}}
+{{- end -}}
+{{- $values := dict -}}
+{{- $version := dig "os_version" "" . -}}
+{{- if gt (len $whenItems) 0 -}}
+  {{- $valueCtx := pick . "device_type" "host_env" "roles" "mem_gb" "disk_gb" -}}
+  {{- $_ := set $valueCtx "chezmoi" (pick .chezmoi "os" "arch") -}}
+  {{- $_ := set $valueCtx "tool" $tool -}}
+  {{- $_ := set $valueCtx "items" $whenItems -}}
+  {{- $values = includeTemplate "when/values" $valueCtx | fromJson -}}
+{{- end -}}
+
 {{- $out := list -}}
 {{- range $pair := $pairs -}}
   {{- $provider := $pair.provider -}}
-  {{- $enabled := includeTemplate "when/evaluate" (dict
-        "item" $provider
-        "values" (dict
-          "device_type" $.device_type
-          "host_env" $.host_env
-          "os" $.chezmoi.os
-          "roles" $.roles
-          "mem_gb" (dig "mem_gb" 0 $)
-          "disk_gb" (dig "disk_gb" 0 $)
-          "tool" $tool)
-        "os_version" (dig "os_version" "" $)) | fromJson -}}
+  {{- $enabled := true -}}
+  {{- if hasKey $provider "when" -}}
+    {{- $enabled = includeTemplate "when/evaluate" (dict
+          "item" $provider
+          "values" $values
+          "os_version" $version) | fromJson -}}
+  {{- end -}}
   {{- $p := dict
     "name"    $provider.name
     "source"  $pair.source

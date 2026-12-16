@@ -611,4 +611,122 @@
   {{- fail "tool-config: provider_sets merge" -}}
 {{- end -}}
 
+{{- /* when/values across resolvers: arch and disk_available_gb */ -}}
+{{- $armBase := mergeOverwrite (deepCopy $base) (dict "host_env" "personal" "chezmoi" (dict "os" "darwin" "arch" "arm64")) -}}
+{{- $amdBase := mergeOverwrite (deepCopy $base) (dict "host_env" "personal" "chezmoi" (dict "os" "darwin" "arch" "amd64")) -}}
+
+{{- /* when/context: enabled/disabled arch and single-probe disk_available_gb */ -}}
+{{- $ctxArmDisk := dict "when" (dict "enabled" (dict "arch" (list "arm64") "disk_available_gb" (dict "min" 1))) -}}
+{{- if ne (includeTemplate "when/context" (merge (dict "item" $ctxArmDisk) $armBase) | fromJson) true -}}
+  {{- fail "when/context: arm64 with min 1 disk should pass" -}}
+{{- end -}}
+{{- if ne (includeTemplate "when/context" (merge (dict "item" $ctxArmDisk) $amdBase) | fromJson) false -}}
+  {{- fail "when/context: amd64 should miss enabled.arch" -}}
+{{- end -}}
+{{- $ctxNoArm := dict "when" (dict "disabled" (dict "arch" (list "arm64"))) -}}
+{{- if or
+      (ne (includeTemplate "when/context" (merge (dict "item" $ctxNoArm) $armBase) | fromJson) false)
+      (ne (includeTemplate "when/context" (merge (dict "item" $ctxNoArm) $amdBase) | fromJson) true) -}}
+  {{- fail "when/context: disabled.arch mismatch" -}}
+{{- end -}}
+{{- if gt $availableGb 0 -}}
+  {{- $ctxBothDisk := dict "when" (dict
+        "enabled" (dict "arch" (list "arm64") "disk_available_gb" (dict "min" 1))
+        "disabled" (dict "disk_available_gb" (dict "min" 1000000000))) -}}
+  {{- if ne (includeTemplate "when/context" (merge (dict "item" $ctxBothDisk) $armBase) | fromJson) true -}}
+    {{- fail "when/context: disk_available_gb in both enabled and disabled should pass when in range" -}}
+  {{- end -}}
+  {{- $ctxDisabledDisk := dict "when" (dict
+        "enabled" (dict "disk_available_gb" (dict "min" 1))
+        "disabled" (dict "disk_available_gb" (dict "min" 1))) -}}
+  {{- if ne (includeTemplate "when/context" (merge (dict "item" $ctxDisabledDisk) $armBase) | fromJson) false -}}
+    {{- fail "when/context: disabled.disk_available_gb should disable item" -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* plugins/resolve: enabled.arch, disabled.arch, and disk_available_gb */ -}}
+{{- $pluginFixtures := dict "pi" (dict "providers" (list
+      (dict "name" "arm-only" "source" "npm:arm-only" "when" (dict "enabled" (dict "arch" (list "arm64"))))
+      (dict "name" "no-arm" "source" "npm:no-arm" "when" (dict "disabled" (dict "arch" (list "arm64"))))
+      (dict "name" "disk-ok" "source" "npm:disk-ok" "when" (dict "enabled" (dict "disk_available_gb" (dict "min" 1))))
+      (dict "name" "disk-huge" "source" "npm:disk-huge" "when" (dict "enabled" (dict "disk_available_gb" (dict "min" 1000000000)))))) -}}
+{{- $armPlugins := dict -}}
+{{- range $p := includeTemplate "plugins/resolve" (merge (dict "tool" "pi" "plugins" $pluginFixtures) $armBase) | fromJson -}}
+  {{- $_ := set $armPlugins $p.name $p.enabled -}}
+{{- end -}}
+{{- $amdPlugins := dict -}}
+{{- range $p := includeTemplate "plugins/resolve" (merge (dict "tool" "pi" "plugins" $pluginFixtures) $amdBase) | fromJson -}}
+  {{- $_ := set $amdPlugins $p.name $p.enabled -}}
+{{- end -}}
+{{- if or (ne (index $armPlugins "arm-only") true) (ne (index $amdPlugins "arm-only") false) -}}
+  {{- fail (printf "plugins/resolve: enabled.arch arm=%v amd=%v" (index $armPlugins "arm-only") (index $amdPlugins "arm-only")) -}}
+{{- end -}}
+{{- if or (ne (index $armPlugins "no-arm") false) (ne (index $amdPlugins "no-arm") true) -}}
+  {{- fail (printf "plugins/resolve: disabled.arch arm=%v amd=%v" (index $armPlugins "no-arm") (index $amdPlugins "no-arm")) -}}
+{{- end -}}
+{{- if ne (index $armPlugins "disk-ok") true -}}
+  {{- fail "plugins/resolve: disk_available_gb min 1 should pass" -}}
+{{- end -}}
+{{- if gt $availableGb 0 -}}
+  {{- if ne (index $armPlugins "disk-huge") false -}}
+    {{- fail "plugins/resolve: disk_available_gb min 1000000000 should fail" -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* mcp/when: enabled.arch, disabled.arch, and disk_available_gb */ -}}
+{{- $mcpArmOnly := dict "name" "Arm MCP" "when" (dict "enabled" (dict "arch" (list "arm64"))) -}}
+{{- $mcpNoArm := dict "name" "No Arm MCP" "when" (dict "disabled" (dict "arch" (list "arm64"))) -}}
+{{- $mcpDiskOk := dict "name" "Disk Ok MCP" "when" (dict "enabled" (dict "disk_available_gb" (dict "min" 1))) -}}
+{{- $mcpDiskHuge := dict "name" "Disk Huge MCP" "when" (dict "enabled" (dict "disk_available_gb" (dict "min" 1000000000))) -}}
+{{- if or
+      (ne (includeTemplate "mcp/when" (merge (dict "provider" $mcpArmOnly "tool" "pi") $armBase) | fromJson) true)
+      (ne (includeTemplate "mcp/when" (merge (dict "provider" $mcpArmOnly "tool" "pi") $amdBase) | fromJson) false) -}}
+  {{- fail "mcp/when: enabled.arch mismatch" -}}
+{{- end -}}
+{{- if or
+      (ne (includeTemplate "mcp/when" (merge (dict "provider" $mcpNoArm "tool" "pi") $armBase) | fromJson) false)
+      (ne (includeTemplate "mcp/when" (merge (dict "provider" $mcpNoArm "tool" "pi") $amdBase) | fromJson) true) -}}
+  {{- fail "mcp/when: disabled.arch mismatch" -}}
+{{- end -}}
+{{- if ne (includeTemplate "mcp/when" (merge (dict "provider" $mcpDiskOk "tool" "pi") $armBase) | fromJson) true -}}
+  {{- fail "mcp/when: disk_available_gb min 1 should pass" -}}
+{{- end -}}
+{{- if gt $availableGb 0 -}}
+  {{- if ne (includeTemplate "mcp/when" (merge (dict "provider" $mcpDiskHuge "tool" "pi") $armBase) | fromJson) false -}}
+    {{- fail "mcp/when: disk_available_gb min 1000000000 should fail" -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* skills/resolved: enabled.arch, disabled.arch, agent arch, and disk_available_gb */ -}}
+{{- $skillArchItems := list
+      (dict "name" "arm-skill" "when" (dict "enabled" (dict "arch" (list "arm64"))))
+      (dict "name" "no-arm-skill" "when" (dict "disabled" (dict "arch" (list "arm64"))))
+      (dict "name" "disk-ok-skill" "when" (dict "enabled" (dict "disk_available_gb" (dict "min" 1))))
+      (dict "name" "disk-huge-skill" "when" (dict "enabled" (dict "disk_available_gb" (dict "min" 1000000000)))) -}}
+{{- $skillArchAgents := list
+      "codex"
+      (dict "name" "arm-agent" "owner" "codex" "when" (dict "enabled" (dict "arch" (list "arm64")))) -}}
+{{- $armSkills := dict -}}
+{{- range $row := includeTemplate "skills/resolved" (merge (dict "items" $skillArchItems "agents" $skillArchAgents) $armBase) | fromJson -}}
+  {{- $_ := set $armSkills $row.skill.name $row.agents -}}
+{{- end -}}
+{{- $amdSkills := dict -}}
+{{- range $row := includeTemplate "skills/resolved" (merge (dict "items" $skillArchItems "agents" $skillArchAgents) $amdBase) | fromJson -}}
+  {{- $_ := set $amdSkills $row.skill.name $row.agents -}}
+{{- end -}}
+{{- if or (ne (len (index $armSkills "arm-skill")) 2) (ne (len (index $amdSkills "arm-skill")) 0) -}}
+  {{- fail (printf "skills/resolved: enabled.arch arm=%s amd=%s" ((index $armSkills "arm-skill") | toJson) ((index $amdSkills "arm-skill") | toJson)) -}}
+{{- end -}}
+{{- if or (ne (len (index $armSkills "no-arm-skill")) 0) (ne (len (index $amdSkills "no-arm-skill")) 1) -}}
+  {{- fail (printf "skills/resolved: disabled.arch arm=%s amd=%s" ((index $armSkills "no-arm-skill") | toJson) ((index $amdSkills "no-arm-skill") | toJson)) -}}
+{{- end -}}
+{{- if ne (len (index $armSkills "disk-ok-skill")) 2 -}}
+  {{- fail (printf "skills/resolved: disk_available_gb min 1 arm=%s" ((index $armSkills "disk-ok-skill") | toJson)) -}}
+{{- end -}}
+{{- if gt $availableGb 0 -}}
+  {{- if ne (len (index $armSkills "disk-huge-skill")) 0 -}}
+    {{- fail (printf "skills/resolved: disk_available_gb min 1000000000 arm=%s" ((index $armSkills "disk-huge-skill") | toJson)) -}}
+  {{- end -}}
+{{- end -}}
+
 ok

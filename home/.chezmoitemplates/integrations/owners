@@ -5,13 +5,14 @@
 {{- if not (has $mode (list "setup" "teardown")) -}}
 {{- fail "integrations/owners: mode must be setup or teardown" -}}
 {{- end -}}
+{{- $host := includeTemplate "when/inputs" . | fromJson -}}
 {{- $owners := list -}}
 {{- range $name := keys (default dict .integration_owners) | sortAlpha -}}
   {{- $spec := index $.integration_owners $name -}}
   {{- $lifecycle := dig "lifecycle" dict $spec -}}
   {{- $oses := dig "os" (list) $lifecycle -}}
   {{- $platform := or (eq (len $oses) 0) (has $.chezmoi.os $oses) -}}
-  {{- $enabled := includeTemplate "tool/enabled" (merge (dict "tool" $name "require" true) $) | fromJson -}}
+  {{- $enabled := includeTemplate "tool/enabled" (merge (dict "tool" $name "require" true) $host) | fromJson -}}
   {{- $setup := or (hasKey $lifecycle "install") (hasKey $lifecycle "binary") -}}
   {{- if and $platform (or
         (and (eq $mode "setup") $enabled $setup)

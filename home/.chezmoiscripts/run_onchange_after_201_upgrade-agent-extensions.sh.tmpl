@@ -8,23 +8,27 @@ export BUN_INSTALL="${BUN_INSTALL:-$HOME/{{ .path.tool.bun }}}"
 export PATH="$BUN_INSTALL/bin:$HOME/.local/bin:$PATH"
 
 {{ template "script/upgrade" . }}
+{{- $host := includeTemplate "when/inputs" . | fromJson -}}
+{{- $pluginCtx := merge (dict "plugins" .plugins) (omit $host "tools") -}}
 {{- range $tool := keys .tools | sortAlpha }}
   {{- $spec := index $.tools $tool -}}
-  {{- if and (hasKey $spec "plugin_upgrades") (includeTemplate "tool/enabled" (merge (dict "tool" $tool) $) | fromJson) }}
+  {{- if hasKey $spec "plugin_upgrades" -}}
+    {{- if includeTemplate "tool/enabled" (merge (dict "tool" $tool) $host) | fromJson }}
 if command -v {{ (index (index $spec.plugin_upgrades 0).command 0) | quote }} >/dev/null; then
-    {{- range $step := $spec.plugin_upgrades }}
-      {{- if hasKey $step "for_each" }}
-        {{- if ne $step.for_each "enabled_plugins" -}}{{- fail (printf "unknown plugin upgrade expansion for %s" $tool) -}}{{- end -}}
-        {{- range $plugin := includeTemplate "plugins/resolve" (merge (dict "tool" $tool) $) | fromJson }}
-          {{- if $plugin.enabled }}
+      {{- range $step := $spec.plugin_upgrades }}
+        {{- if hasKey $step "for_each" }}
+          {{- if ne $step.for_each "enabled_plugins" -}}{{- fail (printf "unknown plugin upgrade expansion for %s" $tool) -}}{{- end -}}
+          {{- range $plugin := includeTemplate "plugins/resolve" (merge (dict "tool" $tool) $pluginCtx) | fromJson }}
+            {{- if $plugin.enabled }}
   run_upgrade {{ printf "%s plugin %s" $tool $plugin.source | quote }}{{ range $arg := $step.command }} {{ if eq $arg "{source}" }}{{ $plugin.source | quote }}{{ else }}{{ $arg | quote }}{{ end }}{{ end }}
+            {{- end }}
           {{- end }}
-        {{- end }}
-      {{- else }}
+        {{- else }}
   run_upgrade {{ printf "%s plugins" $tool | quote }}{{ range $arg := $step.command }} {{ $arg | quote }}{{ end }}
+        {{- end }}
       {{- end }}
-    {{- end }}
 fi
+    {{- end }}
   {{- end }}
 {{- end }}
 finish_upgrades

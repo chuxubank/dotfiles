@@ -3,10 +3,11 @@
 {{- if not (has $phase (list "before" "after")) -}}
 {{- fail "plugins/managers: phase must be before or after" -}}
 {{- end -}}
+{{- $host := includeTemplate "when/inputs" . | fromJson -}}
 {{- $selected := list -}}
 {{- range $name := keys (default dict .plugin_managers) | sortAlpha -}}
   {{- $manager := index $.plugin_managers $name -}}
-  {{- $enabled := includeTemplate "tool/enabled" (merge (dict "tool" $name "require" true) $) | fromJson -}}
+  {{- $enabled := includeTemplate "tool/enabled" (merge (dict "tool" $name "require" true) $host) | fromJson -}}
   {{- if and $enabled (eq $phase $manager.phase) -}}
     {{- $selected = append $selected $name -}}
   {{- end -}}

@@ -1,16 +1,15 @@
 {{- /* Determine whether a provider is enabled.
        `when.*.tool` is the consuming agent. `owner` is the tools.yaml switch. */ -}}
-{{- $when := includeTemplate "when/evaluate" (dict
-      "item" .provider
-      "values" (dict
-        "device_type" .device_type
-        "host_env" .host_env
-        "os" .chezmoi.os
-        "roles" .roles
-        "mem_gb" (dig "mem_gb" 0 .)
-        "disk_gb" (dig "disk_gb" 0 .)
-        "tool" .tool)
-      "os_version" (dig "os_version" "" .)) | fromJson -}}
+{{- $when := true -}}
+{{- if hasKey .provider "when" -}}
+  {{- $valueCtx := pick . "device_type" "host_env" "roles" "mem_gb" "disk_gb" "tool" -}}
+  {{- $_ := set $valueCtx "chezmoi" (pick .chezmoi "os" "arch") -}}
+  {{- $_ := set $valueCtx "item" .provider -}}
+  {{- $when = includeTemplate "when/evaluate" (dict
+        "item" .provider
+        "values" (includeTemplate "when/values" $valueCtx | fromJson)
+        "os_version" (dig "os_version" "" .)) | fromJson -}}
+{{- end -}}
 {{- $owner := dig "owner" "" .provider -}}
 {{- $owned := true -}}
 {{- if $owner -}}

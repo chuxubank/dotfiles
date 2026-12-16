@@ -43,10 +43,11 @@ reconcile() {
 	git -C "$repo" config "branch.$branch.remote" upstream
 	git -C "$repo" config "branch.$branch.merge" "refs/heads/$branch"
 }
+{{- $host := includeTemplate "when/inputs" . | fromJson }}
 
 {{ range $repo := default (list) .repositories -}}
 {{-   if hasKey $repo "upstream" -}}
-{{-     if includeTemplate "when/context" (merge (dict "item" $repo) $) | fromJson -}}
+{{-     if includeTemplate "when/context" (merge (dict "item" $repo) $host) | fromJson -}}
 {{-       $path := includeTemplate "path/value" (merge
             (dict "path" $.path "keys" $repo.path "label" "repository path")
             (pick $repo "dest")) -}}

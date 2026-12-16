@@ -45,12 +45,15 @@
     "source" (dict "source" "github" "repo" $repo)
   ) -}}
 {{- end -}}
+{{- $host := includeTemplate "when/inputs" . | fromJson -}}
 {{- range $marketplace := dig "marketplaces" (list) (dig "claude-code" (dict) .plugins) -}}
-  {{- if not (includeTemplate "when/context" (merge (dict "item" $marketplace) $) | fromJson) -}}
+  {{- if not (includeTemplate "when/context" (merge (dict "item" $marketplace) $host) | fromJson) -}}
     {{- continue -}}
   {{- end -}}
-  {{- if and (eq $marketplace.name "xcode") (not (includeTemplate "xcode/plugin-path" (merge (dict "format" "claude") $))) -}}
-    {{- continue -}}
+  {{- if eq $marketplace.name "xcode" -}}
+    {{- if not (includeTemplate "xcode/plugin-path" (dict "format" "claude" "chezmoi" $host.chezmoi)) -}}
+      {{- continue -}}
+    {{- end -}}
   {{- end -}}
   {{- $type := dig "source_type" "directory" $marketplace -}}
   {{- if ne $type "directory" -}}{{- fail (printf "Unsupported Claude marketplace source type %q" $type) -}}{{- end -}}
@@ -75,7 +78,7 @@
     "defaultMode" "auto"
 -}}
 
-{{- $rtk := includeTemplate "tool/enabled" (merge (dict "tool" "rtk") .) | fromJson -}}
+{{- $rtk := includeTemplate "tool/enabled" (merge (dict "tool" "rtk") $host) | fromJson -}}
 {{- $hooks := dict
   "PreToolUse" (list (dict
     "matcher" "Bash"

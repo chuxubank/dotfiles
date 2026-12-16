@@ -63,14 +63,17 @@
   {{- $_ := set $modelProviders $alias $provider -}}
 {{- end }}
 
+{{- $host := includeTemplate "when/inputs" . | fromJson -}}
 {{- $codexPluginConfig := dig "codex" (dict) .plugins -}}
 {{- $marketplaces := dict -}}
 {{- range $marketplace := dig "marketplaces" (list) $codexPluginConfig }}
-  {{- if not (includeTemplate "when/context" (merge (dict "item" $marketplace) $) | fromJson) -}}
+  {{- if not (includeTemplate "when/context" (merge (dict "item" $marketplace) $host) | fromJson) -}}
     {{- continue -}}
   {{- end -}}
-  {{- if and (eq $marketplace.name "xcode") (not (includeTemplate "xcode/plugin-path" (merge (dict "format" "codex") $))) -}}
-    {{- continue -}}
+  {{- if eq $marketplace.name "xcode" -}}
+    {{- if not (includeTemplate "xcode/plugin-path" (dict "format" "codex" "chezmoi" $host.chezmoi)) -}}
+      {{- continue -}}
+    {{- end -}}
   {{- end -}}
   {{- $type := dig "source_type" "git" $marketplace -}}
   {{- $source := $marketplace.source -}}

@@ -4,13 +4,22 @@
        Tools are visited in name order; a tool's entries keep declaration order.
        Output: shell text, or empty. */ -}}
 {{- $at := .at -}}
+{{- $host := includeTemplate "when/inputs" . | fromJson -}}
 {{- range $name := keys .tools | sortAlpha -}}
   {{- $tool := index $.tools $name -}}
-  {{- if and (hasKey $tool "zshrc") (includeTemplate "tool/enabled" (merge (dict "tool" $name) $) | fromJson) -}}
+  {{- if hasKey $tool "zshrc" -}}
+    {{- $bodies := list -}}
     {{- range $hook := $tool.zshrc -}}
-      {{- if eq $hook.at $at }}
-{{ trim $hook.body }}
+      {{- if eq $hook.at $at -}}
+        {{- $bodies = append $bodies (trim $hook.body) -}}
+      {{- end -}}
+    {{- end -}}
+    {{- if gt (len $bodies) 0 -}}
+      {{- if includeTemplate "tool/enabled" (merge (dict "tool" $name) $host) | fromJson -}}
+        {{- range $body := $bodies }}
+{{ $body }}
 
+        {{- end -}}
       {{- end -}}
     {{- end -}}
   {{- end -}}

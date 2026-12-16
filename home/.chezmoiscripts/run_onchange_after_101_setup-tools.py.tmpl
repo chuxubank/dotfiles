@@ -1,21 +1,24 @@
 {{- $specs := list -}}
 {{- $inCI := or (eq .host_env "ci") (has (env "CI") (list "true" "1")) (eq (env "GITHUB_ACTIONS") "true") -}}
 {{- if not $inCI -}}
+  {{- $host := includeTemplate "when/inputs" . | fromJson -}}
   {{- range $name := keys .tools | sortAlpha -}}
     {{- $tool := index $.tools $name -}}
-    {{- if and (hasKey $tool "setup") (includeTemplate "tool/enabled" (merge (dict "tool" $name) $) | fromJson) -}}
-      {{- $entries := dict -}}
-      {{- range $step := $tool.setup -}}
-        {{- range $arg := $step.command -}}
-          {{- if kindIs "map" $arg -}}
-            {{- $file := joinPath $.chezmoi.homeDir $.path.personal.pass (printf "%s.gpg" $arg.pass.path) -}}
-            {{- $hash := "missing" -}}
-            {{- if stat $file -}}{{- $hash = include $file | sha256sum -}}{{- end -}}
-            {{- $_ := set $entries $arg.pass.path $hash -}}
+    {{- if hasKey $tool "setup" -}}
+      {{- if includeTemplate "tool/enabled" (merge (dict "tool" $name) $host) | fromJson -}}
+        {{- $entries := dict -}}
+        {{- range $step := $tool.setup -}}
+          {{- range $arg := $step.command -}}
+            {{- if kindIs "map" $arg -}}
+              {{- $file := joinPath $.chezmoi.homeDir $.path.personal.pass (printf "%s.gpg" $arg.pass.path) -}}
+              {{- $hash := "missing" -}}
+              {{- if stat $file -}}{{- $hash = include $file | sha256sum -}}{{- end -}}
+              {{- $_ := set $entries $arg.pass.path $hash -}}
+            {{- end -}}
           {{- end -}}
         {{- end -}}
+        {{- $specs = append $specs (dict "tool" $name "steps" $tool.setup "entries" $entries) -}}
       {{- end -}}
-      {{- $specs = append $specs (dict "tool" $name "steps" $tool.setup "entries" $entries) -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}

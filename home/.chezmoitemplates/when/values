@@ -1,0 +1,49 @@
+{{- /* Build the host values map for when/evaluate.
+       Probes host/disk-available-gb at most once when any evaluated item
+       references disk_available_gb in when.enabled or when.disabled. */ -}}
+{{- $items := list -}}
+{{- if hasKey . "item" -}}
+  {{- $items = append $items .item -}}
+{{- end -}}
+{{- if hasKey . "items" -}}
+  {{- if eq (kindOf .items) "slice" -}}
+    {{- $items = concat $items .items -}}
+  {{- end -}}
+{{- end -}}
+{{- $needsDisk := false -}}
+{{- range $item := $items -}}
+  {{- if and (not $needsDisk) (eq (kindOf $item) "map") -}}
+    {{- if hasKey $item "when" -}}
+      {{- $when := index $item "when" -}}
+      {{- if eq (kindOf $when) "map" -}}
+        {{- range $mode := list "enabled" "disabled" -}}
+          {{- if and (not $needsDisk) (hasKey $when $mode) -}}
+            {{- $rule := index $when $mode -}}
+            {{- if eq (kindOf $rule) "map" -}}
+              {{- if hasKey $rule "disk_available_gb" -}}
+                {{- $needsDisk = true -}}
+              {{- end -}}
+            {{- end -}}
+          {{- end -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $diskAvailableGb := 0 -}}
+{{- if $needsDisk -}}
+  {{- $diskAvailableGb = includeTemplate "host/disk-available-gb" (dict "chezmoi" (dict "os" .chezmoi.os)) | fromJson -}}
+{{- end -}}
+{{- $values := dict
+      "device_type" .device_type
+      "host_env" .host_env
+      "os" .chezmoi.os
+      "arch" (dig "arch" "" .chezmoi)
+      "roles" .roles
+      "mem_gb" (dig "mem_gb" 0 .)
+      "disk_gb" (dig "disk_gb" 0 .)
+      "disk_available_gb" $diskAvailableGb -}}
+{{- if hasKey . "tool" -}}
+  {{- $_ := set $values "tool" .tool -}}
+{{- end -}}
+{{- toJson $values -}}
