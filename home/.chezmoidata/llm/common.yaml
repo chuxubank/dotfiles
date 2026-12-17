@@ -200,10 +200,10 @@ llm:
       base_url: "https://generativelanguage.googleapis.com"
       model_caches:
         google-models-api:
-          auth_field: gemini-api-key
+          auth_field: api-key
       auth:
         path: Personal/Tech/Google
-        field: gemini-api-key
+        field: api-key
 
     google-openai:
       name: Google (OpenAI Compatible)
@@ -212,10 +212,10 @@ llm:
       base_url: "https://generativelanguage.googleapis.com/v1beta/openai"
       model_caches:
         google-openai-models-api:
-          auth_field: gemini-api-key
+          auth_field: api-key
       auth:
         path: Personal/Tech/Google
-        field: gemini-api-key
+        field: api-key
 
     huggingface:
       name: Hugging Face
