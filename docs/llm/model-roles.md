@@ -38,7 +38,7 @@ dropping the id from its list, continues through the remaining candidates.
 For a new session, the wrappers for `pi`, `omp`, `opencode`, `grok-api`,
 `agy-api`, `goose`, `copilot`, `codex-api`, `amp`, and `freehand` then choose
 in this order (`grok`, `codex`, and `agy` stay on their native subscriptions;
-`~/bin/grok` and `~/bin/codex` only insert their approval bypass):
+`~/bin/grok`, `~/bin/codex`, and `~/bin/agy` only insert their approval bypass):
 
 1. Argv that already selects a session: `--model` or `--provider`, resume,
    continue, session, fork, `--help`, `--version`, or a subcommand. The

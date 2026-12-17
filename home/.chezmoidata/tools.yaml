@@ -62,6 +62,7 @@ tools:
       - ".gemini/config/settings/magpie.json"
     purge:
       - paths:
+          - "bin/agy"
           - "bin/agy-api"
       - ".gemini/config/**"
 

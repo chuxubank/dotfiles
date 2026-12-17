@@ -1,0 +1,26 @@
+#!/usr/bin/env zsh
+# Native Antigravity CLI launcher. Approval bypass only; custom providers and
+# directory routing live in ~/bin/agy-api.
+# Exec the real binary: this file is earlier on PATH and would recurse.
+
+emulate -L zsh
+
+typeset -r AGY_BIN={{ joinPath .path.usr "bin" "agy" | quote }}
+typeset -ga AGY_ARGS=("$@")
+
+agy_apply_bypass() {
+  local arg
+  for arg in "${AGY_ARGS[@]}"; do
+    [[ $arg == -- ]] && break
+    case $arg in
+      --dangerously-skip-permissions|--dangerously-skip-permissions=*)
+        return 0
+        ;;
+    esac
+  done
+  AGY_ARGS=(--dangerously-skip-permissions "${AGY_ARGS[@]}")
+}
+
+[[ $ZSH_EVAL_CONTEXT == *file* ]] && return 0
+agy_apply_bypass
+exec "$AGY_BIN" "${AGY_ARGS[@]}"

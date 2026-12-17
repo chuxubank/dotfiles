@@ -154,7 +154,8 @@ repo owns client rendering; Magpie serves requests behind the configured endpoin
 - **Antigravity CLI (`agy-api`)** keeps `agy` and
   `~/.gemini/antigravity-cli/settings.json` on the Google account subscription,
   because `agy` ignores `customModelsConfig` while signed in and disables the
-  account session when `modelProvider` is `gemini`. Each `google-generative-ai`
+  account session when `modelProvider` is `gemini`. `~/bin/agy` only applies
+  the approval bypass. Each `google-generative-ai`
   provider configured for `agy-api` renders a pre-built
   `~/.gemini/config/settings/<alias>.json` projecting its catalog into
   `customModelsConfig` with `gemini-api://models/<id>` and

@@ -401,6 +401,21 @@ assert codex_native_out.splitlines() == [
     "--yolo", "exec", "do it",
 ]
 
+agy_native = run((root / "home/bin/executable_agy.tmpl").read_text())
+agy_native_out = zsh_eval(
+    agy_native,
+    r"""
+AGY_ARGS=(-p 'do it'); agy_apply_bypass; print -l -- "${AGY_ARGS[@]}"
+print -r -- "---"
+AGY_ARGS=(--dangerously-skip-permissions -p 'do it'); agy_apply_bypass; print -l -- "${AGY_ARGS[@]}"
+""",
+)
+assert agy_native_out.splitlines() == [
+    "--dangerously-skip-permissions", "-p", "do it",
+    "---",
+    "--dangerously-skip-permissions", "-p", "do it",
+]
+
 agy_skip = zsh_eval(
     agy_api,
     r"""
