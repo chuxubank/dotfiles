@@ -35,34 +35,40 @@ An inherited provider only makes models available. Prefer it by placing a
 qualified reference in the candidate list. Disabling that provider, or
 dropping the id from its list, continues through the remaining candidates.
 
-For a new session, the wrappers for `pi`, `omp`, `opencode`, `grok`,
-`goose`, `copilot`, `codex`, `amp`, and `freehand` then choose in this order:
+For a new session, the wrappers for `pi`, `omp`, `opencode`, `grok-api`,
+`agy-api`, `goose`, `copilot`, `codex-api`, `amp`, and `freehand` then choose
+in this order (`grok`, `codex`, and `agy` stay on their native subscriptions;
+`~/bin/grok` and `~/bin/codex` only insert their approval bypass):
 
 1. Argv that already selects a session: `--model` or `--provider`, resume,
    continue, session, fork, `--help`, `--version`, or a subcommand. The
    wrapper leaves it. OMP `acp` and `launch`, OpenCode `acp` and `run`,
    Grok `agent`, and Freehand `acp` are still new sessions. Freehand also
    leaves `--api-base` and `--api-key-env` alone. Goose inserts flags only
-   after `session` or `run`.
+   after `session` or `run`. `agy-api` still passes `--settings` and
+   exports credentials for the selected provider on non-help commands such as
+   `models`.
 2. A project pin. Pi reads `.pi/settings.json` `defaultModel`. OMP reads
    `.omp/config.yml` `modelRoles.default`. No other tool has this pin.
 3. The longest `paths.yaml` prefix that contains the startup directory.
-   OMP and Grok `--cwd`, and OpenCode's project argument, select that
+   OMP and `grok-api` `--cwd`, and OpenCode's project argument, select that
    directory; otherwise it is the working directory. `model` is the
    qualified id; each rule's `paths` groups directory prefixes sharing it.
    Entries are `path.toml` key lists; `[chezmoi, workingTree]` names this
    source checkout. The selected prefix uses the same provider and model-list
    checks as the tool default. If the client cannot use that rule, it takes
    its normal startup default, even when a broader directory also matches.
-   Pi, OMP, OpenCode and Grok use the qualified catalog key directly.
+   Pi, OMP, OpenCode and `grok-api` use the qualified catalog key directly.
    Goose splits only the first slash into its native provider id and the
    intact upstream model id; custom providers use the reserved
    `custom_chezmoi_` namespace. Copilot selects the alias's BYOK endpoint.
-   Codex splits the same reference into `-c model_provider`, `-c model`, and
-   `-c model_catalog_json` for that provider's pre-rendered catalog. The
+   `codex-api` splits the same reference into `-c model_provider`, `-c model`,
+   and `-c model_catalog_json` for that provider's pre-rendered catalog. The
    files are described in [providers.md](providers.md). Amp drops the `magpie`
-   alias and passes the
-   remaining id to `--model`. Amp skips directory rules for other connections.
+   alias and passes the remaining id to `--model`, skipping directory rules for
+   other connections. `agy-api` splits any resolved `google-generative-ai`
+   alias into its `--settings` file, gateway credentials, and upstream
+   `--model` id.
    Freehand splits the same reference into `--provider`, `--api-base`,
    `--api-key-env`, and `--model` for that alias's connection. Each wrapper
    inserts that tool's approval bypass unless argv already sets
@@ -70,13 +76,13 @@ For a new session, the wrappers for `pi`, `omp`, `opencode`, `grok`,
    have no bypass flag. The flag list is in `llm/path-model-wrapper`.
    `exec` and `review` are new sessions; `exec resume` and `exec fork` are
    not. `-C` / `--cd` selects the directory. The desktop app does not use
-   this wrapper, so its picker stays on the rendered provider.
+   `codex-api`, so its picker stays on the rendered native provider.
    These native spellings belong to the adapters, not directory rules.
-4. No matching prefix. Copilot still resolves its own candidate list and
-   exports that alias. Freehand still exports every connection key, and the
-   rendered connection remains. The other wrappers pass no `--model`, so the
-   rendered default remains. Codex then keeps the rendered provider and
-   its catalog.
+4. No matching prefix. Copilot, `grok-api`, `codex-api`, and `agy-api` still
+   resolve their own candidate lists so they select a custom provider rather
+   than falling back to native subscription defaults. Freehand still exports
+   every connection key, and the rendered connection remains. The other
+   wrappers pass no `--model`, so the rendered default remains.
 
 The wrapper only selects the primary model for a new session. The real
 binary's absolute path skips the wrapper. So does a checkout outside

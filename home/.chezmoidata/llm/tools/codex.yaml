@@ -2,11 +2,10 @@
 llm:
   tools:
     codex:
-      model:
-        - iv-codex/${gpt_primary}
-        - iv-cc/${opus_primary}
-        - magpie/grok/${grok_primary}-build-fast
-        - openai/${gpt_primary}
+      # Native ChatGPT subscription default (shared with Codex Desktop);
+      # custom providers and per-provider catalogs stay rendered for
+      # `codex-api` and explicit -c overrides.
+      model: openai/${gpt_primary}
       reasoning_effort: high
       # IV aliases come from the shared set. Codex writes every alias with
       # the responses wire, so iv-cc stays completions and keeps /v1.

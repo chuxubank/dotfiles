@@ -396,6 +396,24 @@ def check_codex(home, compaction_llm, model_cache, rows):
     assert by_slug["supported-levels-small"]["auto_compact_token_limit"] == 180000
     assert "auto_compact_token_limit" not in by_slug["vendor/bare"]
     assert by_slug["vendor/bare"]["context_window"] == 32768
+    # Native OpenAI subscription drops model_provider and model_catalog_json so
+    # Codex keeps its live built-in catalog, while preserving custom providers.
+    native_llm = copy.deepcopy(codex_llm)
+    native_llm["providers"]["openai"] = {"name": "OpenAI"}
+    native_llm["tools"]["codex"] = {
+        "model": "openai/gpt-fixture",
+        "reasoning_effort": "high",
+        "providers": {"openai": {"provider": "openai"}},
+    }
+    prior_codex = 'model_provider = "magpie"\nmodel_catalog_json = "/tmp/old.json"\n'
+    native_cfg = parse_toml(render(
+        "home/dot_codex/modify_private_config.toml", native_llm, home,
+        stdin=prior_codex, tools={"magpie": {"when": {"enabled": True}}},
+    ))
+    assert native_cfg["model"] == "gpt-fixture", native_cfg
+    assert "model_provider" not in native_cfg, native_cfg
+    assert "model_catalog_json" not in native_cfg, native_cfg
+    assert "magpie" in native_cfg["model_providers"], native_cfg
     model_cache.write_text(json.dumps({"data": rows}))
 
 def check_name_index(home, model_cache, rows):
@@ -897,6 +915,75 @@ def check_gptel(home):
     bad["providers"]["gateway"]["headers"] = {"X-Test": "1"}
     render(custom, bad, home, tools=magpie_on, error="request headers")
 
+def check_agy_api(home):
+    # Antigravity CLI's per-provider settings files read both OpenAI-shaped
+    # (Magpie) and Google-shaped caches under google-generative-ai negotiation,
+    # and emit empty JSON when a provider is disabled.
+    google_cache = home / ".cache/llm/models/google.json"
+    google_cache.write_text(json.dumps({"models": [{
+        "name": "models/gemini-3.1-pro-preview",
+        "displayName": "Gemini 3.1 Pro Preview",
+        "inputTokenLimit": 1048576,
+        "outputTokenLimit": 65536,
+        "thinking": True,
+    }]}))
+    agy_llm = {
+        "models": {"grok_primary": "grok-4.7"},
+        "default_providers": ["magpie"],
+        "providers": {
+            "magpie": {
+                "name": "Magpie",
+                "base_url": "https://gateway.example",
+                "owner": "magpie",
+                "api_types": ["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"],
+                "auth": {"path": "Test/Magpie", "field": "gateway-key"},
+                "models_cache": "magpie-models-api",
+            },
+            "google": {
+                "name": "Google",
+                "base_url": "https://generativelanguage.googleapis.com",
+                "api_types": ["google-generative-ai"],
+                "auth": {"path": "Test/Google", "field": "gemini-api-key"},
+                "models_cache": "google-models-api",
+            },
+        },
+        "tools": {"agy-api": {
+            "supported_provider_types": ["google-generative-ai"],
+            "providers": ["google"],
+            "model": ["magpie/auto/model@wide", "google/gemini-3.1-pro-preview"],
+        }},
+    }
+    magpie_path = "home/dot_gemini/config/settings/magpie.json.tmpl"
+    google_path = "home/dot_gemini/config/settings/google.json.tmpl"
+    on = json.loads(render(
+        magpie_path, agy_llm, home,
+        tools={"magpie": {"when": {"enabled": True}}},
+    ))
+    assert on["modelProvider"] == "gemini", on
+    card = on["customModelsConfig"]["customModels"]["auto/model@wide"]
+    assert card["modelName"] == "gemini-api://models/auto/model@wide", card
+    assert card["label"] == "auto/model@wide", card
+    assert card["maxTokens"] == 500000, card
+    assert card["toolFormatterType"] == "TOOL_FORMATTER_TYPE_NONE", card
+    assert card["modelFeatures"]["supportsImages"] is True, card
+    assert card["modelFeatures"]["supportsVideo"] is False, card
+    assert card["modelFeatures"]["supportsThinking"] is True, card
+    assert "supportsToolCalls" not in card["modelFeatures"], card
+    off = json.loads(render(
+        magpie_path, agy_llm, home,
+        tools={"magpie": {"when": {"enabled": False}}},
+    ))
+    assert off == {}, off
+    google = json.loads(render(
+        google_path, agy_llm, home,
+        tools={"magpie": {"when": {"enabled": False}}},
+    ))
+    gcard = google["customModelsConfig"]["customModels"]["gemini-3.1-pro-preview"]
+    assert gcard["modelName"] == "gemini-api://models/gemini-3.1-pro-preview", gcard
+    assert gcard["maxTokens"] == 1048576, gcard
+    assert gcard["modelFeatures"]["supportsThinking"] is True, gcard
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp)
@@ -911,6 +998,7 @@ def main():
         check_goose(home, llm)
         check_claude(home, llm)
         check_grok(home)
+        check_agy_api(home)
         check_craft(home)
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp)

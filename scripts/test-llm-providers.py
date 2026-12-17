@@ -294,10 +294,12 @@ for host in ("iv", "personal", "ci"):
             assert not any(p.startswith(("iv/", "iv-codex/", "iv-cc/", "iv-anthropic/")) for p in cfg["patterns"])
             continue
         expected = {"iv", "iv-codex", "iv-cc", "iv-anthropic"}
-        if tool == "codex":
+        if tool in ("codex", "codex-api"):
             expected.remove("iv-anthropic")
         elif tool == "claude-code":
             expected = {"iv-cc", "iv-anthropic"}
+        elif tool == "agy-api":
+            expected = set()
         assert aliases == expected, (tool, cfg)
         for alias, provider in cfg["providers"].items():
             field = {"iv": "default-auth-token", "iv-anthropic": "default-auth-token", "iv-codex": "codex-auth-token", "iv-cc": "cc-auth-token"}[alias]

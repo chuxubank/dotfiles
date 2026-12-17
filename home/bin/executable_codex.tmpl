@@ -1,1 +1,26 @@
-{{- includeTemplate "llm/path-model-wrapper" (mergeOverwrite (deepCopy .) (dict "tool" "codex")) -}}
+#!/usr/bin/env zsh
+# Native Codex launcher. Approval bypass only; custom providers and directory
+# routing live in ~/bin/codex-api.
+# Exec the real binary: this file is earlier on PATH and would recurse.
+
+emulate -L zsh
+
+typeset -r CODEX_BIN={{ joinPath .chezmoi.homeDir .path.tool.bun "bin" "codex" | quote }}
+typeset -ga CODEX_ARGS=("$@")
+
+codex_apply_bypass() {
+  local arg
+  for arg in "${CODEX_ARGS[@]}"; do
+    [[ $arg == -- ]] && break
+    case $arg in
+      --yolo|--yolo=*|--dangerously-bypass-approvals-and-sandbox|--dangerously-bypass-approvals-and-sandbox=*)
+        return 0
+        ;;
+    esac
+  done
+  CODEX_ARGS=(--yolo "${CODEX_ARGS[@]}")
+}
+
+[[ $ZSH_EVAL_CONTEXT == *file* ]] && return 0
+codex_apply_bypass
+exec "$CODEX_BIN" "${CODEX_ARGS[@]}"

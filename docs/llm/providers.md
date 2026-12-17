@@ -110,11 +110,17 @@ repo owns client rendering; Magpie serves requests behind the configured endpoin
   not select an endpoint by map iteration order. Tier-model assignments must
   belong to the chosen endpoint too.
 - **Codex** keeps one provider per session. Project config cannot select it.
-  Each provider is a pre-rendered `~/.codex/model-catalogs/<provider>.json`.
-  Codex does not filter a catalog by provider and an entry cannot choose an
-  endpoint, so `model_catalog_json` points at the rendered provider's file.
-  A directory launch sets `model_provider`, `model`, and `model_catalog_json`
-  to that provider's file. A repeated slug fails the render of the file that
+  Each custom provider is a pre-rendered
+  `~/.codex/model-catalogs/<provider>.json`. Codex does not filter a catalog
+  by provider and an entry cannot choose an endpoint, so `model_catalog_json`
+  is set only for custom providers. `llm/tools/codex.yaml` keeps
+  `~/.codex/config.toml` (and Codex Desktop) on the native ChatGPT
+  subscription with neither `model_provider` nor `model_catalog_json` (leaving
+  Codex on its live built-in catalog), while still rendering
+  `[model_providers.*]` for custom aliases; `~/bin/codex` only applies the
+  approval bypass. `codex-api` uses `llm/tools/codex-api.yaml` and directory
+  rules to set `model_provider`, `model`, and `model_catalog_json` to the
+  selected provider's file. A repeated slug fails the render of the file that
   contains it.
 - **Copilot** has one BYOK endpoint per launch, not a provider registry.
   `llm/copilot.yaml` selects it the same way as other tools. The `~/bin/copilot`
@@ -138,10 +144,25 @@ repo owns client rendering; Magpie serves requests behind the configured endpoin
   `model.<alias/upstream-id>` rows. `model_providers.<alias>` owns the endpoint
   and backend; named `auth_provider.<alias>` helpers call `pass-field` without
   changing native session auth. Discovery metadata supplies context and output
-  limits. The default and directory launches use the same qualified catalog
-  keys as Pi and OMP. Do not combine this with a global authenticated models
-  endpoint: that mode ignores the local model tables. Rendering removes the
-  former global endpoint and stale managed rows while preserving user entries.
+  limits. `llm/tools/grok.yaml` keeps `models.default` on the native
+  subscription and `~/bin/grok` only applies the approval bypass; `grok-api`
+  uses `llm/tools/grok-api.yaml` and directory rules with the same qualified
+  catalog keys as Pi and OMP. Do not combine this with a global authenticated
+  models endpoint: that mode ignores the local model tables. Rendering removes
+  the former global endpoint and stale managed rows while preserving user
+  entries.
+- **Antigravity CLI (`agy-api`)** keeps `agy` and
+  `~/.gemini/antigravity-cli/settings.json` on the Google account subscription,
+  because `agy` ignores `customModelsConfig` while signed in and disables the
+  account session when `modelProvider` is `gemini`. Each `google-generative-ai`
+  provider configured for `agy-api` renders a pre-built
+  `~/.gemini/config/settings/<alias>.json` projecting its catalog into
+  `customModelsConfig` with `gemini-api://models/<id>` and
+  `TOOL_FORMATTER_TYPE_NONE`. `~/bin/agy-api` selects the provider and upstream
+  model id from directory rules or `llm/tools/agy-api.yaml` (or
+  `AGY_API_PROVIDER` when `--model` is supplied or skipped), passes
+  `--settings` to that provider's file, and exports `GOOGLE_GEMINI_BASE_URL`
+  and `GEMINI_API_KEY` from `pass-field` at launch.
 - **Freehand** stores one connection per resolved alias in
   `~/.freehand/config.json`. The alias protocol is written as `openai-chat`,
   `openai-responses`, or `anthropic`; anything else is omitted. `api_key_env`
@@ -169,4 +190,5 @@ Native contracts: [Aider model settings](https://aider.chat/docs/config/adv-mode
 [Magpie gateway protocols](https://github.com/yetone/magpie/blob/v0.1.1477/docs/integrating.md),
 [Grok custom models](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/11-custom-models.md),
 [Grok per-model auth](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-shell/README.md#per-model-auth-providers),
-[Freehand configuration](https://github.com/microsoft/FreeHand/blob/main/docs/config.md).
+[Freehand configuration](https://github.com/microsoft/FreeHand/blob/main/docs/config.md),
+[Antigravity CLI settings](https://antigravity.google/docs/settings?tab=cli).

@@ -422,7 +422,7 @@
     {{- $chosen := includeTemplate "llm/pick-model" (dict "models" (list $model) "providers" $aliasSet "catalogs" $modelLists "strict" true) -}}
     {{- if $chosen -}}
       {{- $provider := index $providers (first (splitList "/" $chosen)) -}}
-      {{- if or (ne $tool "copilot") $provider.base_url -}}{{- $_ := set $paths $rule.model $chosen -}}{{- end -}}
+      {{- if or (not (has $tool (list "copilot" "agy-api"))) $provider.base_url -}}{{- $_ := set $paths $rule.model $chosen -}}{{- end -}}
     {{- end -}}
   {{- end -}}
   {{- $_ := set $result "path_models" $paths -}}
@@ -467,7 +467,7 @@
     {{- range $candidate := $toolCfg.model -}}
       {{- $models = append $models (includeTemplate "llm/resolve-model-alias" (dict "model" $candidate "aliases" $modelAliases)) -}}
     {{- end -}}
-    {{- $model = includeTemplate "llm/pick-model" (dict "models" $models "providers" $aliasSet "catalogs" $modelLists "strict" (and (eq $tool "copilot") $withPaths)) -}}
+    {{- $model = includeTemplate "llm/pick-model" (dict "models" $models "providers" $aliasSet "catalogs" $modelLists "strict" (and (has $tool (list "copilot" "agy-api" "grok-api" "codex-api")) $withPaths)) -}}
   {{- else -}}
     {{- $model = includeTemplate "llm/resolve-model-alias" (dict "model" $model "aliases" $modelAliases) -}}
   {{- end -}}

@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=../../../../schemas/llm-policy.schema.json
+llm:
+  tools:
+    agy-api:
+      # Standalone Antigravity CLI launcher for Gemini-protocol providers and
+      # directory routing, leaving `agy` on the Google account subscription.
+      supported_provider_types: [google-generative-ai]
+      providers: [google]
+      model:
+        - magpie/grok/${grok_primary}-build-fast@500k
+        - magpie/grok/${grok_primary}-build-fast
+        - google/gemini-3.1-pro-preview

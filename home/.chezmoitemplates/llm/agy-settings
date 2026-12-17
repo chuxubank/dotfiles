@@ -1,0 +1,52 @@
+{{- /* llm/agy-settings — Build a session-only Antigravity CLI settings JSON for
+       one `agy-api` provider alias. Passed via `agy --settings` so `agy` itself
+       stays on its Google account subscription and
+       ~/.gemini/antigravity-cli/settings.json is never rewritten.
+       Input: full chezmoi context plus settingsProvider (alias name). */ -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "agy-api") .) | fromJson -}}
+{{- $alias := index . "settingsProvider" -}}
+{{- $out := dict -}}
+{{- $ep := index $cfg.providers $alias -}}
+{{- if and $ep $ep.base_url -}}
+  {{- $source := dict -}}
+  {{- if hasKey $ep "models" -}}
+    {{- if eq (kindOf $ep.models) "slice" -}}
+      {{- range $id := $ep.models -}}{{- $_ := set $source $id (dict "name" $id) -}}{{- end -}}
+    {{- else if eq (kindOf $ep.models) "map" -}}
+      {{- range $id, $name := $ep.models -}}{{- $_ := set $source $id (dict "name" $name) -}}{{- end -}}
+    {{- end -}}
+  {{- else -}}
+    {{- $source = includeTemplate "llm/fetch-models" (merge (dict "metadata" true) $ep) | fromJson -}}
+  {{- end -}}
+  {{- $customModels := dict -}}
+  {{- range $id, $card := $source -}}
+    {{- /* `agy` reads the origin from GOOGLE_GEMINI_BASE_URL and appends
+           `/v1beta/models/<suffix>:streamGenerateContent` after stripping
+           `gemini-api://models/`. Putting a host in modelName duplicates it
+           into the path. */ -}}
+    {{- $entry := dict
+      "modelName" (printf "gemini-api://models/%s" $id)
+      "label" $id
+      "toolFormatterType" "TOOL_FORMATTER_TYPE_NONE"
+    -}}
+    {{- $context := dig "limit" "context" 0 $card -}}
+    {{- if $context -}}{{- $_ := set $entry "maxTokens" $context -}}{{- end -}}
+    {{- $features := dict -}}
+    {{- if and (hasKey $card "modalities") (hasKey $card.modalities "input") -}}
+      {{- $input := $card.modalities.input -}}
+      {{- $_ := set $features "supportsImages" (has "image" $input) -}}
+      {{- $_ := set $features "supportsVideo" (has "video" $input) -}}
+      {{- $_ := set $features "supportsPdf" (has "pdf" $input) -}}
+      {{- $_ := set $features "supportsAudio" (has "audio" $input) -}}
+    {{- end -}}
+    {{- if hasKey $card "tool_call" -}}{{- $_ := set $features "supportsToolCalls" $card.tool_call -}}{{- end -}}
+    {{- if hasKey $card "reasoning" -}}{{- $_ := set $features "supportsThinking" $card.reasoning -}}{{- end -}}
+    {{- if gt (len $features) 0 -}}{{- $_ := set $entry "modelFeatures" $features -}}{{- end -}}
+    {{- $_ := set $customModels $id $entry -}}
+  {{- end -}}
+  {{- $out = dict
+    "modelProvider" "gemini"
+    "customModelsConfig" (dict "customModels" $customModels)
+  -}}
+{{- end -}}
+{{ $out | toPrettyJson }}

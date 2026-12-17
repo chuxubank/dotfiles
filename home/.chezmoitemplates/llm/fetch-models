@@ -58,6 +58,18 @@
           {{- $display = $m.displayName -}}
         {{- end }}
         {{- $_ := set $models $id $display -}}
+        {{- $_ := set $details $id $m -}}
+      {{- end }}
+    {{- else if hasKey $resp "data" }}
+      {{- range $m := $resp.data }}
+        {{- $display := $m.id -}}
+        {{- if hasKey $m "name" }}
+          {{- $display = $m.name -}}
+        {{- else if hasKey $m "display_name" }}
+          {{- $display = $m.display_name -}}
+        {{- end }}
+        {{- $_ := set $models $m.id $display -}}
+        {{- $_ := set $details $m.id $m -}}
       {{- end }}
     {{- end }}
   {{- else if eq .type "opencode" }}
@@ -91,14 +103,20 @@
     {{- $model := dict "id" $id -}}
     {{- if ne $name $id -}}{{- $_ := set $model "name" $name -}}{{- end -}}
     {{- $limits := dict -}}
-    {{- $context := default (index $raw "max_input_tokens") (default (index $raw "context_length") (index $raw "context_window")) -}}
+    {{- $context := default (index $raw "max_input_tokens") (default (index $raw "context_length") (default (index $raw "context_window") (index $raw "inputTokenLimit"))) -}}
     {{- if gt (int (default 0 $context)) 0 -}}{{- $_ := set $limits "context" (int $context) -}}{{- end -}}
-    {{- if gt (int (default 0 (index $raw "max_output_tokens"))) 0 -}}
-      {{- $_ := set $limits "output" (int (index $raw "max_output_tokens")) -}}
+    {{- $output := default (index $raw "max_output_tokens") (index $raw "outputTokenLimit") -}}
+    {{- if gt (int (default 0 $output)) 0 -}}
+      {{- $_ := set $limits "output" (int $output) -}}
     {{- end -}}
     {{- if gt (len $limits) 0 -}}{{- $_ := set $model "limit" $limits -}}{{- end -}}
     {{- if hasKey $raw "modalities" -}}{{- $_ := set $model "modalities" $raw.modalities -}}{{- end -}}
-    {{- if hasKey $raw "reasoning" -}}{{- $_ := set $model "reasoning" $raw.reasoning -}}{{- end -}}
+    {{- if hasKey $raw "tool_call" -}}{{- $_ := set $model "tool_call" $raw.tool_call -}}{{- end -}}
+    {{- if hasKey $raw "reasoning" -}}
+      {{- $_ := set $model "reasoning" $raw.reasoning -}}
+    {{- else if hasKey $raw "thinking" -}}
+      {{- $_ := set $model "reasoning" $raw.thinking -}}
+    {{- end -}}
     {{- $levels := default (list) (index $raw "reasoning_levels") -}}
     {{- if not $levels -}}
       {{- range $level := default (list) (index $raw "supported_reasoning_levels") -}}

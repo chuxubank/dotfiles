@@ -107,7 +107,6 @@
 {{- $managed := dict
   "model" $model
   "model_reasoning_effort" $cfg.reasoning_effort
-  "model_catalog_json" (joinPath $.chezmoi.homeDir ".codex" "model-catalogs" (printf "%s.json" (default "openai" $cfg.model_provider)))
   "marketplaces" $marketplaces
   "personality" "pragmatic"
   "features" (dict
@@ -131,8 +130,10 @@
 {{- end -}}
 {{- if $modelProvider -}}
   {{- $_ := set $managed "model_provider" $modelProvider -}}
+  {{- $_ := set $managed "model_catalog_json" (joinPath $.chezmoi.homeDir ".codex" "model-catalogs" (printf "%s.json" $modelProvider)) -}}
 {{- else -}}
   {{- $remove = append $remove "model_provider" -}}
+  {{- $remove = append $remove "model_catalog_json" -}}
 {{- end -}}
 {{- /* The desktop app configures this server for browser and computer use. */ -}}
 {{- $input := dig "stdin" "" .chezmoi -}}

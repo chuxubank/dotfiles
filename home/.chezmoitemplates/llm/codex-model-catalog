@@ -55,54 +55,8 @@
 {{- $wanted := dict -}}
 {{- if $only -}}
   {{- $_ := set $wanted $only true -}}
-{{- else -}}
-  {{- $defaultProvider := default "openai" $cfg.model_provider -}}
-  {{- if $defaultProvider -}}{{- $_ := set $wanted $defaultProvider true -}}{{- end -}}
-{{- end -}}
-
-{{- /* 1. Built-in OpenAI catalog. The on-disk cache tracks server updates;
-        codex's bundled catalog is a fallback for a fresh installation. */ -}}
-{{- if hasKey $wanted "openai" -}}
-{{- $builtinCache := joinPath $.chezmoi.homeDir ".codex" "models_cache.json" -}}
-{{- $builtinModels := list -}}
-{{- if exec "test" "-r" $builtinCache -}}
-  {{- $builtin := output "cat" $builtinCache | fromJson -}}
-  {{- if and (eq (kindOf $builtin) "map") (hasKey $builtin "models") (eq (kindOf $builtin.models) "slice") -}}
-    {{- $builtinModels = $builtin.models -}}
-  {{- end -}}
-{{- end -}}
-{{- if eq (len $builtinModels) 0 -}}
-  {{- $codex := lookPath "codex" -}}
-  {{- if $codex -}}
-    {{- $builtin := output $codex "debug" "models" "--bundled" | fromJson -}}
-    {{- if and (eq (kindOf $builtin) "map") (hasKey $builtin "models") (eq (kindOf $builtin.models) "slice") -}}
-      {{- $builtinModels = $builtin.models -}}
-    {{- end -}}
-  {{- end -}}
-{{- end -}}
-{{- range $builtinModel := $builtinModels -}}
-  {{- if eq (kindOf $builtinModel) "map" -}}
-    {{- $modelID := index $builtinModel "slug" -}}
-    {{- if eq (kindOf $modelID) "string" -}}
-      {{- $builtinSelection := includeTemplate "llm/split-model" (dict
-            "model" (trim $modelID)
-            "providers" (dict "openai" (dict))) | fromJson -}}
-      {{- $modelID = $builtinSelection.model -}}
-      {{- if $modelID -}}
-        {{- $entry := deepCopy $builtinModel -}}
-        {{- $displayName := index $entry "display_name" -}}
-        {{- if or (ne (kindOf $displayName) "string") (not (trim $displayName)) -}}{{- $displayName = $modelID -}}{{- end -}}
-        {{- $_ := set $entry "slug" $modelID -}}
-        {{- $_ := set $entry "display_name" (trim $displayName) -}}
-        {{- $_ := set $entry "provider" "openai" -}}
-        {{- $_ := set $entry "name" $modelID -}}
-        {{- $_ := set $entry "model" $modelID -}}
-        {{- $_ := set $entry "supports_tools" true -}}
-        {{- $models = append $models $entry -}}
-      {{- end -}}
-    {{- end -}}
-  {{- end -}}
-{{- end -}}
+{{- else if and $cfg.model_provider (ne $cfg.model_provider "openai") -}}
+  {{- $_ := set $wanted $cfg.model_provider true -}}
 {{- end -}}
 
 {{- $metadataMemo := dict -}}

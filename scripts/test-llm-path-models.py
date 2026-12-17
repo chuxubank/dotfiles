@@ -203,7 +203,8 @@ path_model_skip --provider example; print -r -- $?
 assert pi_skip.splitlines() == ["0", "1 ", "0"]
 
 opencode = render("opencode")
-grok = render("grok")
+grok_api = render("grok-api")
+agy_api = render("agy-api")
 goose = render("goose")
 copilot = render("copilot")
 
@@ -239,7 +240,7 @@ path_model_skip -m other/model; print -r -- $?
 assert opencode_skip.splitlines() == ["0", "1 ", "1 /tmp/work", "0"]
 
 grok_skip = zsh_eval(
-    grok,
+    grok_api,
     r"""
 path_model_skip --cwd /tmp/work; print -r -- "$? $REPLY"
 path_model_skip plugin; print -r -- $?
@@ -247,6 +248,125 @@ path_model_skip agent 'do it'; print -r -- "$? $REPLY"
 """,
 )
 assert grok_skip.splitlines() == ["1 /tmp/work", "0", "1 "]
+
+grok_native = run((root / "home/bin/executable_grok.tmpl").read_text())
+grok_native_out = zsh_eval(
+    grok_native,
+    r"""
+GROK_ARGS=(agent 'do it'); grok_apply_bypass; print -l -- "${GROK_ARGS[@]}"
+print -r -- "---"
+GROK_ARGS=(--permission-mode plan 'do it'); grok_apply_bypass; print -l -- "${GROK_ARGS[@]}"
+""",
+)
+assert grok_native_out.splitlines() == [
+    "--permission-mode", "bypassPermissions", "agent", "do it",
+    "---",
+    "--permission-mode", "plan", "do it",
+]
+
+codex_native = run((root / "home/bin/executable_codex.tmpl").read_text())
+codex_native_out = zsh_eval(
+    codex_native,
+    r"""
+CODEX_ARGS=(exec 'do it'); codex_apply_bypass; print -l -- "${CODEX_ARGS[@]}"
+print -r -- "---"
+CODEX_ARGS=(--yolo exec 'do it'); codex_apply_bypass; print -l -- "${CODEX_ARGS[@]}"
+""",
+)
+assert codex_native_out.splitlines() == [
+    "--yolo", "exec", "do it",
+    "---",
+    "--yolo", "exec", "do it",
+]
+
+agy_skip = zsh_eval(
+    agy_api,
+    r"""
+path_model_skip; print -r -- $?
+path_model_skip -p models; print -r -- $?
+path_model_skip models; print -r -- $?
+path_model_skip acp; print -r -- $?
+path_model_skip --model other; print -r -- $?
+path_model_skip -c; print -r -- $?
+""",
+)
+assert agy_skip.splitlines() == ["1", "1", "0", "0", "0", "0"]
+
+agy_plan = zsh_eval(
+    agy_api,
+    "mkdir -p " + json.dumps(personal_prefix) + "\ncd " + json.dumps(personal_prefix) + r"""
+path_model_plan -p 'fix the bug'
+path_model_apply_defaults
+print -r -- "$PLAN_SKIP"
+print -l -- "${PLAN_ARGS[@]}"
+print -r -- "---"
+path_model_plan models
+path_model_apply_defaults
+print -r -- "$PLAN_SKIP"
+print -l -- "${PLAN_ARGS[@]}"
+print -r -- "---"
+AGY_API_PROVIDER=google path_model_plan models
+AGY_API_PROVIDER=google path_model_apply_defaults
+print -r -- "$PLAN_SKIP"
+print -l -- "${PLAN_ARGS[@]}"
+print -r -- "---"
+path_model_plan --help
+path_model_apply_defaults
+print -r -- "$PLAN_SKIP"
+print -l -- "${PLAN_ARGS[@]}"
+print -r -- "---"
+cd /tmp
+path_model_plan -p 'elsewhere'
+print -r -- "$PLAN_SKIP"
+print -l -- "${PLAN_ARGS[@]}"
+print -r -- "---"
+path_model_for() { path_model_pick """ + shlex.quote(iv_prefix) + r"""; }
+path_model_plan -p 'iv dir'
+print -r -- "$PLAN_SKIP"
+print -l -- "${PLAN_ARGS[@]}"
+""",
+)
+agy_default = zsh_eval(agy_api, "print -r -- $PATH_MODEL_DEFAULT\n").strip()
+agy_default_provider, agy_default_id = split_qualified(agy_default)
+agy_settings_dir = zsh_eval(agy_api, "print -r -- $PATH_MODEL_AGY_SETTINGS_DIR\n").strip()
+assert agy_settings_dir.endswith("/.gemini/config/settings"), agy_settings_dir
+assert agy_plan.splitlines() == [
+    "0", "--dangerously-skip-permissions", "--settings", f"{agy_settings_dir}/{personal_provider}.json",
+    "--model", personal_id, "-p", "fix the bug",
+    "---",
+    "1", "--dangerously-skip-permissions", "--settings", f"{agy_settings_dir}/{agy_default_provider}.json", "models",
+    "---",
+    "1", "--dangerously-skip-permissions", "--settings", f"{agy_settings_dir}/google.json", "models",
+    "---",
+    "1", "--dangerously-skip-permissions", "--help",
+    "---",
+    "0", "--model", agy_default_id, "-p", "elsewhere",
+    "---",
+    "0", "--model", agy_default_id, "-p", "iv dir",
+]
+
+agy_live_cfg = json.loads(run(
+    '{{- includeTemplate "llm/tool-config" (merge (dict "tool" "agy-api" "withPathModels" true) .) -}}'
+))
+agy_settings_root = root / "home/dot_gemini/config/settings"
+agy_missing = [
+    alias for alias in agy_live_cfg["providers"]
+    if not (agy_settings_root / f"{alias}.json.tmpl").is_file()
+]
+assert not agy_missing, agy_missing
+
+agy_off = render(
+    "agy-api",
+    '{{- $_ := set $ctx.llm.providers.magpie "base_url" "" -}}{{- $_ := set $ctx.llm.providers.google "base_url" "" -}}',
+)
+agy_off_out = zsh_eval(
+    agy_off,
+    r"""
+path_model_agy_export --help; print -r -- "help=$?"
+path_model_agy_export -p hi 2>/dev/null; print -r -- "run=$?"
+""",
+)
+assert agy_off_out.splitlines() == ["help=0", "run=1"]
 
 goose_plan = zsh_eval(
     goose,
@@ -264,15 +384,20 @@ print -r -- "$PLAN_SKIP"
 """,
 )
 grok_plan = zsh_eval(
-    grok,
+    grok_api,
+    'cd /tmp\npath_model_plan\nprint -l -- "${PLAN_ARGS[@]}"\n'
+    'print -r -- "---"\n'
     f'path_model_for() {{ print -r -- {json.dumps(iv)}; }}\n'
     'path_model_plan\nprint -l -- "${PLAN_ARGS[@]}"\n',
 )
-assert grok_plan.splitlines()[:2] == ["--model", iv]
+grok_default = zsh_eval(grok_api, "print -r -- $PATH_MODEL_DEFAULT\n").strip()
+assert grok_plan.splitlines() == ["--model", grok_default, "---", "--model", iv]
 
-codex = render("codex")
+codex_api = render("codex-api")
+codex_default = zsh_eval(codex_api, "print -r -- $PATH_MODEL_DEFAULT\n").strip()
+codex_default_provider, codex_default_id = split_qualified(codex_default)
 codex_plan = zsh_eval(
-    codex,
+    codex_api,
     "mkdir -p " + json.dumps(personal_prefix) + "\ncd " + json.dumps(personal_prefix) + r"""
 path_model_plan 'fix the bug'
 print -r -- "$PLAN_SKIP"
@@ -295,11 +420,18 @@ print -r -- "$PLAN_SKIP"
 codex_lines = codex_plan.splitlines()
 separator = codex_lines.index("---")
 launch, rest = codex_lines[:separator], codex_lines[separator + 1 :]
-assert rest == ["1", "---", "1", "---", "0", "-C", "/tmp", "exec", "elsewhere", "---", "1"]
 catalog_dir = zsh_eval(
-    codex,
+    codex_api,
     "print -r -- $PATH_MODEL_CODEX_CATALOG_DIR\n",
 ).strip()
+assert rest == [
+    "1", "---", "1", "---", "0",
+    "-c", f'model_provider="{codex_default_provider}"',
+    "-c", f'model="{codex_default_id}"',
+    "-c", f'model_catalog_json="{catalog_dir}/{codex_default_provider}.json"',
+    "-C", "/tmp", "exec", "elsewhere",
+    "---", "1",
+]
 assert launch == [
     "0", "-c", f'model_provider="{personal_provider}"', "-c", f'model="{personal_id}"',
     "-c", f'model_catalog_json="{catalog_dir}/{personal_provider}.json"',
@@ -307,7 +439,7 @@ assert launch == [
 ]
 iv_provider, iv_id = split_qualified(iv)
 same_provider = zsh_eval(
-    codex,
+    codex_api,
     f'path_model_for() {{ print -r -- {json.dumps(iv)}; }}\n'
     'path_model_plan\nprint -l -- "${PLAN_ARGS[@]}"\n',
 ).splitlines()
@@ -316,10 +448,10 @@ assert same_provider == [
     "-c", f'model_catalog_json="{catalog_dir}/{iv_provider}.json"',
 ]
 live_cfg = json.loads(run(
-    '{{- includeTemplate "llm/tool-config" (merge (dict "tool" "codex" "withPathModels" true) .) -}}'
+    '{{- includeTemplate "llm/tool-config" (merge (dict "tool" "codex-api" "withPathModels" true) .) -}}'
 ))
 live_catalog = json.loads(run('{{ includeTemplate "llm/codex-model-catalog" . }}'))
-assert {entry["provider"] for entry in live_catalog["models"]} <= {live_cfg["model_provider"]}
+assert live_catalog["models"] == []
 catalog_root = root / "home/dot_codex/model-catalogs"
 missing = [
     alias for alias in live_cfg["providers"]
@@ -327,7 +459,7 @@ missing = [
 ]
 assert not missing, missing
 yolo = zsh_eval(
-    codex,
+    codex_api,
     r"""
 PLAN_ARGS=(exec resume last)
 path_model_bypass
@@ -366,8 +498,10 @@ def bypass(tool, args):
 assert bypass("omp", ["launch"])[:1] == ["--approval-mode=yolo"]
 assert bypass("omp", ["--auto-approve", "launch"]) == ["--auto-approve", "launch"]
 assert bypass("opencode", ["run", "x"])[:1] == ["--auto"]
-assert bypass("grok", ["agent"])[:2] == ["--permission-mode", "bypassPermissions"]
-assert bypass("grok", ["--permission-mode", "plan"]) == ["--permission-mode", "plan"]
+assert bypass("grok-api", ["agent"])[:2] == ["--permission-mode", "bypassPermissions"]
+assert bypass("grok-api", ["--permission-mode", "plan"]) == ["--permission-mode", "plan"]
+assert bypass("agy-api", ["-p", "hi"])[:1] == ["--dangerously-skip-permissions"]
+assert bypass("agy-api", ["--mode", "plan"]) == ["--mode", "plan"]
 assert bypass("copilot", []) == ["--yolo"]
 assert bypass("pi", ["hi"]) == ["hi"]
 goose_mode = zsh_eval(
@@ -420,18 +554,34 @@ amp_iv = zsh_eval(
 assert amp_iv.splitlines() == ["0"]
 assert bypass("amp", ["hi"]) == ["hi"]
 
-# Compare an unsupported rule with a launch outside all prefixes. Copilot
-# still selects its normal BYOK default. Goose needs a session subcommand.
-for tool in ("pi", "omp", "opencode", "grok", "goose", "copilot", "codex", "amp", "freehand"):
+# Compare an unsupported rule with a launch outside all prefixes. Copilot,
+# grok-api, codex-api, and agy-api still select their own defaults. Goose needs
+# a session subcommand.
+for tool in ("pi", "omp", "opencode", "grok-api", "agy-api", "goose", "copilot", "codex-api", "amp", "freehand"):
     wrapper = render(tool, """
         {{- $_ := set $ctx.llm.providers.magpie "models" (list "vendor/default") -}}
         {{- $_ := set (index $ctx.llm.tools "copilot") "model" (list "magpie/vendor/default") -}}
+        {{- $_ := set (index $ctx.llm.tools "grok-api") "model" (list "magpie/vendor/default") -}}
+        {{- $_ := set (index $ctx.llm.tools "codex-api") "model" (list "magpie/vendor/default") -}}
+        {{- $_ := set (index $ctx.llm.tools "agy-api") "model" (list "magpie/vendor/default") -}}
         {{- $_ := set $ctx.llm "path_models" (list
           (dict "paths" (list (list "chezmoi" "workingTree")) "model" "magpie/vendor/missing")
           (dict "paths" (list (list "workspace" "iv")) "model" "unknown/vendor/default")) -}}
     """)
     launch = "session prompt" if tool == "goose" else "prompt"
-    expected = ["--model", "vendor/default", "prompt"] if tool == "copilot" else launch.split()
+    if tool in {"copilot", "agy-api"}:
+        expected = ["--model", "vendor/default", "prompt"]
+    elif tool == "grok-api":
+        expected = ["--model", "magpie/vendor/default", "prompt"]
+    elif tool == "codex-api":
+        expected = [
+            "-c", 'model_provider="magpie"',
+            "-c", 'model="vendor/default"',
+            "-c", f'model_catalog_json="{catalog_dir}/magpie.json"',
+            "prompt",
+        ]
+    else:
+        expected = launch.split()
     for directory in (chezmoi_prefix, iv_prefix, "/tmp"):
         args = zsh_eval(
             wrapper,
@@ -468,7 +618,10 @@ path_model_skip 'fix the bug'; print -r -- $?
 )
 assert skipped.splitlines() == ["0", "1", "0", "1"]
 connections = json.loads(run(
-    '{{- includeTemplate "llm/freehand-connections" (mergeOverwrite (deepCopy .) (dict "host_env" "iv")) -}}'
+    '{{- $ctx := mergeOverwrite (deepCopy .) (dict "host_env" "iv") -}}'
+    '{{- $_ := set $ctx.llm.providers.magpie "base_url" "https://magpie.example" -}}'
+    '{{- range $name := list "iv" "magpie" -}}{{- $_ := set (index $ctx.llm.providers $name) "models" false -}}{{- end -}}'
+    '{{- includeTemplate "llm/freehand-connections" $ctx -}}'
 ))
 assert connections["active"] in connections["connections"]
 active = connections["connections"][connections["active"]]

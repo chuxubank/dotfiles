@@ -58,7 +58,11 @@ tools:
     when: *non_ci
     remove:
       - ".gemini/config/mcp_config.json"
+      - ".gemini/config/settings/google.json"
+      - ".gemini/config/settings/magpie.json"
     purge:
+      - paths:
+          - "bin/agy-api"
       - ".gemini/config/**"
 
   # Settings and chat state stay in Application Support. brew zap covers
@@ -182,8 +186,10 @@ tools:
       - ".codex/model-catalogs/iv-cc.json"
       - ".codex/model-catalogs/iv-codex.json"
       - ".codex/model-catalogs/magpie.json"
-      - ".codex/model-catalogs/openai.json"
     purge:
+      - paths:
+          - "bin/codex"
+          - "bin/codex-api"
       - ".codex/**"
 
   cursor:
@@ -270,6 +276,9 @@ tools:
       - ".grok/config.toml"
       - ".grok/trusted_folders.toml"
     purge:
+      - paths:
+          - "bin/grok"
+          - "bin/grok-api"
       - ".grok/**"
 
   github-copilot:

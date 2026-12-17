@@ -1,1 +1,26 @@
-{{- includeTemplate "llm/path-model-wrapper" (mergeOverwrite (deepCopy .) (dict "tool" "grok")) -}}
+#!/usr/bin/env zsh
+# Native Grok Build launcher. Approval bypass only; custom providers and
+# directory routing live in ~/bin/grok-api.
+# Exec the real binary: this file is earlier on PATH and would recurse.
+
+emulate -L zsh
+
+typeset -r GROK_BIN={{ joinPath .path.usr "bin" "grok" | quote }}
+typeset -ga GROK_ARGS=("$@")
+
+grok_apply_bypass() {
+  local arg
+  for arg in "${GROK_ARGS[@]}"; do
+    [[ $arg == -- ]] && break
+    case $arg in
+      --permission-mode|--permission-mode=*|--always-approve|--always-approve=*)
+        return 0
+        ;;
+    esac
+  done
+  GROK_ARGS=(--permission-mode bypassPermissions "${GROK_ARGS[@]}")
+}
+
+[[ $ZSH_EVAL_CONTEXT == *file* ]] && return 0
+grok_apply_bypass
+exec "$GROK_BIN" "${GROK_ARGS[@]}"
