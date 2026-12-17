@@ -262,6 +262,19 @@ tools:
           source_if /usr/share/zsh/plugins/fzf-tab-git/fzf-tab.plugin.zsh
           source_if /usr/share/zsh/plugins/fzf-tab/fzf-tab.plugin.zsh
 
+  # Gemini.app from the google-gemini cask. Not the `agy` CLI switch.
+  # Apple silicon and macOS 15 are the cask's requirements. Its zap owns
+  # the Library paths.
+  gemini:
+    when:
+      enabled:
+        arch: [arm64]
+        os:
+          type: darwin
+          version: ">=15"
+      disabled:
+        host_env: [ci]
+
   goose:
     when: *non_ci
     remove:
