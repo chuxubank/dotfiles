@@ -528,7 +528,7 @@ tools:
           _register_lazy_completion opencode --completions zsh
     remove:
       - ".config/opencode/opencode.json"
-      - ".config/opencode/tui.json"
+      - ".config/opencode/cli.json"
     purge:
       - ".config/opencode/**"
       - ".local/share/opencode/**"

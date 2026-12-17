@@ -1,4 +1,5 @@
 bin/node
 .pi/web-search.json
 .codex/model-catalogs/openai.json
+.config/opencode/tui.json
 {{- includeTemplate "tool/disabled-remove" . }}

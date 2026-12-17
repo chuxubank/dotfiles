@@ -10,7 +10,9 @@
        providers and directory rules, leaving `grok` and `codex` on their
        native subscriptions. Freehand fills FREEHAND_KEY_<ALIAS> from
        pass-field and passes --provider, --api-base, --api-key-env, and
-       --model. Its acp subcommand stays a new session. ${aliases} expand. */ -}}
+       --model. Its acp subcommand stays a new session. OpenCode v2 takes
+       --model only after run or mini, and --auto only after run (the root TUI
+       reads session.permissions from cli.json). ${aliases} expand. */ -}}
 {{- $tool := .tool -}}
 {{- $known := dict "pi" "bun" "omp" "bun" "opencode" "bun" "copilot" "bun" "grok-api" "brew" "agy-api" "brew" "goose" "brew" "codex-api" "bun" "amp" "bun" "freehand" "local" -}}
 {{- if not (hasKey $known $tool) -}}
@@ -120,14 +122,6 @@ PATH_MODEL_COMMAND_FALLBACK=(
 PATH_MODEL_LAUNCH=(launch acp)
 PATH_MODEL_BYPASS=(--approval-mode=yolo)
 PATH_MODEL_BYPASS_SEEN=(--approval-mode --auto-approve)
-{{- else if eq $tool "opencode" }}
-PATH_MODEL_COMMAND_FALLBACK=(
-  completion mcp attach debug providers auth agent upgrade uninstall serve web
-  models stats export import github pr session plugin plug db
-)
-PATH_MODEL_LAUNCH=(acp run)
-PATH_MODEL_BYPASS=(--auto)
-PATH_MODEL_BYPASS_SEEN=(--auto)
 {{- else if eq $tool "grok-api" }}
 PATH_MODEL_COMMAND_FALLBACK=(
   about agent-host ah automations bedrock clone cloud completions dashboard
@@ -310,6 +304,7 @@ path_model_skip() {
     goose) path_model_skip_goose "$@"; return ;;
     codex-api) path_model_skip_codex "$@"; return ;;
     agy-api) path_model_skip_agy "$@"; return ;;
+    opencode) path_model_skip_opencode "$@"; return ;;
   esac
   local -a args=("$@")
   local i=1 arg
@@ -372,9 +367,7 @@ path_model_skip() {
       -*)
         ;;
       *)
-        if [[ $PATH_MODEL_TOOL == opencode && -z $REPLY && ( -d $arg || $arg == */* ) ]]; then
-          REPLY=$arg
-        elif path_model_is_command "$arg"; then
+        if path_model_is_command "$arg"; then
           return 0
         fi
         ;;
@@ -491,6 +484,86 @@ path_model_skip_agy() {
     (( i++ ))
   done
   return 1
+}
+
+# Only `run` and `mini` accept --model, and only `run` needs --auto (the root
+# TUI reads session.permissions from cli.json). Everything else passes through.
+path_model_opencode_scan() {
+  local -a args=("$@")
+  local i=1 arg
+  PATH_MODEL_OPENCODE_CMD=""
+  PATH_MODEL_OPENCODE_AT=0
+  PATH_MODEL_OPENCODE_SKIP=0
+  PATH_MODEL_OPENCODE_BYPASS=0
+  while (( i <= $#args )); do
+    arg=$args[i]
+    [[ $arg == -- ]] && break
+    if [[ -z $PATH_MODEL_OPENCODE_CMD ]]; then
+      case $arg in
+        --help|-h|--version|-v) return 1 ;;
+        --server|--log-level|--completions|--session|-s|--prompt|-p) (( i++ )) ;;
+        -*) ;;
+        run|mini)
+          PATH_MODEL_OPENCODE_CMD=$arg
+          PATH_MODEL_OPENCODE_AT=$i
+          ;;
+        *) return 1 ;;
+      esac
+    else
+      case $arg in
+        --help|-h|--version|-v)
+          PATH_MODEL_OPENCODE_SKIP=1
+          PATH_MODEL_OPENCODE_BYPASS=1
+          ;;
+        --continue|-c|--fork|--fork=*)
+          PATH_MODEL_OPENCODE_SKIP=1
+          ;;
+        --model|--model=*|-m|-m=*|--session|--session=*|-s|-s=*)
+          PATH_MODEL_OPENCODE_SKIP=1
+          [[ $arg == *=* ]] || (( i++ ))
+          ;;
+        --auto|--auto=*|--yolo|--yolo=*|--dangerously-skip-permissions|--dangerously-skip-permissions=*)
+          PATH_MODEL_OPENCODE_BYPASS=1
+          ;;
+        --server|--log-level|--completions|--prompt|-p|--agent|--format|--file|-f|--title|--replay-limit)
+          (( i++ ))
+          ;;
+      esac
+    fi
+    (( i++ ))
+  done
+  [[ -n $PATH_MODEL_OPENCODE_CMD ]]
+}
+
+path_model_skip_opencode() {
+  REPLY=""
+  path_model_opencode_scan "$@" || return 0
+  (( PATH_MODEL_OPENCODE_SKIP )) && return 0
+  return 1
+}
+
+path_model_opencode_splice() {
+  local at=$1
+  shift
+  local -a insert=("$@") args=("${PLAN_ARGS[@]}") pre=() post=()
+  pre=("${(@)args[1,at]}")
+  (( at < $#args )) && post=("${(@)args[at+1,-1]}")
+  PLAN_ARGS=("${pre[@]}" "${insert[@]}" "${post[@]}")
+}
+
+path_model_opencode_plan() {
+  local model=$1
+  shift
+  PLAN_ARGS=("$@")
+  path_model_opencode_scan "$@" || return 0
+  path_model_opencode_splice "$PATH_MODEL_OPENCODE_AT" --model "$model"
+}
+
+path_model_opencode_bypass() {
+  path_model_opencode_scan "${PLAN_ARGS[@]}" || return 0
+  [[ $PATH_MODEL_OPENCODE_CMD == run ]] || return 0
+  (( PATH_MODEL_OPENCODE_BYPASS )) && return 0
+  path_model_opencode_splice "$PATH_MODEL_OPENCODE_AT" --auto
 }
 
 path_model_project_pins() {
@@ -626,6 +699,10 @@ path_model_plan() {
     path_model_goose_plan "$model" "$provider" "$@"
     return 0
   fi
+  if [[ $PATH_MODEL_TOOL == opencode ]]; then
+    path_model_opencode_plan "$model" "$@"
+    return 0
+  fi
   PLAN_ARGS=(--model "$model" "$@")
 }
 
@@ -739,6 +816,10 @@ path_model_agy_export() {
 
 # A shell alias does not reach a non-interactive launch.
 path_model_bypass() {
+  if [[ $PATH_MODEL_TOOL == opencode ]]; then
+    path_model_opencode_bypass
+    return 0
+  fi
   (( ${#PATH_MODEL_BYPASS} )) || return 0
   local arg seen
   for arg in "${PLAN_ARGS[@]}"; do

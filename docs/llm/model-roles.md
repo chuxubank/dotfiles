@@ -42,18 +42,20 @@ in this order (`grok`, `codex`, and `agy` stay on their native subscriptions;
 
 1. Argv that already selects a session: `--model` or `--provider`, resume,
    continue, session, fork, `--help`, `--version`, or a subcommand. The
-   wrapper leaves it. OMP `acp` and `launch`, OpenCode `acp` and `run`,
-   Grok `agent`, and Freehand `acp` are still new sessions. Freehand also
-   leaves `--api-base` and `--api-key-env` alone. Goose inserts flags only
-   after `session` or `run`. `agy-api` still passes `--settings` and
-   exports credentials for the selected provider on non-help commands such as
-   `models`.
+   wrapper leaves it. OMP `acp` and `launch`, OpenCode `run` and `mini`,
+   Grok `agent`, and Freehand `acp` are still new sessions. OpenCode's
+   wrapper only intercepts `run` and `mini` (`--model` after either
+   subcommand); the root TUI and every other subcommand pass through
+   untouched. Freehand also leaves `--api-base` and `--api-key-env` alone.
+   Goose inserts flags only after `session` or `run`. `agy-api` still passes
+   `--settings` and exports credentials for the selected provider on non-help
+   commands such as `models`.
 2. A project pin. Pi reads `.pi/settings.json` `defaultModel`. OMP reads
    `.omp/config.yml` `modelRoles.default`. No other tool has this pin.
 3. The longest `paths.yaml` prefix that contains the startup directory.
-   OMP and `grok-api` `--cwd`, and OpenCode's project argument, select that
-   directory; otherwise it is the working directory. `model` is the
-   qualified id; each rule's `paths` groups directory prefixes sharing it.
+   OMP and `grok-api` `--cwd` select that directory; otherwise it is the
+   working directory. `model` is the qualified id; each rule's `paths` groups
+   directory prefixes sharing it.
    Entries are `path.toml` key lists; `[chezmoi, workingTree]` names this
    source checkout. The selected prefix uses the same provider and model-list
    checks as the tool default. If the client cannot use that rule, it takes
@@ -72,8 +74,12 @@ in this order (`grok`, `codex`, and `agy` stay on their native subscriptions;
    Freehand splits the same reference into `--provider`, `--api-base`,
    `--api-key-env`, and `--model` for that alias's connection. Each wrapper
    inserts that tool's approval bypass unless argv already sets
-   one. Goose sets `GOOSE_MODE=auto` only when it is unset. Pi and Freehand
-   have no bypass flag. The flag list is in `llm/path-model-wrapper`.
+   one. OpenCode's `--auto` is inserted after `run` unless `--auto`,
+   `--yolo`, or `--dangerously-skip-permissions` is already present (the
+   root TUI sets `session.permissions: "autoaccept"` in
+   `~/.config/opencode/cli.json`). Goose sets `GOOSE_MODE=auto` only when it
+   is unset. Pi and Freehand have no bypass flag. The flag list is in
+   `llm/path-model-wrapper`.
    `exec` and `review` are new sessions; `exec resume` and `exec fork` are
    not. `-C` / `--cd` selects the directory. The desktop app does not use
    `codex-api`, so its picker stays on the rendered native provider.

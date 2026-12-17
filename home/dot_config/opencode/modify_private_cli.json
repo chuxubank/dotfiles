@@ -1,0 +1,11 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- $managed := dict
+  "$schema" "https://opencode.ai/v2/cli.json"
+  "theme" (dict "name" "gruvbox")
+  "session" (dict "permissions" "autoaccept")
+-}}
+{{ includeTemplate "config/merge" (dict
+  "format" "json"
+  "input" (dig "stdin" "" .chezmoi)
+  "managed" $managed
+) }}

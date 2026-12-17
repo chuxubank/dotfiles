@@ -231,13 +231,135 @@ else:
 opencode_skip = zsh_eval(
     opencode,
     r"""
-path_model_skip models; print -r -- $?
-path_model_skip acp; print -r -- "$? $REPLY"
-path_model_skip /tmp/work; print -r -- "$? $REPLY"
-path_model_skip -m other/model; print -r -- $?
+check() { path_model_skip "$@"; print -r -- "$? $REPLY"; }
+check
+check /tmp/work
+check models
+check acp
+check future-subcommand
+check -p run
+check --completions zsh
+check run -m other/model
+check run 'fix src/main.go'
+check mini
+check --server http://127.0.0.1:9 run hi
+check run --fork
+check mini --continue
+check run --help
 """,
 )
-assert opencode_skip.splitlines() == ["0", "1 ", "1 /tmp/work", "0"]
+assert opencode_skip.splitlines() == [
+    "0 ",
+    "0 ",
+    "0 ",
+    "0 ",
+    "0 ",
+    "0 ",
+    "0 ",
+    "0 ",
+    "1 ",
+    "1 ",
+    "1 ",
+    "0 ",
+    "0 ",
+    "0 ",
+]
+
+opencode_plan = zsh_eval(
+    opencode,
+    "cd " + json.dumps(chezmoi_prefix) + r"""
+plan() { path_model_plan "$@"; path_model_apply_defaults; print -rl -- "---" "$PLAN_SKIP" "${PLAN_ARGS[@]}"; }
+plan
+plan /tmp/work
+plan -p run
+plan --completions zsh
+plan models
+plan acp
+plan future-subcommand
+plan run 'fix src/main.go'
+plan mini
+plan --log-level error run hi
+plan run --model other/model x
+plan run --yolo x
+plan run --dangerously-skip-permissions x
+plan run --help
+plan mini --fork
+""",
+)
+assert opencode_plan.splitlines() == [
+    "---",
+    "1",
+    "---",
+    "1",
+    "/tmp/work",
+    "---",
+    "1",
+    "-p",
+    "run",
+    "---",
+    "1",
+    "--completions",
+    "zsh",
+    "---",
+    "1",
+    "models",
+    "---",
+    "1",
+    "acp",
+    "---",
+    "1",
+    "future-subcommand",
+    "---",
+    "0",
+    "run",
+    "--auto",
+    "--model",
+    personal,
+    "fix src/main.go",
+    "---",
+    "0",
+    "mini",
+    "--model",
+    personal,
+    "---",
+    "0",
+    "--log-level",
+    "error",
+    "run",
+    "--auto",
+    "--model",
+    personal,
+    "hi",
+    "---",
+    "1",
+    "run",
+    "--auto",
+    "--model",
+    "other/model",
+    "x",
+    "---",
+    "0",
+    "run",
+    "--model",
+    personal,
+    "--yolo",
+    "x",
+    "---",
+    "0",
+    "run",
+    "--model",
+    personal,
+    "--dangerously-skip-permissions",
+    "x",
+    "---",
+    "1",
+    "run",
+    "--help",
+    "---",
+    "1",
+    "mini",
+    "--fork",
+]
 
 grok_skip = zsh_eval(
     grok_api,
@@ -491,13 +613,18 @@ assert yolo.splitlines() == [
 
 def bypass(tool, args):
     body = "PLAN_ARGS=(" + " ".join(json.dumps(arg) for arg in args) + ")\n"
-    body += 'path_model_bypass\nprint -l -- "${PLAN_ARGS[@]}"\n'
+    body += 'path_model_bypass\nif (( $#PLAN_ARGS )); then print -rl -- "${PLAN_ARGS[@]}"; fi\n'
     return zsh_eval(render(tool), body).splitlines()
 
 
 assert bypass("omp", ["launch"])[:1] == ["--approval-mode=yolo"]
 assert bypass("omp", ["--auto-approve", "launch"]) == ["--auto-approve", "launch"]
-assert bypass("opencode", ["run", "x"])[:1] == ["--auto"]
+assert bypass("opencode", ["run", "x"]) == ["run", "--auto", "x"]
+assert bypass("opencode", []) == []
+assert bypass("opencode", ["models"]) == ["models"]
+assert bypass("opencode", ["mini"]) == ["mini"]
+assert bypass("opencode", ["run", "--yolo", "x"]) == ["run", "--yolo", "x"]
+assert bypass("opencode", ["run", "--help"]) == ["run", "--help"]
 assert bypass("grok-api", ["agent"])[:2] == ["--permission-mode", "bypassPermissions"]
 assert bypass("grok-api", ["--permission-mode", "plan"]) == ["--permission-mode", "plan"]
 assert bypass("agy-api", ["-p", "hi"])[:1] == ["--dangerously-skip-permissions"]
@@ -568,7 +695,7 @@ for tool in ("pi", "omp", "opencode", "grok-api", "agy-api", "goose", "copilot",
           (dict "paths" (list (list "chezmoi" "workingTree")) "model" "magpie/vendor/missing")
           (dict "paths" (list (list "workspace" "iv")) "model" "unknown/vendor/default")) -}}
     """)
-    launch = "session prompt" if tool == "goose" else "prompt"
+    launch = "session prompt" if tool == "goose" else "run prompt" if tool == "opencode" else "prompt"
     if tool in {"copilot", "agy-api"}:
         expected = ["--model", "vendor/default", "prompt"]
     elif tool == "grok-api":
