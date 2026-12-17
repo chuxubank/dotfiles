@@ -145,7 +145,10 @@ repo owns client rendering; Magpie serves requests behind the configured endpoin
   and backend; named `auth_provider.<alias>` helpers call `pass-field` without
   changing native session auth. Discovery metadata supplies context and output
   limits. `llm/tools/grok.yaml` keeps `models.default` on the native
-  subscription and `~/bin/grok` only applies the approval bypass; `grok-api`
+  subscription: the daemon catalog stem with `[fast=true]`. A `*-build-fast` suffix is
+  not in that list, and a `[model.<id>]` row for an id the catalog does not
+  list is registered as a custom proxy model, so the native default has no
+  context-window table. `~/bin/grok` only applies the approval bypass; `grok-api`
   uses `llm/tools/grok-api.yaml` and directory rules with the same qualified
   catalog keys as Pi and OMP. Do not combine this with a global authenticated
   models endpoint: that mode ignores the local model tables. Rendering removes

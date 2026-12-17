@@ -54,15 +54,14 @@
        5s). Deliberately not `ternary ... .isDarkMode` — that is captured once
        when chezmoi init probes AppleInterfaceStyle, so it would freeze the
        theme and not even follow a later apply. */ -}}
-{{- /* Pin the native Fast fallback's context separately from gateway SKUs;
-       the native catalog otherwise selects its smaller default window. */ -}}
+{{- /* The daemon catalog lists the stem. Fast is [fast=true] on that id.
+       A *-build-fast row is not in the list and gets no model table. */ -}}
 {{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "grok") .) | fromJson -}}
-{{- $grokFast := printf "%s-build-fast" (index .llm.models "grok_primary") -}}
-{{- $default := $grokFast -}}
+{{- $grokStem := index .llm.models "grok_primary" -}}
 {{- $managed := dict
   "ui" (dict "theme" "auto")
   "memory" (dict "enabled" true)
-  "models" (dict "default" $default)
+  "models" (dict "default" (printf "%s[fast=true]" $grokStem))
 -}}
 {{- $replace := dict
   "mcp_servers" $servers
@@ -117,14 +116,9 @@
   {{- end -}}
   {{- if not $drop -}}{{- $_ := set $models $key $entry -}}{{- end -}}
 {{- end -}}
-{{- $fast := dict "context_window" 500000 -}}
-{{- if hasKey $models $grokFast -}}
-  {{- $previous := index $models $grokFast -}}
-  {{- if eq (kindOf $previous) "map" -}}
-    {{- $fast = mergeOverwrite (deepCopy $previous) $fast -}}
-  {{- end -}}
-{{- end -}}
-{{- $_ := set $models $grokFast $fast -}}
+{{- /* Drop the retired native Fast id. Keeping the table registers a custom
+       proxy model, which the daemon list still does not offer. */ -}}
+{{- $_ := unset $models (printf "%s-build-fast" $grokStem) -}}
 {{- $providers := deepCopy $existingProviders -}}
 {{- $auth := deepCopy $existingAuth -}}
 {{- range $alias, $_ := $endpointAliases -}}

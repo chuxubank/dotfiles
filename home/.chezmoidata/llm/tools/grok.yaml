@@ -3,6 +3,9 @@ llm:
   tools:
     grok:
       supported_provider_types: [openai-completions, openai-responses, anthropic-messages]
-      # Native subscription default; gateway rows stay in config.toml for
-      # --model and the `grok-api` launcher.
-      model: ${grok_primary}-build-fast
+      # Native subscription default. The daemon catalog lists the stem;
+      # fast is a parameter of that id, saved as [fast=true]. A *-build-fast
+      # id is not in the list, and a model table for an unlisted id is
+      # registered as a custom proxy model. Gateway rows stay in config.toml
+      # for --model and the `grok-api` launcher.
+      model: "${grok_primary}[fast=true]"

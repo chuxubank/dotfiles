@@ -510,7 +510,7 @@ def check_grok(home):
             "supported_provider_types": ["openai-completions", "openai-responses"],
             "model": [
                 "magpie/grok/${grok_primary}-build-fast@500k",
-                "${grok_primary}-build-fast",
+                "${grok_primary}[fast=true]",
             ],
         }},
     }
@@ -563,14 +563,15 @@ command = "old"
     assert on["model_providers"]["magpie"] == {
         "base_url": "https://gateway.example/v1", "api_backend": "chat_completions",
     }
-    assert on["model"]["grok-4.7-build-fast"]["context_window"] == 500000
-    assert on["model"]["grok-4.7-build-fast"]["temperature"] == 0.2
+    # The retired native id must not survive as a custom proxy model.
+    assert "grok-4.7-build-fast" not in on["model"]
     assert on["model"]["custom"]["temperature"] == 0.1
     off = parse_toml(render(
         grok_path, grok_llm, home, stdin=prior,
         tools={"magpie": {"when": {"enabled": False}}},
     ))
-    assert off["models"]["default"] == "grok-4.7-build-fast"
+    assert off["models"]["default"] == "grok-4.7[fast=true]"
+    assert "grok-4.7-build-fast" not in off["model"]
     assert "endpoints" not in off or "models_base_url" not in off["endpoints"]
     assert "auth" not in off or "auth_provider_command" not in off["auth"]
     assert "magpie" not in off["model"] and grok_id not in off["model"]
@@ -600,7 +601,7 @@ command = "old"
     routed["tools"]["grok"]["model"] = [
         "gateway/vendor/model",
         "magpie/grok/${grok_primary}-build-fast@500k",
-        "${grok_primary}-build-fast",
+        "${grok_primary}[fast=true]",
     ]
     chosen = parse_toml(render(
         grok_path, routed, home, stdin=prior,
@@ -683,7 +684,7 @@ command = "old"
     ), tools={"magpie": {"when": {"enabled": False}}}))
     assert "magpie/" + grok_id not in disabled["model"]
     assert "magpie" not in disabled["auth_provider"]
-    assert both["model"]["grok-4.7-build-fast"]["context_window"] == 500000
+    assert "grok-4.7-build-fast" not in both["model"]
 
 def check_craft(home):
     # Craft takes the protocol path from the provider type. The alias name
