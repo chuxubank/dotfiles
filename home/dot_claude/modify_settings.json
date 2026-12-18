@@ -23,8 +23,8 @@
 {{- end -}}
 
 {{- /* Map each default_models alias → ANTHROPIC_DEFAULT_<ALIAS>_MODEL.
-       These name the opus/sonnet/haiku ids. The selected provider does
-       not decide whether they are set. */ -}}
+       These name the opus/sonnet/haiku/fable ids. The selected provider
+       does not decide whether they are set. */ -}}
 {{- if hasKey $cfg "default_models" -}}
   {{- range $alias, $model := $cfg.default_models -}}
     {{- $_ := set $env (printf "ANTHROPIC_DEFAULT_%s_MODEL" (upper $alias)) $model -}}

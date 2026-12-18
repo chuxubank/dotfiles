@@ -9,6 +9,7 @@ llm:
     opus_primary: claude-opus-5-5
     sonnet_primary: claude-sonnet-5-5
     haiku_primary: claude-haiku-5-5
+    fable_primary: claude-fable-5-2
     deepseek_primary: deepseek-v4.1-flash
     qwen_primary: qwen4-35b-a3b
 
@@ -96,8 +97,8 @@ llm:
         provider: iv
         type: anthropic-messages
         auth_field: cc-auth-token
-      # The default token's Anthropic surface. claude-fable-5 needs exactly
-      # this: the cc group 404s the id, and the OpenAI-typed `iv` alias is
+      # The default token's Anthropic surface. ${fable_primary} needs exactly
+      # this: the cc group 404s that id, and the OpenAI-typed `iv` alias is
       # rejected for sending reasoning_effort. The catalog is scoped to that
       # one id so the group's OpenAI-format models are not mistyped.
       iv-anthropic:
@@ -105,7 +106,7 @@ llm:
         type: anthropic-messages
         auth_field: default-auth-token
         models:
-          - claude-fable-5
+          - ${fable_primary}
       iv:
         provider: iv
         auth_field: default-auth-token

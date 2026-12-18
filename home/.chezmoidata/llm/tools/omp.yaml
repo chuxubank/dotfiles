@@ -16,7 +16,7 @@ llm:
       default_models:
         # Fable requires the default-token alias; the cc group rejects it.
         slow:
-          - iv-anthropic/claude-fable-5:high
+          - iv-anthropic/${fable_primary}:high
           - magpie/cursor/claude-opus-5-5@300k
           - cursor/claude-opus-5-5:medium
         smol:

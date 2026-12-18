@@ -42,7 +42,7 @@ llm:
         # Fable's adaptive reasoning is handled server-side.
         iv-anthropic:
           model_overrides:
-            claude-fable-5:
+            ${fable_primary}:
               reasoning: false
         ollama:
           provider: ollama

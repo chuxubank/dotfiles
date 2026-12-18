@@ -79,6 +79,8 @@ llm:
         # List price only; listed so Pi projects the models.dev card.
         claude-fable-5:
           pi_contexts: ["300k", "1m"]
+        ${fable_primary}:
+          pi_contexts: ["300k", "1m"]
         claude-sonnet-5:
           pi_contexts: ["300k", "1m"]
         muse-spark-1.3:

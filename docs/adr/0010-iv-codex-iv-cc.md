@@ -11,7 +11,7 @@ Pi and OMP now use the names Codex and Hermes already use. `iv-codex` is the
 codex token. `iv-cc` is the cc token. Neither alias is bundled, so each
 catalog is the enumerated IV list with models-dev metadata. `iv` stays the
 default token's OpenAI surface. `iv-anthropic` stays that token's Anthropic
-surface for `claude-fable-5`: the cc group 404s that id, and the OpenAI-typed
+surface for `fable_primary`: the cc group 404s that id, and the OpenAI-typed
 `iv` alias rejects `reasoning_effort`.
 
 OpenCode and Craft use the same `iv-*` aliases and write their own

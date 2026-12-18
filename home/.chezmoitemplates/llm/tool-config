@@ -375,11 +375,34 @@
   {{- end }}
 
   {{- /* Explicit tool-level model declarations always win, including
-         `models: false` for data-set-backed providers. */ -}}
+         `models: false` for data-set-backed providers. ${name} expands
+         from llm.models, the same way candidate lists do. */ -}}
+  {{- $declaredModels := false -}}
+  {{- $hasDeclaredModels := false -}}
   {{- if hasKey $ref "models" -}}
-    {{- $_ := set $resolved "models" $ref.models -}}
+    {{- $declaredModels = $ref.models -}}
+    {{- $hasDeclaredModels = true -}}
   {{- else if hasKey $prov "models" -}}
-    {{- $_ := set $resolved "models" $prov.models -}}
+    {{- $declaredModels = $prov.models -}}
+    {{- $hasDeclaredModels = true -}}
+  {{- end -}}
+  {{- if $hasDeclaredModels -}}
+    {{- if eq (kindOf $declaredModels) "slice" -}}
+      {{- $expandedModels := list -}}
+      {{- range $id := $declaredModels -}}
+        {{- $expandedModels = append $expandedModels (includeTemplate "llm/resolve-model-alias" (dict "model" (toString $id) "aliases" $modelAliases)) -}}
+      {{- end -}}
+      {{- $_ := set $resolved "models" $expandedModels -}}
+    {{- else if eq (kindOf $declaredModels) "map" -}}
+      {{- $expandedModels := dict -}}
+      {{- range $id, $name := $declaredModels -}}
+        {{- $resolvedId := includeTemplate "llm/resolve-model-alias" (dict "model" (toString $id) "aliases" $modelAliases) -}}
+        {{- $_ := set $expandedModels $resolvedId $name -}}
+      {{- end -}}
+      {{- $_ := set $resolved "models" $expandedModels -}}
+    {{- else -}}
+      {{- $_ := set $resolved "models" $declaredModels -}}
+    {{- end -}}
   {{- end -}}
 
   {{- $_ := set $providers $alias $resolved -}}

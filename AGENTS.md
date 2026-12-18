@@ -122,7 +122,7 @@ is silently last-wins, so verify the rendered destinations are unique.
 Pi and OMP name IV token surfaces the same way Codex and Hermes do.
 `iv-codex` is the codex token, `iv-cc` is the cc token, and `iv` is the
 default token's OpenAI surface. `iv-anthropic` is that same default token
-on the Anthropic protocol and only serves `claude-fable-5`. The bundled
+on the Anthropic protocol and only serves `fable_primary`. The bundled
 names `openai` and `anthropic` stay free for `/login`. `iv-codex` and
 `iv-cc` are not bundled providers: each catalog is the enumerated IV list
 plus models-dev metadata. OpenCode, Craft, and Claude Code use those same aliases. OpenCode and
