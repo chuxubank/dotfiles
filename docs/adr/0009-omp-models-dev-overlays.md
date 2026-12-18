@@ -26,13 +26,13 @@ Pi still needs prices: `pi-cursor-sdk` discovers every model at $0.
 `pi_contexts`, `pi_default_fast` — with the standard rate falling back to
 the models.dev card. Pi projects cost onto `pi-cursor-sdk` ids (`@window`, `:fast`,
 `:slow`). It does not copy names, windows, or thinking ladders onto those ids.
-Pi's Cursor grok candidate is `${grok_primary}@500k:fast`, the same 500k Fast
-grok as OMP's `${grok_primary}-500k-fast`. Grok Build's daemon catalog lists
-the stem `${grok_primary}`, and its saved default is `${grok_primary}[fast=true]`.
-Context is a separate parameter. `${grok_primary}-build-fast` is not in the
+Pi's Cursor grok candidate is `${grok}@500k:fast`, the same 500k Fast
+grok as OMP's `${grok}-500k-fast`. Grok Build's daemon catalog lists
+the stem `${grok}`, and its saved default is `${grok}[fast=true]`.
+Context is a separate parameter. `${grok}-build-fast` is not in the
 list. The Pi candidate stays
 behind the earlier candidates, and it is still not the OMP
-SKU: `pi-cursor-sdk` posts registry id `${grok_primary}` plus `context`,
+SKU: `pi-cursor-sdk` posts registry id `${grok}` plus `context`,
 `reasoning_effort`, and `fast`. `models.list()` advertises `500k` + high +
 fast as the default variant, and local validation only checks the id. A probe
 on 2026-10-02 had the run registry reject `context=500k` with

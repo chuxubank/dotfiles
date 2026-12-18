@@ -8,4 +8,4 @@ llm:
       # id is not in the list, and a model table for an unlisted id is
       # registered as a custom proxy model. Gateway rows stay in config.toml
       # for --model and the `grok-api` launcher.
-      model: "${grok_primary}[fast=true]"
+      model: "${grok}[fast=true]"

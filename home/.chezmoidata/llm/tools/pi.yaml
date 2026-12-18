@@ -7,10 +7,10 @@ llm:
       # a different row from the other clients' context SKUs.
       model:
         - iv-codex/${gpt.sol}
-        - magpie/grok/${grok_primary}-build-fast
+        - magpie/grok/${grok}-build-fast
         - iv-cc/${claude.opus}
-        - xai/${grok_primary}
-        - cursor/${grok_primary}@500k:fast
+        - xai/${grok}
+        - cursor/${grok}@500k:fast
         - openai-codex/${gpt.sol}
         - cursor/${claude.opus}@1m
       reasoning_effort: high
@@ -31,13 +31,13 @@ llm:
         - iv/kimi/kimi-k*
         # cursor/* globs come from llm.providers.cursor.
       session_title_model:
-        - iv/${qwen_primary}
-        - xai/${grok_primary}:low
+        - iv/${qwen}
+        - xai/${grok}:low
       # One string in web-search.json. pi-web-access does not try the next
       # candidate when that call fails, so the order is resolved here.
       search_summary_model:
-        - magpie/grok/${grok_primary}
-        - xai/${grok_primary}
+        - magpie/grok/${grok}
+        - xai/${grok}
       providers:
         # Fable's adaptive reasoning is handled server-side.
         iv-anthropic:

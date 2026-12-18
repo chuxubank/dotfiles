@@ -12,7 +12,7 @@
 {{- $aliasSet := dict -}}
 {{- range $alias, $_ := $cfg.providers -}}{{- $_ := set $aliasSet $alias true -}}{{- end -}}
 {{- $summaryCandidates := list -}}
-{{- range $candidate := default (list "xai/${grok_primary}") (index (index .llm.tools "pi") "search_summary_model") -}}
+{{- range $candidate := default (list "xai/${grok}") (index (index .llm.tools "pi") "search_summary_model") -}}
   {{- $summaryCandidates = append $summaryCandidates (includeTemplate "llm/resolve-model-alias" (dict "model" $candidate "aliases" $aliases)) -}}
 {{- end -}}
 {{- $summaryModel := includeTemplate "llm/pick-model" (dict "models" $summaryCandidates "providers" $aliasSet) -}}

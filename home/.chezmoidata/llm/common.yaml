@@ -1,9 +1,10 @@
 # yaml-language-server: $schema=../../../schemas/llm-policy.schema.json
 llm:
   # ── Shared model ids ────────────────────────────────────────────────
-  # Tool configs reference a string entry as ${name} and a family line as
-  # ${family.line}. llm/tool-config expands them before provider selection.
+  # A one-id family is ${family}; a split family is ${family.line}.
+  # llm/tool-config expands either form before provider selection.
   # Keep provider aliases in each tool config. A line's value is its latest id.
+  # Do not suffix a family or a line with _primary.
   models:
     gpt:
       astra: gpt-6.3-astra
@@ -15,9 +16,9 @@ llm:
       opus: claude-opus-5-5
       sonnet: claude-sonnet-5-5
       haiku: claude-haiku-5-5
-    grok_primary: grok-4.7
-    deepseek_primary: deepseek-v4.1-flash
-    qwen_primary: qwen4-35b-a3b
+    grok: grok-4.7
+    deepseek: deepseek-v4.1-flash
+    qwen: qwen4-35b-a3b
 
   # Minimum release for each family in an agent picker. Tool and provider
   # globs only choose the family and provider; digits on those globs are not
@@ -69,7 +70,7 @@ llm:
   # Windows under 128k are not chat windows.
   compaction:
     thresholds:
-      - match: "**/${grok_primary}*"
+      - match: "**/${grok}*"
         percent: 80
       - match: "**/${gpt.sol}*"
         trigger_tokens: 350000

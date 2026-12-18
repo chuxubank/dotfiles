@@ -7,6 +7,6 @@ llm:
       supported_provider_types: [google-generative-ai]
       providers: [google]
       model:
-        - magpie/grok/${grok_primary}-build-fast@500k
-        - magpie/grok/${grok_primary}-build-fast
+        - magpie/grok/${grok}-build-fast@500k
+        - magpie/grok/${grok}-build-fast
         - google/gemini-3.1-pro-preview

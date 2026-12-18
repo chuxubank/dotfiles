@@ -4,8 +4,8 @@ llm:
     hermes:
       model:
         - iv-codex/${gpt.sol}
-        - magpie/grok/${grok_primary}-build-fast
-        - xai-oauth/${grok_primary}
+        - magpie/grok/${grok}-build-fast
+        - xai-oauth/${grok}
       reasoning_effort: high
       # IV aliases come from the shared set. Hermes emits each alias
       # that has an endpoint; this map is only the extra provider.

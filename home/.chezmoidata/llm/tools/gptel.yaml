@@ -39,14 +39,14 @@ llm:
       # it did not register.
       model:
         - iv-codex/${gpt.sol}
-        - magpie/grok/${grok_primary}-build-fast
+        - magpie/grok/${grok}-build-fast
         - iv-cc/${claude.opus}
         - iv/${gpt.sol}
         - iv/${claude.opus}
-        - iv/${deepseek_primary}
+        - iv/${deepseek}
         - openrouter/auto
       # magit and forge. The OpenRouter id itself contains a slash.
       small_model:
-        - iv/${qwen_primary}
+        - iv/${qwen}
         - magpie/cursor/composer-2.5
         - openrouter/openrouter/free
