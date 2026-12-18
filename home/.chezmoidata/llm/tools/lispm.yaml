@@ -17,10 +17,10 @@ llm:
       # matches the other agents: IV Codex, then Magpie, then IV Claude.
       # A candidate whose alias is off stays here and is skipped at render.
       model:
-        - iv-codex/${gpt_primary}
+        - iv-codex/${gpt.sol}
         - magpie/grok/${grok_primary}-build-fast
-        - iv-cc/${opus_primary}
-        - iv/${gpt_primary}
-        - iv/${opus_primary}
+        - iv-cc/${claude.opus}
+        - iv/${gpt.sol}
+        - iv/${claude.opus}
         - iv/${deepseek_primary}
         - openrouter/auto

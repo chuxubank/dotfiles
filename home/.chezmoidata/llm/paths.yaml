@@ -6,7 +6,7 @@ llm:
   path_models:
     - paths:
         - [workspace, iv]
-      model: iv-codex/${gpt_primary}
+      model: iv-codex/${gpt.sol}
     - paths:
         - [personal, emacs]
         - [workspace, personal]

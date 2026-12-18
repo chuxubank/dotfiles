@@ -10,7 +10,7 @@ llm:
         - openai-responses
         - anthropic-messages
       model:
-        - iv-codex/${gpt_primary}
+        - iv-codex/${gpt.sol}
         - magpie/grok/${grok_primary}-build-fast
-        - iv-cc/${opus_primary}
+        - iv-cc/${claude.opus}
       reasoning_effort: high

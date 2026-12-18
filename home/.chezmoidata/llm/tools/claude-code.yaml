@@ -7,12 +7,12 @@ llm:
       # settings value is that client switch whenever default_models is set.
       # Plan uses opus, execution uses sonnet, whatever provider won.
       model:
-        - iv-cc/${sonnet_primary}
+        - iv-cc/${claude.sonnet}
         - magpie/grok/${grok_primary}-build-fast
-        - ${sonnet_primary}
+        - ${claude.sonnet}
       # Each key → ANTHROPIC_DEFAULT_<KEY>_MODEL. Not gated on iv-cc.
       default_models:
-        opus: ${opus_primary}
-        sonnet: ${sonnet_primary}
-        haiku: ${haiku_primary}
-        fable: ${fable_primary}
+        opus: ${claude.opus}
+        sonnet: ${claude.sonnet}
+        haiku: ${claude.haiku}
+        fable: ${claude.fable}

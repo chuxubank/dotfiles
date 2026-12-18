@@ -1,15 +1,21 @@
 # yaml-language-server: $schema=../../../schemas/llm-policy.schema.json
 llm:
   # ── Shared model ids ────────────────────────────────────────────────
-  # Tool configs reference these as ${name}; llm/tool-config expands them
-  # before provider selection. Keep provider aliases in each tool config.
+  # Tool configs reference a string entry as ${name} and a family line as
+  # ${family.line}. llm/tool-config expands them before provider selection.
+  # Keep provider aliases in each tool config. A line's value is its latest id.
   models:
-    gpt_primary: gpt-6.2-sol
+    gpt:
+      astra: gpt-6.3-astra
+      sol: gpt-6.2-sol
+      terra: gpt-6.1-terra
+      luna: gpt-6-luna
+    claude:
+      fable: claude-fable-5-2
+      opus: claude-opus-5-5
+      sonnet: claude-sonnet-5-5
+      haiku: claude-haiku-5-5
     grok_primary: grok-4.7
-    opus_primary: claude-opus-5-5
-    sonnet_primary: claude-sonnet-5-5
-    haiku_primary: claude-haiku-5-5
-    fable_primary: claude-fable-5-2
     deepseek_primary: deepseek-v4.1-flash
     qwen_primary: qwen4-35b-a3b
 
@@ -65,7 +71,7 @@ llm:
     thresholds:
       - match: "**/${grok_primary}*"
         percent: 80
-      - match: "**/${gpt_primary}*"
+      - match: "**/${gpt.sol}*"
         trigger_tokens: 350000
 
   # ── Data sets (model catalogs, independent from inference providers) ──
@@ -97,7 +103,7 @@ llm:
         provider: iv
         type: anthropic-messages
         auth_field: cc-auth-token
-      # The default token's Anthropic surface. ${fable_primary} needs exactly
+      # The default token's Anthropic surface. ${claude.fable} needs exactly
       # this: the cc group 404s that id, and the OpenAI-typed `iv` alias is
       # rejected for sending reasoning_effort. The catalog is scoped to that
       # one id so the group's OpenAI-format models are not mistyped.
@@ -106,7 +112,7 @@ llm:
         type: anthropic-messages
         auth_field: default-auth-token
         models:
-          - ${fable_primary}
+          - ${claude.fable}
       iv:
         provider: iv
         auth_field: default-auth-token

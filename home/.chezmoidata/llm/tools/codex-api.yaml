@@ -5,8 +5,8 @@ llm:
       # Standalone Codex launcher for custom providers and directory routing,
       # leaving `codex` (and Codex Desktop) on the native ChatGPT subscription.
       model:
-        - iv-codex/${gpt_primary}
-        - iv-cc/${opus_primary}
+        - iv-codex/${gpt.sol}
+        - iv-cc/${claude.opus}
         - magpie/grok/${grok_primary}-build-fast
       reasoning_effort: high
       exclude_providers: [iv-anthropic]

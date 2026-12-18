@@ -5,7 +5,7 @@ llm:
       # Native ChatGPT subscription default (shared with Codex Desktop);
       # custom providers and per-provider catalogs stay rendered for
       # `codex-api` and explicit -c overrides.
-      model: openai/${gpt_primary}
+      model: openai/${gpt.sol}
       reasoning_effort: high
       # IV aliases come from the shared set. Codex writes every alias with
       # the responses wire, so iv-cc stays completions and keeps /v1.

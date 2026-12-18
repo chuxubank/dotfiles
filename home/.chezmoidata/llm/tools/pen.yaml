@@ -13,6 +13,6 @@ llm:
       # First enabled alias. Subscription providers stay out: Pen has no
       # bundled catalog for them, and this file is only the custom map.
       model:
-        - iv-codex/${gpt_primary}
+        - iv-codex/${gpt.sol}
         - magpie/grok/${grok_primary}-build-fast
-        - iv-cc/${opus_primary}
+        - iv-cc/${claude.opus}

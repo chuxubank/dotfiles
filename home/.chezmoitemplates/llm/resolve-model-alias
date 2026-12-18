@@ -1,12 +1,29 @@
-{{- /* llm/resolve-model-alias — Expand ${name} tokens in a model reference.
+{{- /* llm/resolve-model-alias — Expand ${name} and ${family.line} tokens.
        Input: model — model id/reference, aliases — llm.models map.
-       Unknown tokens fail instead of leaking into generated tool configs. */ -}}
+       A string entry is ${name}. A map entry is one family: each child
+       string is ${family.line}. Unknown tokens fail instead of leaking
+       into generated tool configs. */ -}}
 {{- $model := .model -}}
 {{- if contains "${" $model -}}
+  {{- $flat := dict -}}
   {{- range $name, $value := default dict .aliases -}}
+    {{- if eq (kindOf $value) "string" -}}
+      {{- $_ := set $flat $name $value -}}
+    {{- else if eq (kindOf $value) "map" -}}
+      {{- range $line, $id := $value -}}
+        {{- if ne (kindOf $id) "string" -}}
+          {{- fail (printf "llm/resolve-model-alias: %s.%s must be a model id" $name $line) -}}
+        {{- end -}}
+        {{- $_ := set $flat (printf "%s.%s" $name $line) $id -}}
+      {{- end -}}
+    {{- else -}}
+      {{- fail (printf "llm/resolve-model-alias: %s must be a model id or a line map" $name) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- range $name, $value := $flat -}}
     {{- $model = replace (printf "${%s}" $name) $value $model -}}
   {{- end -}}
-  {{- if regexMatch `\$\{[a-z][a-z0-9_]*\}` $model -}}
+  {{- if regexMatch `\$\{[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?\}` $model -}}
     {{- fail (printf "llm/resolve-model-alias: unknown alias in %q" $model) -}}
   {{- end -}}
 {{- end -}}

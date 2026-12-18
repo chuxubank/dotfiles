@@ -3,8 +3,8 @@ llm:
   tools:
     craft-agents:
       model:
-        - iv-codex/${gpt_primary}
-        - iv-cc/${opus_primary}
+        - iv-codex/${gpt.sol}
+        - iv-cc/${claude.opus}
         - magpie/grok/${grok_primary}-build-fast
         - opencode/deepseek-v4-flash-free
       # Connection slugs are the shared IV aliases. Names stay distinct in
