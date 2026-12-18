@@ -57,6 +57,8 @@ tools:
   agy:
     when: *non_ci
     remove:
+      - ".gemini/antigravity-cli/settings.json"
+      - ".gemini/antigravity-cli/title.sh"
       - ".gemini/config/mcp_config.json"
       - ".gemini/config/settings/google.json"
       - ".gemini/config/settings/magpie.json"

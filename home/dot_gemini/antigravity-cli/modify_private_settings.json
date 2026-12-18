@@ -1,0 +1,12 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- $managed := dict
+  "title" (dict
+    "type" "command"
+    "command" (joinPath .chezmoi.homeDir ".gemini" "antigravity-cli" "title.sh")
+  )
+-}}
+{{- includeTemplate "config/merge" (dict
+  "format" "json"
+  "input" (dig "stdin" "" .chezmoi)
+  "managed" $managed
+) -}}
