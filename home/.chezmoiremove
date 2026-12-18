@@ -2,4 +2,5 @@ bin/node
 .pi/web-search.json
 .codex/model-catalogs/openai.json
 .config/opencode/tui.json
+.omp/agent/extensions/emacs-eof.ts
 {{- includeTemplate "tool/disabled-remove" . }}
