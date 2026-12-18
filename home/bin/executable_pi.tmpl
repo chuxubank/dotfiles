@@ -1,1 +1,52 @@
-{{- includeTemplate "llm/path-model-wrapper" (mergeOverwrite (deepCopy .) (dict "tool" "pi")) -}}
+{{- $piSessionControl := false -}}
+{{- range $p := includeTemplate "plugins/resolve" (merge (dict "tool" "pi") .) | fromJson -}}
+  {{- if and (eq $p.name "mitsupi") $p.enabled -}}
+    {{- $piSessionControl = true -}}
+  {{- end -}}
+{{- end -}}
+{{- includeTemplate "llm/path-model-wrapper" (mergeOverwrite (deepCopy .) (dict "tool" "pi" "defer_main" true)) }}
+
+typeset -r PI_SESSION_CONTROL={{ if $piSessionControl }}1{{ else }}0{{ end }}
+
+# Enable mitsupi's inter-session socket on interactive Pi launches.
+path_model_tool_defaults() {
+  (( PI_SESSION_CONTROL )) || return 0
+  local -a args=("${PLAN_ARGS[@]}")
+  local i=1 arg next
+  while (( i <= $#args )); do
+    arg=$args[i]
+    [[ $arg == -- ]] && break
+    case $arg in
+      --session-control|--no-session-control|--help|-h|--version|-v|--list-models|--list-models=*|--export|--export=*|--print|-p|--delete)
+        return 0
+        ;;
+      --mode=*)
+        next=${arg#--mode=}
+        [[ $next == json || $next == rpc || $next == text ]] && return 0
+        ;;
+      --mode)
+        if (( i < $#args )); then
+          next=$args[i+1]
+          [[ $next == json || $next == rpc || $next == text ]] && return 0
+          (( i++ ))
+        fi
+        ;;
+      --api-key|--thinking|--models|--model|-m|--provider|--config|--smol|--slow|--plan|--system-prompt|--append-system-prompt|--system-prompt-template|--tools|--exclude-tools|--extension|-e|--skill|--theme|--prompt-template|--session|--session-id|--session-dir|--fork|--name|-n|--profile|--alias|--add-dir|--goal|--prewalk-into|--plan-yolo-into|--max-time|--warn-cost|--max-cost|--use-theme|--tui-mode|--approve|-a|-t|-xt|-s|--prompt|--agent|--port|--hostname|--log-level|--replay-limit)
+        (( i++ ))
+        ;;
+      @*|-*)
+        ;;
+      *)
+        if path_model_is_command "$arg"; then
+          return 0
+        fi
+        ;;
+    esac
+    (( i++ ))
+  done
+  PLAN_ARGS=(--session-control "${PLAN_ARGS[@]}")
+}
+
+# Sourced by tests. An executed wrapper replaces this process.
+[[ $ZSH_EVAL_CONTEXT == *file* ]] && return 0
+path_model_main "$@"

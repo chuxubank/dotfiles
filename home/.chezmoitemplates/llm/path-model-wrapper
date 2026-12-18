@@ -837,6 +837,7 @@ path_model_apply_defaults() {
   if [[ $PATH_MODEL_TOOL == goose && -z ${GOOSE_MODE-} ]]; then
     export GOOSE_MODE=auto
   fi
+  (( $+functions[path_model_tool_defaults] )) && path_model_tool_defaults
 }
 
 path_model_main() {
@@ -847,7 +848,9 @@ path_model_main() {
   path_model_apply_defaults
   exec "$PATH_MODEL_BIN" "${PLAN_ARGS[@]}"
 }
+{{- if not (default false (index . "defer_main")) }}
 
 # Sourced by tests. An executed wrapper replaces this process.
 [[ $ZSH_EVAL_CONTEXT == *file* ]] && return 0
 path_model_main "$@"
+{{- end }}

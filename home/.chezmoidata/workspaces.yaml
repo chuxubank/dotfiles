@@ -16,7 +16,7 @@
 # workspace root when one is set.
 # name + kind: start a named process through the target mux; name must match
 # [a-z][a-z0-9_-]{0,31} and be unique among live names. command runs in the
-# pane when name and kind are unset. kind: pi is launched with --session-control.
+# pane when name and kind are unset.
 # split: right | down | auto. auto uses the previous pane's cell rect,
 # converted with tty cell pixels when available, else cells at ~1:2.
 #

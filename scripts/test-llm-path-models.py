@@ -202,6 +202,58 @@ path_model_skip --provider example; print -r -- $?
 )
 assert pi_skip.splitlines() == ["0", "1 ", "0"]
 
+pi_bin_template = (root / "home/bin/executable_pi.tmpl").read_text()
+pi_bin = run(
+    '{{- $ctx := mergeOverwrite (deepCopy .) (dict "host_env" "iv") -}}'
+    '{{- $_ := set $ctx.llm.providers.magpie "base_url" "https://magpie.example" -}}'
+    '{{- range $name := list "iv" "magpie" -}}{{- $_ := set (index $ctx.llm.providers $name) "models" false -}}{{- end -}}'
+    '{{- with $ctx -}}' + pi_bin_template + '{{- end -}}'
+)
+pi_defaults = zsh_eval(
+    pi_bin,
+    "cd " + json.dumps(chezmoi_prefix) + r"""
+plan() { path_model_plan "$@"; path_model_apply_defaults; print -rl -- "---" "$PLAN_SKIP" "${PLAN_ARGS[@]}"; }
+plan
+plan 'fix the bug'
+plan --continue
+plan --model other/model
+plan --session-control
+plan --no-session-control
+plan install pkg
+plan --help
+plan -p 'one shot'
+plan --mode json 'one shot'
+plan --mode=rpc
+plan --delete
+""",
+)
+assert pi_defaults.splitlines() == [
+    "---", "0", "--session-control", "--model", personal,
+    "---", "0", "--session-control", "--model", personal, "fix the bug",
+    "---", "1", "--session-control", "--continue",
+    "---", "1", "--session-control", "--model", "other/model",
+    "---", "0", "--model", personal, "--session-control",
+    "---", "0", "--model", personal, "--no-session-control",
+    "---", "1", "install", "pkg",
+    "---", "1", "--help",
+    "---", "0", "--model", personal, "-p", "one shot",
+    "---", "0", "--model", personal, "--mode", "json", "one shot",
+    "---", "0", "--model", personal, "--mode=rpc",
+    "---", "0", "--model", personal, "--delete",
+]
+
+pi_no_mitsupi = run(
+    '{{- $ctx := mergeOverwrite (deepCopy .) (dict "host_env" "iv") -}}'
+    '{{- $_ := set $ctx.llm.providers.magpie "base_url" "https://magpie.example" -}}'
+    '{{- range $name := list "iv" "magpie" -}}{{- $_ := set (index $ctx.llm.providers $name) "models" false -}}{{- end -}}'
+    '{{- range $p := $ctx.plugins.pi.providers -}}{{- if eq $p.name "mitsupi" -}}{{- $_ := set $p "when" (dict "enabled" false) -}}{{- end -}}{{- end -}}'
+    '{{- with $ctx -}}' + pi_bin_template + '{{- end -}}'
+)
+assert zsh_eval(
+    pi_no_mitsupi,
+    "cd /tmp\npath_model_plan 'hi'\npath_model_apply_defaults\nprint -rl -- \"${PLAN_ARGS[@]}\"\n",
+).splitlines() == ["hi"]
+
 opencode = render("opencode")
 grok_api = render("grok-api")
 agy_api = render("agy-api")
