@@ -5,6 +5,7 @@
        instead of its standard fallbacks. Values are literal; :auth is the
        pass entry, not a function call. */ -}}
 {{- $gptel := includeTemplate "llm/gptel-backends" . | fromJson -}}
+{{- $lispm := includeTemplate "llm/lispm-backends" . | fromJson -}}
 ;;; -*- lexical-binding: t -*-
 (load (cat-template-file "custom.el") nil 'nomessage)
 (custom-set-variables
@@ -107,6 +108,14 @@
  '(gptel-model-updater-models
    '({{ range $i, $m := $gptel.models }}{{ if $i }}
      {{ end }}{{ $m | quote }}{{ end }}))
+ '(cat-lispm-backends
+   '{{ if $lispm.backends }}({{ range $i, $b := $lispm.backends }}{{ if $i }}
+     {{ end }}({{ $b.name }} {{ $b.api }} {{ $b.url | quote }}
+      :model {{ $b.model | quote }}{{ if $b.models }}
+      :models ({{ range $j, $m := $b.models }}{{ if $j }} {{ end }}{{ $m | quote }}{{ end }}){{ end }}{{ if $b.auth_path }}
+      :auth ({{ $b.auth_path | quote }}{{ if $b.auth_field }} {{ $b.auth_field | quote }}{{ end }}){{ end }}){{ end }}){{ else }}nil{{ end }}
+   nil nil "Resolved llm aliases; replaces LispM's standard backends"){{ if $lispm.backend }}
+ '(cat-lispm-backend '{{ $lispm.backend }}){{ end }}
  '(mouse-wheel-progressive-speed nil)
  '(cat-org-cliplink-title-replacements
    '(("_哔哩哔哩_bilibili\\'" "")))

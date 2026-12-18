@@ -1,0 +1,100 @@
+{{- /* llm/lispm-backends — LispM backends from the lispm tool.
+       Input: root context.
+       Output JSON:
+         backend  — alias of the selected model, or empty
+         backends — aliases that have a base URL and at least one candidate,
+                    selected alias first, then candidate order:
+                      name, api (openai|anthropic), url, model, models,
+                      auth_path, auth_field
+
+       One llm/tool-config call. The key stays in pass; auth_key is not
+       copied. A static header map cannot be sent, so it fails instead of
+       being dropped. Login aliases have no base URL and are skipped.
+       Candidates whose alias is off are skipped. */ -}}
+{{- $cfg := includeTemplate "llm/tool-config" (mergeOverwrite (deepCopy .) (dict "tool" "lispm")) | fromJson -}}
+{{- $toolCfg := index .llm.tools "lispm" -}}
+{{- $raw := default (list) (index $toolCfg "model") -}}
+{{- if eq (kindOf $raw) "string" -}}
+  {{- $raw = list $raw -}}
+{{- else if ne (kindOf $raw) "slice" -}}
+  {{- fail "lispm: model must be a string or a list" -}}
+{{- end -}}
+{{- $aliases := dict -}}
+{{- range $alias, $_ := $cfg.providers -}}
+  {{- $_ := set $aliases $alias true -}}
+{{- end -}}
+
+{{- $ids := dict -}}
+{{- $order := list -}}
+{{- range $candidate := $raw -}}
+  {{- if ne (kindOf $candidate) "string" -}}
+    {{- fail "lispm: model entry must be a string" -}}
+  {{- end -}}
+  {{- $resolved := includeTemplate "llm/resolve-model-alias" (dict "model" $candidate "aliases" $.llm.models) -}}
+  {{- $selection := includeTemplate "llm/split-model" (dict "model" $resolved "providers" $aliases) | fromJson -}}
+  {{- $alias := $selection.provider -}}
+  {{- if $alias -}}
+    {{- $ep := index $cfg.providers $alias -}}
+    {{- if index $ep "headers" -}}
+      {{- fail (printf "lispm: alias %s has request headers, which this backend cannot send" $alias) -}}
+    {{- end -}}
+    {{- if not (regexMatch "^[A-Za-z][A-Za-z0-9_.-]*$" $alias) -}}
+      {{- fail (printf "lispm: alias %q cannot be a Lisp symbol" $alias) -}}
+    {{- end -}}
+    {{- $base := trimSuffix "/" (default "" (index $ep "base_url")) -}}
+    {{- if $base -}}
+      {{- $seen := index $ids $alias | default (list) -}}
+      {{- if not (has $selection.model $seen) -}}
+        {{- $_ := set $ids $alias (append $seen $selection.model) -}}
+      {{- end -}}
+      {{- if not (has $alias $order) -}}
+        {{- $order = append $order $alias -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- $selected := default "" $cfg.model_provider -}}
+{{- if and $selected (has $selected $order) -}}
+  {{- $rest := list -}}
+  {{- range $alias := $order -}}
+    {{- if ne $alias $selected -}}{{- $rest = append $rest $alias -}}{{- end -}}
+  {{- end -}}
+  {{- $order = prepend $rest $selected -}}
+{{- end -}}
+
+{{- $backends := list -}}
+{{- range $alias := $order -}}
+  {{- $ep := index $cfg.providers $alias -}}
+  {{- $type := $ep.type -}}
+  {{- $base := trimSuffix "/" $ep.base_url -}}
+  {{- $api := "" -}}
+  {{- $url := "" -}}
+  {{- if eq $type "openai-completions" -}}
+    {{- $api = "openai" -}}
+    {{- $info := includeTemplate "llm/model-endpoint" (dict "type" $type "base_url" $base) | fromJson -}}
+    {{- $url = $info.api_base_url -}}
+  {{- else if eq $type "anthropic-messages" -}}
+    {{- $api = "anthropic" -}}
+    {{- $url = trimSuffix "/v1" $base -}}
+  {{- else -}}
+    {{- fail (printf "lispm: alias %s type %q is not a LispM backend" $alias $type) -}}
+  {{- end -}}
+  {{- $models := index $ids $alias -}}
+  {{- $backend := dict
+    "name" $alias
+    "api" $api
+    "url" $url
+    "model" (index $models 0)
+    "models" (rest $models)
+  -}}
+  {{- if index $ep "auth_path" -}}
+    {{- $_ := set $backend "auth_path" $ep.auth_path -}}
+    {{- if index $ep "auth_field" -}}{{- $_ := set $backend "auth_field" $ep.auth_field -}}{{- end -}}
+  {{- end -}}
+  {{- $backends = append $backends $backend -}}
+{{- end -}}
+
+{{- $backendName := "" -}}
+{{- if and $selected (has $selected $order) -}}{{- $backendName = $selected -}}{{- end -}}
+{{- dict "backend" $backendName "backends" $backends | toJson -}}

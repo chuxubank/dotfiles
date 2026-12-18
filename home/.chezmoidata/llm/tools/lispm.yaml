@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=../../../../schemas/llm-policy.schema.json
+llm:
+  tools:
+    lispm:
+      # LispM speaks Chat Completions and Messages. A provider whose primary
+      # protocol is neither can still match through a later api_types entry.
+      # openai-responses is not a LispM shape.
+      supported_provider_types:
+        - openai-completions
+        - anthropic-messages
+      # IV and Magpie are inherited. OpenRouter is not a default, and LispM
+      # can route through it the way GPTel does.
+      providers:
+        openrouter:
+          provider: openrouter
+      # First selectable candidate is the default backend's model. Order
+      # matches the other agents: IV Codex, then Magpie, then IV Claude.
+      # A candidate whose alias is off stays here and is skipped at render.
+      model:
+        - iv-codex/${gpt_primary}
+        - magpie/grok/${grok_primary}-build-fast
+        - iv-cc/${opus_primary}
+        - iv/${gpt_primary}
+        - iv/${opus_primary}
+        - iv/${deepseek_primary}
+        - openrouter/auto

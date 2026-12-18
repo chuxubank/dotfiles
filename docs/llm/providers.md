@@ -99,6 +99,17 @@ repo owns client rendering; Magpie serves requests behind the configured endpoin
   sets that option's saved value to the resolved specs, and the module
   builds only those backends. Specs are literal data; `:auth` is the pass
   path and optional field, which the module turns into the backend key.
+- **LispM** registers one backend per resolved alias that the candidate list
+  names and that has a base URL. `llm/tools/lispm.yaml` declares the
+  protocols and candidates; `llm/lispm-backends` turns them into Chat
+  Completions or Messages base URLs. Login aliases and candidates whose
+  alias is off are skipped. A static request-header map fails the render.
+  The API key stays in pass. `cat-lispm-backends` is a defcustom whose
+  standard value is nil, leaving LispM's own presets in place. custom.el
+  sets the saved specs and `cat-lispm-backend`. Specs are literal; `:auth`
+  is the pass path and optional field, which the module turns into the
+  backend key. `lispm-model` stays unset so each backend keeps its own
+  model.
 - **Goose** gets one native custom-provider definition per alias. A dedicated
   `run_onchange` transaction writes and prunes only the reserved
   `custom_chezmoi_` namespace, leaving native and user definitions alone. The
