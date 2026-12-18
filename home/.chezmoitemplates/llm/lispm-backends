@@ -12,7 +12,8 @@
        being dropped. Login aliases have no base URL and are skipped.
        Candidates whose alias is off are skipped. */ -}}
 {{- $cfg := includeTemplate "llm/tool-config" (mergeOverwrite (deepCopy .) (dict "tool" "lispm")) | fromJson -}}
-{{- $toolCfg := index .llm.tools "lispm" -}}
+{{- /* No lispm tool means no backends. Indexing a missing entry fails. */ -}}
+{{- $toolCfg := default dict (index (default dict .llm.tools) "lispm") -}}
 {{- $raw := default (list) (index $toolCfg "model") -}}
 {{- if eq (kindOf $raw) "string" -}}
   {{- $raw = list $raw -}}
@@ -54,7 +55,7 @@
   {{- end -}}
 {{- end -}}
 
-{{- $selected := default "" $cfg.model_provider -}}
+{{- $selected := default "" (index $cfg "model_provider") -}}
 {{- if and $selected (has $selected $order) -}}
   {{- $rest := list -}}
   {{- range $alias := $order -}}

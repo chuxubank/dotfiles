@@ -191,7 +191,13 @@ def check_pen(home, discovered):
 def check_compaction(home, discovered):
     # Compaction follows the fixture rules and model aliases, not a pinned id.
     compaction_llm = copy.deepcopy(discovered)
-    compaction_llm["models"] = {"grok_primary": "grok-fixture", "gpt_primary": "gpt-fixture"}
+    # Pi's session-title default resolves ${grok} even when the compaction
+    # rules below keep their own fixture aliases.
+    compaction_llm["models"] = {
+        "grok": "grok-fixture",
+        "grok_primary": "grok-fixture",
+        "gpt_primary": "gpt-fixture",
+    }
     compaction_llm["compaction"] = {"thresholds": [
         {"match": "**/${grok_primary}*", "percent": 80},
         {"match": "**/${gpt_primary}*", "reserve_tokens": 424242},
@@ -496,7 +502,7 @@ def check_grok(home):
     # Grok's local catalog keeps every alias selectable, independent of
     # the default. Helpers stay named and never replace native session auth.
     grok_llm = {
-        "models": {"grok_primary": "grok-4.7"},
+        "models": {"grok": "grok-4.7"},
         "default_providers": ["magpie"],
         "providers": {"magpie": {
             "name": "Magpie",
@@ -509,8 +515,8 @@ def check_grok(home):
         "tools": {"grok": {
             "supported_provider_types": ["openai-completions", "openai-responses"],
             "model": [
-                "magpie/grok/${grok_primary}-build-fast@500k",
-                "${grok_primary}[fast=true]",
+                "magpie/grok/${grok}-build-fast@500k",
+                "${grok}[fast=true]",
             ],
         }},
     }
@@ -600,8 +606,8 @@ command = "old"
     routed["tools"]["grok"]["supported_provider_types"].append("anthropic-messages")
     routed["tools"]["grok"]["model"] = [
         "gateway/vendor/model",
-        "magpie/grok/${grok_primary}-build-fast@500k",
-        "${grok_primary}[fast=true]",
+        "magpie/grok/${grok}-build-fast@500k",
+        "${grok}[fast=true]",
     ]
     chosen = parse_toml(render(
         grok_path, routed, home, stdin=prior,
@@ -666,7 +672,7 @@ command = "old"
 
     pooled = copy.deepcopy(routed)
     pooled["providers"]["magpie"]["enabled_models"] = ["**"]
-    pooled["tools"]["grok"]["enabled_models"] = ["${grok_primary}-build-fast*"]
+    pooled["tools"]["grok"]["enabled_models"] = ["${grok}-build-fast*"]
     both = parse_toml(render(
         grok_path, pooled, home, stdin=prior,
         tools={"magpie": {"when": {"enabled": True}}},
