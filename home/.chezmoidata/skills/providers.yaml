@@ -226,7 +226,9 @@ skills:
           - mitmproxy-mock
         source: chuxubank/skills
 
-      - name: bugfix-delivery
+      - name:
+          - bugfix-delivery
+          - meegle-backfill-schedule
         source: chuxubank/skills
         when:
           enabled:
