@@ -8,6 +8,7 @@ llm:
         - [workspace, iv]
       model: iv-codex/${gpt_primary}
     - paths:
+        - [personal, emacs]
         - [workspace, personal]
         - [workspace, xz]
         - [workspace, opentactic]
