@@ -817,12 +817,7 @@ tools:
     when: *non_ci
 
   talkify:
-    when:
-      enabled:
-        host_env: [personal]
-        os:
-          type: darwin
-          version: ">=26"
+    when: *disabled
     purge:
       - "Library/Application Support/Talkify/**"
 
