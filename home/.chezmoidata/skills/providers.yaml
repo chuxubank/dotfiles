@@ -185,7 +185,7 @@ skills:
         source: backnotprop/pstack
         when:
           disabled:
-            tool: [claude-code, cursor]
+            tool: [claude-code, cursor, antigravity-cli]
 
     20-android:
       - name: android-project
