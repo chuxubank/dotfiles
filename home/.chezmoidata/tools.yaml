@@ -310,9 +310,9 @@ tools:
   gitlab:
     when: *disabled
 
-  # macOS cask. The post-process model lives in llm/tools/handy.yaml.
-  # The speech model stays in the app. The settings store is the only
-  # chezmoi-managed file; brew zap owns the rest.
+  # macOS cask. Post-processing and shortcut activation live in
+  # llm/tools/handy.yaml. The speech model stays in the app. The settings
+  # store is the only chezmoi-managed file; brew zap owns the rest.
   handy:
     when:
       enabled:

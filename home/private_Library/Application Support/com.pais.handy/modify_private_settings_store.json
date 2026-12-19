@@ -1,16 +1,21 @@
 {{- /* chezmoi:modify-template */ -}}
-{{- /* Handy owns the rest of this store, including the speech model.
-       The post-process id comes from llm/tools/handy.yaml. The provider's
-       key and origin come from llm/tool-config. Do not replace
-       post_process_providers; the app owns that catalog. */ -}}
+{{- /* Handy owns the rest of this store, including the speech model
+       and the hold threshold. Shortcut activation and the post-process id
+       come from llm/tools/handy.yaml. The provider's key and origin come
+       from llm/tool-config. Do not replace post_process_providers; the
+       app owns that catalog. */ -}}
 {{- $stdin := dig "stdin" "" .chezmoi -}}
 {{- if not (includeTemplate "tool/enabled" (merge (dict "tool" "handy" "require" true) .) | fromJson) -}}
 {{- $stdin -}}
 {{- else -}}
 {{- $handy := index .llm.tools "handy" -}}
 {{- $post := index $handy "post_process" -}}
+{{- $activation := index $handy "shortcut_activation" -}}
 {{- if or (not $post) (not (index $post "provider")) (not (index $post "model")) -}}
   {{- fail "handy: llm.tools.handy needs post_process.provider and post_process.model" -}}
+{{- end -}}
+{{- if not (has $activation (list "toggle" "push_to_talk" "hold_or_toggle")) -}}
+  {{- fail (printf "handy: shortcut_activation %q is not toggle, push_to_talk, or hold_or_toggle" $activation) -}}
 {{- end -}}
 {{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "handy") .) | fromJson -}}
 {{- $resolved := index (default dict $cfg.providers) (index $post "provider") -}}
@@ -36,6 +41,7 @@
     {{- end -}}
   {{- end -}}
   {{- $unchanged = and
+    (eq (dig "shortcut_activation" "" $currentSettings) $activation)
     (eq (dig "experimental_enabled" false $currentSettings) true)
     (eq (dig "post_process_enabled" false $currentSettings) true)
     (eq (dig "post_process_provider_id" "" $currentSettings) "custom")
@@ -51,6 +57,7 @@
   "format" "json"
   "input" $stdin
   "managed" (dict "settings" (dict
+    "shortcut_activation" $activation
     "experimental_enabled" true
     "post_process_enabled" true
     "post_process_provider_id" "custom"
