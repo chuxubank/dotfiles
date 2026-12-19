@@ -310,6 +310,18 @@ tools:
   gitlab:
     when: *disabled
 
+  # macOS cask. The post-process model lives in llm/tools/handy.yaml.
+  # The speech model stays in the app. The settings store is the only
+  # chezmoi-managed file; brew zap owns the rest.
+  handy:
+    when:
+      enabled:
+        os: [darwin]
+      disabled:
+        host_env: [ci]
+    remove:
+      - "Library/Application Support/com.pais.handy/settings_store.json"
+
   hermes:
     when: *disabled
     remove:

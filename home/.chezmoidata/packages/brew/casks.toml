@@ -113,7 +113,7 @@ casks = [
   { name = "folo", when.enabled.disk_gb.min = 256 },
   { name = "google-chrome", when.enabled.host_env = ["personal", "iv"] },
   { name = "google-gemini", owner = "gemini" },
-  { name = "handy", when.enabled.host_env = ["personal"] },
+  { name = "handy", owner = "handy" },
   { name = "home-assistant", when.enabled = { host_env = ["personal"], disk_gb.min = 256 } },
   { name = "insta360-studio", when.enabled = { host_env = ["personal"], roles = ["studio"], disk_gb.min = 256 } },
   { name = "intellij-idea", when.enabled.host_env = ["aa"] },

@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=../../../../schemas/llm-policy.schema.json
+llm:
+  tools:
+    handy:
+      # The id Handy sends to this provider. The speech model stays whatever
+      # the app already has. Gemini 3.5 Flash Lite is below model_floors
+      # because Gemini 3.8 Flash did not return, so it is not a model candidate.
+      post_process:
+        provider: magpie
+        model: google/models/gemini-3.5-flash-lite

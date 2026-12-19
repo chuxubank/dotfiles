@@ -1,0 +1,84 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- /* Handy owns the rest of this store, including the speech model.
+       The post-process id comes from llm/tools/handy.yaml. The provider's
+       key and origin come from llm/tool-config. Do not replace
+       post_process_providers; the app owns that catalog. */ -}}
+{{- $stdin := dig "stdin" "" .chezmoi -}}
+{{- if not (includeTemplate "tool/enabled" (merge (dict "tool" "handy" "require" true) .) | fromJson) -}}
+{{- $stdin -}}
+{{- else -}}
+{{- $handy := index .llm.tools "handy" -}}
+{{- $post := index $handy "post_process" -}}
+{{- if or (not $post) (not (index $post "provider")) (not (index $post "model")) -}}
+  {{- fail "handy: llm.tools.handy needs post_process.provider and post_process.model" -}}
+{{- end -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "handy") .) | fromJson -}}
+{{- $resolved := index (default dict $cfg.providers) (index $post "provider") -}}
+{{- $key := "" -}}
+{{- $baseURL := "" -}}
+{{- if and $resolved $resolved.base_url -}}
+  {{- $key = trim (default "" $resolved.auth_key) -}}
+  {{- $baseURL = index (includeTemplate "llm/model-endpoint" (dict "type" $resolved.type "base_url" $resolved.base_url) | fromJson) "api_base_url" -}}
+{{- end -}}
+{{- $polishModel := index $post "model" -}}
+{{- if or (eq $key "") (eq $baseURL "") -}}
+{{- $stdin -}}
+{{- else -}}
+{{- /* Re-encoding the whole store rewrites numbers and escapes Handy owns. */ -}}
+{{- $unchanged := false -}}
+{{- if ne (trim $stdin) "" -}}
+  {{- $current := fromJson $stdin -}}
+  {{- $currentSettings := dig "settings" (dict) $current -}}
+  {{- $currentURL := "" -}}
+  {{- range $provider := dig "post_process_providers" (list) $currentSettings -}}
+    {{- if eq (index $provider "id") "custom" -}}
+      {{- $currentURL = index $provider "base_url" -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $unchanged = and
+    (eq (dig "experimental_enabled" false $currentSettings) true)
+    (eq (dig "post_process_enabled" false $currentSettings) true)
+    (eq (dig "post_process_provider_id" "" $currentSettings) "custom")
+    (eq (dig "custom" "" (dig "post_process_models" (dict) $currentSettings)) $polishModel)
+    (eq (dig "custom" "" (dig "post_process_api_keys" (dict) $currentSettings)) $key)
+    (eq $currentURL $baseURL)
+  -}}
+{{- end -}}
+{{- if $unchanged -}}
+{{- $stdin -}}
+{{- else -}}
+{{- $merged := includeTemplate "config/merge" (dict
+  "format" "json"
+  "input" $stdin
+  "managed" (dict "settings" (dict
+    "experimental_enabled" true
+    "post_process_enabled" true
+    "post_process_provider_id" "custom"
+    "post_process_models" (dict "custom" $polishModel)
+    "post_process_api_keys" (dict "custom" $key)
+  ))
+) | fromJson -}}
+{{- $settings := index $merged "settings" -}}
+{{- $providers := dig "post_process_providers" (list) $settings -}}
+{{- $found := false -}}
+{{- range $provider := $providers -}}
+  {{- if eq (index $provider "id") "custom" -}}
+    {{- $_ := set $provider "base_url" $baseURL -}}
+    {{- $found = true -}}
+  {{- end -}}
+{{- end -}}
+{{- if not $found -}}
+  {{- $_ := set $settings "post_process_providers" (append $providers (dict
+    "allow_base_url_edit" true
+    "api_format" "openai"
+    "base_url" $baseURL
+    "id" "custom"
+    "label" "Custom"
+    "models_endpoint" "/models"
+    "supports_structured_output" false
+  )) -}}
+{{- end -}}
+{{- $merged | toPrettyJson }}
+{{- end -}}
+{{- end -}}
+{{- end -}}
