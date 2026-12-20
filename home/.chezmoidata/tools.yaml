@@ -201,6 +201,8 @@ tools:
       - ".cursor/mcp.json"
       # CLI reads $XDG_CONFIG_HOME/cursor/cli-config.json. Data stays in ~/.cursor.
       - ".config/cursor/cli-config.json"
+      # Presence of this file skips the CLI's background switch to Grok Build.
+      - ".config/cursor/grok-switch-opt-out.json"
     purge:
       - ".cursor/**"
 
