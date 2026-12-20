@@ -111,7 +111,11 @@ candidates.
 ## OMP role policy
 
 The renderer builds `modelRoles.default` from the selected primary model and
-effort, then adds `default_models`. Each role may have its own candidate list.
+effort, then adds `default_models`. It also writes that effort to
+`defaultThinkingLevel`. A path wrapper passes `--model` without the role
+suffix, which drops the role's effort; a concrete `defaultThinkingLevel` still
+loses to the model's catalog `defaultLevel`, while `auto` and `persistent` do
+not. Each role may have its own candidate list.
 
 | Role | Responsibility | Selection policy |
 | --- | --- | --- |

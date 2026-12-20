@@ -7,6 +7,9 @@
 {{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "omp") .) | fromJson -}}
 {{- $effort := default "high" (index $cfg "reasoning_effort") -}}
 {{- $roles := dict "default" (printf "%s:%s" $cfg.model $effort) -}}
+{{- /* A path wrapper passes --model with no suffix, so this role's effort is
+       skipped. A concrete defaultThinkingLevel still loses to the model's
+       catalog defaultLevel; auto and persistent do not. */ -}}
 {{- range $role, $model := default dict (index $cfg "default_models") -}}
   {{- $_ := set $roles $role $model -}}
 {{- end -}}
@@ -108,6 +111,7 @@
     "showTurnTime" true
   )
   "disabledProviders" $disabledProviders
+  "defaultThinkingLevel" $effort
   "modelRoles" $roles
   "cycleOrder" (default (list "smol" "default" "slow") (index $cfg "cycle_order"))
   "enabledModels" (default (list) (index $cfg "enabled_models"))

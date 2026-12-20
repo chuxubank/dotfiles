@@ -11,7 +11,7 @@ llm:
         - xai-oauth/${grok}
         - openai-codex/${gpt.sol}
         - cursor/${claude.opus}-1m
-      reasoning_effort: high
+      reasoning_effort: auto
       # IV first, personal subscriptions next; see docs/llm/model-roles.md.
       default_models:
         # Fable requires the default-token alias; the cc group rejects it.
