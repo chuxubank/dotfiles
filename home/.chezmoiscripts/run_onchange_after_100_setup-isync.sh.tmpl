@@ -3,7 +3,6 @@
 
 echo "󰯁 Setup isync and mu"
 had_errors=false
-config={{ joinPath .chezmoi.homeDir ".config" "isyncrc" | includeTemplate "path/slash" | quote }}
 
 if ! mkdir -p {{ joinPath .chezmoi.homeDir .path.data.mail "qq" | includeTemplate "path/slash" | quote }}; then
 	had_errors=true
@@ -16,9 +15,7 @@ echo "Sync all emails..."
 # has synced, and mbsync then exits non-zero. That must not set had_errors:
 # a failed run_onchange script is retried on every apply and blocks every
 # later script. Maildir creation and mu init/index stay fatal.
-# isync 1.4 reads ~/.mbsyncrc; 1.5 prefers ~/.config/isyncrc. Pass -c so
-# both versions use the managed file.
-if ! mbsync -c "$config" -a; then
+if ! mbsync -a; then
 	printf 'warning: mbsync reported errors; continuing with a partial sync\n' >&2
 fi
 {{- if .email }}

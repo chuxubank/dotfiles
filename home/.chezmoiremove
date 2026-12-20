@@ -1,3 +1,13 @@
+{{- $legacyMbsync := ne .chezmoi.os "windows" -}}
+{{- if and $legacyMbsync (lookPath "mbsync") -}}
+  {{- $mbsyncVersion := output "sh" "-c" "mbsync --version 2>/dev/null | head -n 1" | trim -}}
+  {{- if regexMatch "isync 1\\.[5-9]|isync [2-9]" $mbsyncVersion -}}
+    {{- $legacyMbsync = false -}}
+  {{- end -}}
+{{- end -}}
+{{- if not $legacyMbsync }}
+.mbsyncrc
+{{- end }}
 bin/node
 .pi/web-search.json
 .codex/model-catalogs/openai.json

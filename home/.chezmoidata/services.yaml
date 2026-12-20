@@ -11,10 +11,6 @@ services:
     startInterval: 300
     programArguments:
       - usrBin: mbsync
-      - "-c"
-      - home:
-          - .config
-          - isyncrc
       - "-a"
     environmentVariables:
       PATH:
