@@ -1,17 +1,17 @@
-{{- /* safe/pass — Resolve a pass secret, skipping in CI.
+{{- /* safe/pass — Resolve a pass secret, skipping in CI and on cloud hosts.
        Input: dict "path" <pass-path>
               ["field" <field-name>] — single field value
               ["asJson" <truthy>]    — return full passFields dict as JSON
        The input should be merged with the root context (e.g. via
-       merge (dict ...) .) so that .host_env is available for CI check.
+       merge (dict ...) .) so that .host_env is available for the skip.
        CI is also detected from the conventional environment variables so
        synthetic verification contexts cannot accidentally invoke pass.
        Output:
-         - without asJson: password string (or empty in CI)
-         - with asJson:    full dict as JSON (or {} in CI)
+         - without asJson: password string (or empty when skipped)
+         - with asJson:    full dict as JSON (or {} when skipped)
 */ -}}
-{{- $inCI := or (eq .host_env "ci") (eq (env "CI") "true") (eq (env "CI") "1") (eq (env "GITHUB_ACTIONS") "true") -}}
-{{- if not $inCI -}}
+{{- $skip := or (eq .host_env "ci") (eq .host_env "cloud") (eq (env "CI") "true") (eq (env "CI") "1") (eq (env "GITHUB_ACTIONS") "true") -}}
+{{- if not $skip -}}
   {{- if hasKey . "asJson" -}}
     {{- passFields .path | toJson -}}
   {{- else if and (hasKey . "field") .field -}}

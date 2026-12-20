@@ -19,11 +19,19 @@
     stripComponents = 1
     refreshPeriod = "168h"
 
+{{- $tuxArch := "x86_64" -}}
+{{- if eq .chezmoi.arch "arm64" }}{{ $tuxArch = "aarch64" }}{{ end -}}
+{{- $tuxURL := includeTemplate "github/release-asset-url" (dict "repo" "helge17/tuxguitar" "pattern" (printf "tuxguitar-*-macosx-swt-cocoa-%s.app.tar.gz" $tuxArch)) | trim -}}
+{{- if not $tuxURL }}
+{{- $tuxURL = includeTemplate "github/release-asset-url" (dict "repo" "helge17/tuxguitar" "pattern" "tuxguitar-*-macosx-swt-cocoa-x86_64.app.tar.gz") | trim -}}
+{{- end }}
+{{- if $tuxURL }}
 ["TuxGuitar.app"]
     type = "archive"
-    url = "{{ (gitHubLatestReleaseAssetURL "helge17/tuxguitar" "tuxguitar-*-macosx-swt-cocoa-x86_64.app.tar.gz") }}"
+    url = {{ $tuxURL | quote }}
     stripComponents = 1
     refreshPeriod = "168h"
+{{- end }}
 
 {{- $dmgFilter := includeTemplate "script/dmg-to-tar.zsh" -}}
 {{- $dmgCache := joinPath .chezmoi.cacheDir "app-archives" -}}

@@ -202,7 +202,13 @@ tools:
       # CLI reads $XDG_CONFIG_HOME/cursor/cli-config.json. Data stays in ~/.cursor.
       - ".config/cursor/cli-config.json"
     purge:
-      - ".cursor/**"
+      # CI agents keep their state in ~/.cursor. Disabling the Cursor tool
+      # there must not move that tree to Trash.
+      - paths:
+          - ".cursor/**"
+        when:
+          disabled:
+            host_env: [ci]
 
   # No Homebrew cask. The Applications external unpacks the notarized DMG
   # only while this is on and ~/Applications/ego lite.app is absent;

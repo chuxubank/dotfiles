@@ -3,13 +3,14 @@
 
 echo "󰯁 Import GPG key"
 
-if ! secret_keys=$(gpg --list-secret-keys); then
-    print -u2 -- "Could not list GPG secret keys"
-    exit 1
+if ! secret_keys=$(gpg --list-secret-keys 2>/dev/null); then
+    secret_keys=""
 fi
 
 if grep -q '^sec' <<<"$secret_keys"; then
     echo "✅ Gpg secret key found."
+elif [[ ! -t 0 ]] || {{ if eq .host_env "cloud" }}true{{ else }}false{{ end }}; then
+    echo "No GPG secret key and no interactive import; continuing without it."
 else
     echo "❌ No gpg secret key found."
     if ! autoload -Uz compinit || ! compinit; then

@@ -35,7 +35,6 @@ plugins=(
     python
     qrcode
 	repo
-    rclone
     rsync
     rust
     shell-proxy
@@ -63,9 +62,15 @@ else
     )
 fi
 
+# Ubuntu rclone 1.60 has no `rclone completion`, and the OMZ plugin errors.
+if command -v rclone >/dev/null && rclone completion zsh >/dev/null 2>&1; then
+    plugins+=(rclone)
+fi
+
 {{ if eq .chezmoi.os "darwin" -}}
 plugins+=(macos)
 {{ end -}}
+
 
 {{ if eq .host_env "aa" -}}
 plugins+=(jira aws)

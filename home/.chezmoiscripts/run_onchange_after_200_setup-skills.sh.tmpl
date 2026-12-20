@@ -3,7 +3,45 @@
 echo "{{ template "time/week" . }} 󰯁 Setup skills"
 
 export BUN_INSTALL="$HOME/{{ .path.tool.bun }}"
-export PATH="$BUN_INSTALL/bin:$PATH"
+export PATH="$BUN_INSTALL/bin:$HOME/.local/node/bin:$PATH"
+{{ includeTemplate "script/windows-path" . }}
+
+node_major_minor() {
+  node -p 'process.versions.node' 2>/dev/null
+}
+
+node_is_recent() {
+  local version major minor
+  version=$(node_major_minor) || return 1
+  major=${version%%.*}
+  minor=${version#*.}
+  minor=${minor%%.*}
+  (( major > 22 )) && return 0
+  (( major == 22 && minor >= 20 ))
+}
+
+if ! node_is_recent; then
+  print -u2 -- "skills needs Node >= 22.20; found $(command -v node || echo none) $(node_major_minor || true)"
+fi
+
+{{- if eq .chezmoi.os "linux" }}
+if ! node_is_recent; then
+  node_arch=x64
+  case $(uname -m) in
+    aarch64|arm64) node_arch=arm64 ;;
+  esac
+  node_version=v22.20.0
+  node_root="$HOME/.local/node"
+  node_dist="node-${node_version}-linux-${node_arch}"
+  echo "Install Node ${node_version} for the skills CLI"
+  mkdir -p "$node_root"
+  if ! curl -fsSL "https://nodejs.org/dist/${node_version}/${node_dist}.tar.xz" | tar -xJ -C "$node_root" --strip-components=1; then
+    print -u2 -- "Could not install Node ${node_version}"
+    exit 1
+  fi
+  export PATH="$node_root/bin:$PATH"
+fi
+{{- end }}
 
 {{- if eq .chezmoi.os "windows" }}
 # Bun links this CLI as skills.exe. That shim exits with no output under MSYS,
@@ -29,7 +67,7 @@ trap 'rm -rf "$skills_state_dir"' EXIT
 json_names_load installed \
   'skills list -g --json' \
   'type == "array"' \
-  '.[] | .path | select(type == "string" and length > 0) | split("/")[-1]' \
+  '.[] | .path | select(type == "string" and length > 0) | gsub("\\\\"; "/") | split("/")[-1]' \
   cleanup_enabled \
   'skills' installed_json
 
@@ -111,7 +149,7 @@ skill_has_agent() {
   fi
 
   jq -e --arg skill_name "$skill_name" \
-    'any(.[]; ((.path // "") | split("/")[-1]) == $skill_name)' \
+    'any(.[]; ((.path // "") | gsub("\\\\"; "/") | split("/")[-1]) == $skill_name)' \
     >/dev/null < "$agent_state"
 }
 

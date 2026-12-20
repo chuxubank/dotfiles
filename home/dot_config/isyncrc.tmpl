@@ -1,17 +1,24 @@
 # https://isync.sourceforge.io/mbsync.html
+{{- $tlsKey := "SSLType" -}}
+{{- if lookPath "mbsync" -}}
+  {{- $mbsyncVersion := output "sh" "-c" "mbsync --version 2>/dev/null | head -n 1" | trim -}}
+  {{- if regexMatch "isync 1\\.[5-9]|isync [2-9]" $mbsyncVersion -}}
+    {{- $tlsKey = "TLSType" -}}
+  {{- end -}}
+{{- end }}
 
 IMAPAccount qq
 Host imap.qq.com
 User chuxubank@qq.com
 PassCmd "pass Personal/Social/Tencent/QQMail"
-TLSType IMAPS
+{{ $tlsKey }} IMAPS
 
 IMAPStore qq-remote
 Account qq
 
 MaildirStore qq-local
-Path {{ joinPath .chezmoi.homeDir .path.data.mail "qq" -}} {{- .chezmoi.pathSeparator }}
-Inbox {{ joinPath .chezmoi.homeDir .path.data.mail "qq" "Inbox" }}
+Path {{ joinPath .chezmoi.homeDir .path.data.mail "qq" | includeTemplate "path/slash" -}} {{- .chezmoi.pathSeparator }}
+Inbox {{ joinPath .chezmoi.homeDir .path.data.mail "qq" "Inbox" | includeTemplate "path/slash" }}
 SubFolders Verbatim
 
 Channel qq
@@ -28,15 +35,15 @@ Host imap.gmail.com
 User chuxubank@gmail.com
 PassCmd "pass Personal/Tech/Google | tail -n +2 | yq '.app-pass-mbsync'"
 AuthMechs LOGIN
-TLSType IMAPS
+{{ $tlsKey }} IMAPS
 
 IMAPStore gmail-remote
 Account gmail
 Path "[Gmail]/"
 
 MaildirStore gmail-local
-Path {{ joinPath .chezmoi.homeDir .path.data.mail "gmail" -}} {{- .chezmoi.pathSeparator }}
-Inbox {{ joinPath .chezmoi.homeDir .path.data.mail "gmail" "Inbox" }}
+Path {{ joinPath .chezmoi.homeDir .path.data.mail "gmail" | includeTemplate "path/slash" -}} {{- .chezmoi.pathSeparator }}
+Inbox {{ joinPath .chezmoi.homeDir .path.data.mail "gmail" "Inbox" | includeTemplate "path/slash" }}
 SubFolders Verbatim
 
 Channel gmail

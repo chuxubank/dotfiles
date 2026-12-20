@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
-{{- $plum_dir := joinPath .chezmoi.homeDir .path.tool.plum }}
+{{- $plum_dir := joinPath .chezmoi.homeDir .path.tool.plum | includeTemplate "path/slash" }}
 {{- if not (stat $plum_dir) }}
 
 echo "󰯁 Skip Rime Ice: {{ $plum_dir }} is not installed yet"

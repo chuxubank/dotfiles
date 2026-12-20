@@ -3,11 +3,12 @@
 
 echo "󰯁 Setup isync and mu"
 had_errors=false
+config={{ joinPath .chezmoi.homeDir ".config" "isyncrc" | includeTemplate "path/slash" | quote }}
 
-if ! mkdir -p {{ joinPath .chezmoi.homeDir .path.data.mail }}/qq; then
+if ! mkdir -p {{ joinPath .chezmoi.homeDir .path.data.mail "qq" | includeTemplate "path/slash" | quote }}; then
 	had_errors=true
 fi
-if ! mkdir -p {{ joinPath .chezmoi.homeDir .path.data.mail }}/gmail; then
+if ! mkdir -p {{ joinPath .chezmoi.homeDir .path.data.mail "gmail" | includeTemplate "path/slash" | quote }}; then
 	had_errors=true
 fi
 echo "Sync all emails..."
@@ -15,12 +16,21 @@ echo "Sync all emails..."
 # has synced, and mbsync then exits non-zero. That must not set had_errors:
 # a failed run_onchange script is retried on every apply and blocks every
 # later script. Maildir creation and mu init/index stay fatal.
-if ! mbsync -a; then
+# isync 1.4 reads ~/.mbsyncrc; 1.5 prefers ~/.config/isyncrc. Pass -c so
+# both versions use the managed file.
+if ! mbsync -c "$config" -a; then
 	printf 'warning: mbsync reported errors; continuing with a partial sync\n' >&2
 fi
+{{- if .email }}
 {{- if not (stat (joinPath .chezmoi.homeDir ".cache" "mu")) }}
 echo "Init mu..."
-if ! mu init --ignored-address=/.*no.*reply.*/ --maildir={{ joinPath .chezmoi.homeDir .path.data.mail }} --my-address={{ .email }}; then
+mu_init_args="--maildir={{ joinPath .chezmoi.homeDir .path.data.mail | includeTemplate "path/slash" }} --my-address={{ .email }}"
+# --ignored-address landed in mu 1.12. Ubuntu 24.04 ships 1.10.8.
+if mu init --help 2>&1 | grep -q -- '--ignored-address'; then
+	mu_init_args="--ignored-address=/.*no.*reply.*/ $mu_init_args"
+fi
+# shellcheck disable=SC2086
+if ! mu init $mu_init_args; then
 	had_errors=true
 fi
 {{- end }}
@@ -28,6 +38,9 @@ echo "Call mu index..."
 if ! mu index; then
 	had_errors=true
 fi
+{{- else }}
+echo "Skip mu init: email is empty"
+{{- end }}
 
 if [ "$had_errors" = true ]; then
 	exit 1

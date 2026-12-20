@@ -40,4 +40,4 @@ edit:
 	chezmoi edit
 
 verify:
-	./scripts/verify.sh
+	sh ./scripts/verify.sh

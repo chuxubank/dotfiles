@@ -1,5 +1,15 @@
 {{ if not (eq .host_env "ci") -}}
 #!/bin/zsh
 echo "{{ template "time/floor-time" 14400 }} 󰯁 Pull password"
-pass git pull
+if [[ ! -d ${PASSWORD_STORE_DIR:-$HOME/.password-store} ]]; then
+    echo "Password store is absent; skipping pull."
+    exit 0
+fi
+if ! pass git pull; then
+    if [[ {{ .host_env | quote }} == cloud ]]; then
+        print -u2 -- "Could not pull password store; continuing"
+        exit 0
+    fi
+    exit 1
+fi
 {{ end -}}

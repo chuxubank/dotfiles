@@ -2,7 +2,7 @@
 set -eu
 
 echo "{{ includeTemplate "time/date" . | trim }} 󰯁 Refresh LLM models"
-export PASSWORD_STORE_DIR={{ joinPath .chezmoi.homeDir .path.personal.pass | quote }}
+export PASSWORD_STORE_DIR={{ joinPath .chezmoi.homeDir .path.personal.pass | includeTemplate "path/slash" | quote }}
 # Best effort: a failed refresh keeps the previous cache and only warns.
 # The day stamp above reruns this script daily, and exiting non-zero here
 # would abort the rest of chezmoi apply over a stale catalog.
@@ -140,7 +140,7 @@ refresh_models() {
   case "$auth_mode" in
     none) ;;
     bearer|query:*)
-      if ! token=$({{ joinPath .chezmoi.homeDir "bin" "pass-field" | quote }} "$pass_path" "$pass_field"); then
+      if ! token=$({{ joinPath .chezmoi.homeDir "bin" "pass-field" | includeTemplate "path/slash" | quote }} "$pass_path" "$pass_field"); then
         return 1
       fi
       ;;
@@ -205,7 +205,7 @@ refresh_models() {
 if ! refresh_models \
   {{ $providerName | quote }} \
   {{ $cacheKey | quote }} \
-  {{ joinPath $.chezmoi.homeDir (index $.path.cache $cacheKey) | quote }} \
+  {{ joinPath $.chezmoi.homeDir (index $.path.cache $cacheKey) | includeTemplate "path/slash" | quote }} \
   {{ $endpoint.url | quote }} \
   {{ $endpoint.auth_mode | quote }} \
   {{ index $endpointInput "type" | quote }}{{ if $authPath }} "{{ $authPath }}"{{ end }}{{ if hasKey $cache "auth_field" }} "{{ $cache.auth_field }}"{{ end }}; then

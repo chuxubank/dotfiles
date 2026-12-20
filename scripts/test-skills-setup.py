@@ -79,8 +79,10 @@ with tempfile.TemporaryDirectory() as tmp:
     sandbox = Path(tmp)
     bins = sandbox / render("{{ .path.tool.bun }}").strip() / "bin"
     bins.mkdir(parents=True)
-    for name in ("jq", "mktemp", "rm", "mv", "cat", "sed", "mkdir"):
-        (bins / name).symlink_to(shutil.which(name))
+    for name in ("jq", "mktemp", "rm", "mv", "cat", "sed", "mkdir", "node", "uname"):
+        found = shutil.which(name)
+        if found:
+            (bins / name).symlink_to(found)
     stub = bins / "skills"
     stub.write_text(
         """#!/usr/bin/env python3

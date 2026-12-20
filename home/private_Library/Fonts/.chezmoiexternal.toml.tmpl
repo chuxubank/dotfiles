@@ -8,5 +8,22 @@
 ["PengliWenKai-Regular.ttf"]
     type = "file"
     url = "{{ (gitHubLatestReleaseAssetURL "lxgw/Pengli" "PengliWenKai-Regular.ttf") }}"
+
+{{- /* Homebrew font-eb-garamond still points at a Bitbucket URL that returns
+       410. The upstream GitHub nightly zip is the remaining official archive. */ -}}
+{{- range $font := list
+    "EBGaramond08-Italic.otf"
+    "EBGaramond08-Regular.otf"
+    "EBGaramond12-AllSC.otf"
+    "EBGaramond12-Italic.otf"
+    "EBGaramond12-Regular.otf"
+    "EBGaramondSC08-Regular.otf"
+    "EBGaramondSC12-Regular.otf" }}
+[{{ $font | quote }}]
+    type = "archive-file"
+    url = "https://github.com/georgd/EB-Garamond/releases/download/nightly/EBGaramond.zip"
+    path = {{ $font | quote }}
+    refreshPeriod = "168h"
+{{- end }}
 {{- end }}
 {{- end }}

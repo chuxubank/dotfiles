@@ -20,6 +20,7 @@ environment:
       path:
         - home: [bin]
         - home: [.local, bin]
+        - home: [.local, node, bin]
 
     - tool: bun
       variables:

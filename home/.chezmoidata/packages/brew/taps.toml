@@ -9,13 +9,11 @@ taps = [
   { name = "deb-sig/tap", trusted = { formula = "double-entry-generator" } },
   { name = "dev-tonholo/svg-to-compose", trusted = { formula = "s2c" }, owner = "s2c" },
   { name = "diygod/tap", trusted = { cask = "pinky" }, owner = "pinky" },
-  "jimeh/emacs-builds",
   { name = "Jarvis322/tap", trusted = { cask = "sysdata" } },
   { name = "lycorp-jp/tap", trusted = { formula = "sim-use" }, owner = "sim-use" },
   # Shared by herdrm and tokens. No owner: herdr is off, and that switch
   # must not drop the tap tokens needs. CI installs neither package.
   { name = "owo-network/brew", trusted = { cask = "herdrm", formula = "tokens" }, when.disabled.host_env = ["ci"] },
-  "railwaycat/emacsmacport",
   { name = "sikarugir-app/sikarugir", trusted = { cask = "sikarugir" }, when.enabled = { host_env = ["personal"], roles = ["game"] } },
   { name = "stablyai/orca", trusted = { cask = "orca" }, owner = "orca" },
   { name = "termio-sh/tap", trusted = { cask = "termio" }, owner = "termio" },

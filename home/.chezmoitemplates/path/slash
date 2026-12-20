@@ -1,0 +1,2 @@
+{{- /* path/slash — Rewrite Windows backslashes so POSIX shells keep the path. */ -}}
+{{- . | replace "\\" "/" -}}

@@ -230,7 +230,7 @@
   {{- if and (not $baseURL) (hasKey $prov "public_domain") -}}
     {{- $domainSpec := $prov.public_domain -}}
     {{- $domain := includeTemplate "safe/pass" (dict "path" $domainSpec.path "field" $domainSpec.field "host_env" $ctx.host_env) | trim -}}
-    {{- if and (not $domain) (ne $ctx.host_env "ci") (ne (env "CI") "true") (ne (env "CI") "1") (ne (env "GITHUB_ACTIONS") "true") -}}
+    {{- if and (not $domain) (ne $ctx.host_env "ci") (ne $ctx.host_env "cloud") (ne (env "CI") "true") (ne (env "CI") "1") (ne (env "GITHUB_ACTIONS") "true") -}}
       {{- fail (printf "magpie: pass %s field %s is empty" $domainSpec.path $domainSpec.field) -}}
     {{- end -}}
     {{- if $domain -}}

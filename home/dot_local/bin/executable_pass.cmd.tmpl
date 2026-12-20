@@ -1,5 +1,6 @@
 {{- if eq .chezmoi.os "windows" -}}
+{{- $home := includeTemplate "path/slash" .chezmoi.homeDir -}}
 @echo off
-set "HOME={{ .chezmoi.homeDir }}"
-C:\msys64\usr\bin\bash.exe -lc "export HOME=/c/Users/{{ .chezmoi.username }} PASSWORD_STORE_DIR=/c/Users/{{ .chezmoi.username }}/.password-store; pass %*"
+set "HOME={{ $home }}"
+C:\msys64\usr\bin\bash.exe -lc "export HOME=$(cygpath -u {{ $home | quote }}) PASSWORD_STORE_DIR=$(cygpath -u {{ printf "%s/.password-store" $home | quote }}); pass %*"
 {{- end -}}

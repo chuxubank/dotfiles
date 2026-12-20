@@ -68,7 +68,7 @@
 {{- range $path := sortAlpha (values $.path.workspace) -}}
   {{- $root := joinPath $.chezmoi.homeDir $path -}}
   {{- if and (stat $root) (lookPath "fd") -}}
-    {{- $dirs := output "fd" "--hidden" "--no-ignore" "--min-depth" "1" "--max-depth" "1" "--type" "d" "--absolute-path" "--format" "{}" "." $root -}}
+    {{- $dirs := output "fd" "--hidden" "--no-ignore" "--min-depth" "1" "--max-depth" "1" "--type" "d" "--absolute-path" "." $root -}}
     {{- range $dir := splitList "\n" ($dirs | trim) -}}
       {{- if and $dir (stat (joinPath $dir ".git")) -}}
         {{- $trusted = append $trusted $dir -}}

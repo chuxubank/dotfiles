@@ -26,7 +26,8 @@ if [ ! -s "$SDKMAN_INIT" ]; then
         print -u2 -- "Could not remove incomplete sdkman directory: $SDKMAN_DIR"
         exit 1
     fi
-    if ! curl -fsSL "https://get.sdkman.io?rcupdate=false" | bash; then
+    # The installer requires Bash 4+. macOS /bin/bash is 3.2; this script is zsh.
+    if ! curl -fsSL "https://get.sdkman.io?rcupdate=false" | zsh; then
         print -u2 -- "Could not install sdkman"
         exit 1
     fi

@@ -34,8 +34,7 @@ def write_trash(path):
     path.write_text(
         f"#!{sys.executable}\n"
         "import sys\nfrom pathlib import Path\n"
-        "assert sys.argv[1] == '--'\n"
-        "p = Path(sys.argv[2])\n"
+        "p = Path(sys.argv[1])\n"
         "dest = Path.home() / 'Trash'\n"
         "dest.mkdir(exist_ok=True)\n"
         "p.rename(dest / p.name)\n"
@@ -128,8 +127,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 "with open(os.environ['TRASH_LOG'], 'a') as f: f.write(json.dumps(sys.argv[1:]) + '\\n')\n"
                 "if os.environ['CASE'] == 'trash-failed': sys.exit(9)\n"
                 "if os.environ['CASE'] == 'trash-partial': sys.exit(0)\n"
-                "assert sys.argv[1] == '--'\n"
-                "p = Path(sys.argv[2])\n"
+                "p = Path(sys.argv[1])\n"
                 "dest = Path.home() / 'Trash'\n"
                 "dest.mkdir(exist_ok=True)\n"
                 "p.rename(dest / p.name)\n"
@@ -161,7 +159,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert (home / "Trash/owned/skill").is_symlink()
                 assert (home / "Trash/fixture").is_symlink()
                 calls = [json.loads(line) for line in log.read_text().splitlines()]
-                assert calls == [["--", str(owned)], ["--", str(other_launcher)]]
+                assert calls == [[str(owned)], [str(other_launcher)]]
             previous = log.read_text() if log.exists() else ""
             subprocess.run(["/bin/sh", str(script)], env=env, check=True, capture_output=True)
             assert (log.read_text() if log.exists() else "") == previous

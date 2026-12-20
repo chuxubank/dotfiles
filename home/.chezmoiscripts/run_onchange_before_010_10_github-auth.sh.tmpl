@@ -3,6 +3,8 @@
 
 echo "󰯁 Authenticate GitHub"
 
+{{ includeTemplate "script/windows-path" . }}
+
 if gh auth status >/dev/null 2>&1; then
     echo "✅ Already logged in to GitHub."
 else

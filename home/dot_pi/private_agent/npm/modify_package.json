@@ -16,11 +16,21 @@
     {{- $trusted = append $trusted $name -}}
   {{- end -}}
 {{- end -}}
-{{- $trusted = $trusted | uniq -}}
+{{- $trusted = $trusted | uniq | sortAlpha -}}
+{{- $input := trim (dig "stdin" "" .chezmoi) -}}
+{{- $current := dict -}}
+{{- if $input -}}
+  {{- $current = fromJson $input -}}
+{{- end -}}
+{{- $existing := dig "trustedDependencies" (list) $current | uniq | sortAlpha -}}
+{{- if and $input (eq ($existing | toJson) ($trusted | toJson)) -}}
+{{ $input }}
+{{- else -}}
 {{- includeTemplate "config/merge" (dict
   "format" "json"
-  "input" (dig "stdin" "" .chezmoi)
+  "input" $input
   "managed" (dict
     "trustedDependencies" $trusted
   )
 ) -}}
+{{- end -}}

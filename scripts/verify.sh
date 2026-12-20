@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
 
+# Windows Python defaults to the ANSI code page, and Git/MSYS checkouts can
+# leave CR on rendered path lists.
+export PYTHONUTF8=1
+export PYTHONIOENCODING=utf-8
+
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 CHEZMOI_SOURCE=${CHEZMOI_SOURCE:-$ROOT}
 if ! SOURCE=$(CDPATH='' cd -- "$CHEZMOI_SOURCE" && pwd -P); then
@@ -281,6 +286,8 @@ check_shell_batch() {
 	[ -s "$list" ] || return 0
 	set --
 	while IFS='	' read -r src file; do
+		src=$(printf '%s' "$src" | tr -d '\r')
+		file=$(printf '%s' "$file" | tr -d '\r')
 		if ! "$interp" -n "$file"; then
 			echo "verify: $interp -n failed: $src" >&2
 			mark_syntax_failed
@@ -322,6 +329,7 @@ PY
 	fi
 	set --
 	while IFS='	' read -r _src file; do
+		file=$(printf '%s' "$file" | tr -d '\r')
 		set -- "$@" "$file"
 	done <"$list"
 	if ! ruff check --quiet --no-cache --select E9,F63,F7,F82 "$@"; then
@@ -526,6 +534,9 @@ if manifest.is_file():
         if first is None:
             continue
         if not first.startswith("#!"):
+            # PowerShell and cmd helpers are invoked by extension, not shebang.
+            if tmpl.endswith((".ps1.tmpl", ".ps1", ".cmd.tmpl", ".cmd")):
+                continue
             print(f"verify: executable template has no shebang: {tmpl}", file=sys.stderr)
             failed = True
             continue

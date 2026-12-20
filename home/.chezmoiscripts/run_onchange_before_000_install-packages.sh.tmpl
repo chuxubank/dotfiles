@@ -109,6 +109,16 @@ if ! command -v fd >/dev/null 2>&1; then
 	fi
 fi
 
+# Ubuntu apt has no starship package, and cloud/ci Linux does not install
+# Homebrew. Keep an existing binary; otherwise use the upstream installer.
+if ! command -v starship >/dev/null 2>&1; then
+	mkdir -p "$HOME/.local/bin"
+	if ! curl -fsSL https://starship.rs/install.sh | sh -s -- --yes --bin-dir "$HOME/.local/bin"; then
+		echo "Could not install starship" >&2
+		had_errors=true
+	fi
+fi
+
 {{ else if lookPath "pacman" }}
 _desired='{{ template "package/lines" (dict "ctx" . "path" (list "pacman" "core")) }}
 {{ template "package/lines" (dict "ctx" . "path" (list "pacman" "extra")) }}'
