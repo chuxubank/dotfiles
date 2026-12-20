@@ -154,7 +154,14 @@ reconcile_skills() {
   done
 
   if [[ $mode == snapshot ]]; then
-    result=$(skills add "$source" --global --yes --json "${skill_args[@]}" --agent "${agents[@]}") || return 1
+    # `--json` moves the human-readable progress output to stderr, while the
+    # JSON result stays on stdout. Color follows stdout in the CLI, so force it
+    # only when stderr is the terminal that will display the progress output.
+    if [[ -t 2 ]]; then
+      result=$(FORCE_COLOR=1 skills add "$source" --global --yes --json "${skill_args[@]}" --agent "${agents[@]}") || return 1
+    else
+      result=$(NO_COLOR=1 skills add "$source" --global --yes --json "${skill_args[@]}" --agent "${agents[@]}") || return 1
+    fi
     snapshot_names=$(jq -er '
       if type == "array" and length > 0 and all(.[]; .status == "installed" and (.path | type == "string" and length > 0))
       then .[].path | split("/")[-1]
