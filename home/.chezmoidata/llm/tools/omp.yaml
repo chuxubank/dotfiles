@@ -7,10 +7,6 @@ llm:
         - iv-codex/${gpt.sol}
         - iv-cc/${claude.opus}
         - magpie/grok/${grok}-build-fast
-        - cursor/${grok}-500k-fast
-        - xai-oauth/${grok}
-        - openai-codex/${gpt.sol}
-        - cursor/${claude.opus}-1m
       reasoning_effort: auto
       # IV first, personal subscriptions next; see docs/llm/model-roles.md.
       default_models:
