@@ -14,37 +14,26 @@ llm:
       reasoning_effort: auto
       # IV first, personal subscriptions next; see docs/llm/model-roles.md.
       default_models:
-        # Fable requires the default-token alias; the cc group rejects it.
+        plan:
+          - iv-codex/${gpt.astra}:xhigh
+          - magpie/auto/${gpt.astra}:high
         slow:
-          - iv-anthropic/${claude.fable}:high
-          - magpie/cursor/${claude.opus}@300k
-          - cursor/${claude.opus}:medium
+          - iv-codex/${gpt.astra}:high
+          - magpie/auto/${gpt.astra}:medium
+        task:
+          - iv-codex/${gpt.terra}:medium
+          - magpie/grok/${grok}-build-fast
+        # Different family from the sol primary.
+        advisor:
+          - iv-cc/${claude.sonnet}:medium
+          - magpie/cursor/${muse.ember}@300k
         smol:
           - iv-codex/${gpt.luna}:medium
-          - magpie/grok/${grok}-build-fast
           - magpie/cursor/composer-2.5
-          - cursor/composer-2.5-fast
-          - xai-oauth/${grok}:medium
-        task:
-          - iv-codex/${gpt.sol}:medium
-          - magpie/grok/${grok}-build-fast
-          - xai-oauth/${grok}:high
-        advisor:
-          - iv-cc/${claude.sonnet}
-          - magpie/grok/${grok}-build-fast
-          - magpie/cursor/composer-2.5
-          - cursor/composer-2.5
-        # IV takes the small open-weight model. Personal entries only lower effort.
         tiny:
           - iv/${qwen}
           - iv-codex/${gpt.luna}:low
-          - magpie/codex/${gpt.luna}:low
           - magpie/grok/${grok}:low
-          - xai-oauth/${grok}:low
-        plan:
-          - iv-cc/${claude.opus}:xhigh
-          - magpie/grok/${grok}-build-fast
-          - cursor/${claude.opus}-1m:high
         # Unset roles use native fallbacks; see docs/llm/model-roles.md.
       # Bundled model aliases. null means the agent names no model.
       # Thinking stays in the bundled frontmatter.
