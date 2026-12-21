@@ -46,7 +46,7 @@ llm:
           - magpie/grok/${grok}-build-fast
           - cursor/${claude.opus}-1m:high
         # Unset roles use native fallbacks; see docs/llm/model-roles.md.
-      # Provider-pinned family selectors. Floors live in llm.model_floors.
+      # Provider-pinned family selectors. Versions come from llm.models.
       # Every role target must remain inside the generated pattern.
       enabled_models:
         - iv-cc/claude-opus-*

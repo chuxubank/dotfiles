@@ -1,0 +1,32 @@
+{{- /* llm/model-release — Split one upstream id into a line release.
+       Input: id. Output: JSON {prefix, major, minor, line}, or {} when the
+       id has no version. @window and :variant tails are not part of the
+       release. A hyphen minor is one or two digits and is not a size
+       (35b) or a date (YYYYMMDD). */ -}}
+{{- $id := index (splitList ":" (index (splitList "@" (last (splitList "/" (toString .id)))) 0)) 0 -}}
+{{- $prefix := regexFind "^[^0-9]*" $id -}}
+{{- $rest := trimPrefix $prefix $id -}}
+{{- $majorStr := regexFind "^[0-9]+" $rest -}}
+{{- if $majorStr -}}
+  {{- $rest = trimPrefix $majorStr $rest -}}
+  {{- $minor := 0 -}}
+  {{- $dot := regexFind "^\\.[0-9]+" $rest -}}
+  {{- if $dot -}}
+    {{- $minor = atoi (trimPrefix "." $dot) -}}
+    {{- $rest = trimPrefix $dot $rest -}}
+  {{- else -}}
+    {{- $hyphen := regexFind "^-[0-9]{1,2}([^0-9A-Za-z]|$)" $rest -}}
+    {{- if $hyphen -}}
+      {{- $minorDigits := regexFind "[0-9]+" $hyphen -}}
+      {{- $minor = atoi $minorDigits -}}
+      {{- $rest = trimPrefix (printf "-%s" $minorDigits) $rest -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $date := regexFind "^-[0-9]{8}([^0-9]|$)" $rest -}}
+  {{- if $date -}}
+    {{- $rest = trimPrefix (regexFind "^-[0-9]{8}" $date) $rest -}}
+  {{- end -}}
+  {{- dict "prefix" $prefix "major" (atoi $majorStr) "minor" $minor "line" $rest | toJson -}}
+{{- else -}}
+  {{- dict | toJson -}}
+{{- end -}}

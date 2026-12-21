@@ -14,7 +14,7 @@ llm:
         - openai-codex/${gpt.sol}
         - cursor/${claude.opus}@1m
       reasoning_effort: high
-      # Family selectors. The minimum release is llm.model_floors.
+      # Family selectors. The minimum release is the llm.models line.
       # Unprefixed families keep every provider copy in the picker.
       # Fable and the open-weight families are pinned: another alias
       # cannot serve them, or an unprefixed glob warns when that alias is off.

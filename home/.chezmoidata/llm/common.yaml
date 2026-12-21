@@ -3,8 +3,10 @@ llm:
   # ── Shared model ids ────────────────────────────────────────────────
   # A one-id family is ${family}; a split family is ${family.line}.
   # llm/tool-config expands either form before provider selection.
-  # Keep provider aliases in each tool config. A line's value is its latest id.
-  # Do not suffix a family or a line with _primary.
+  # Keep provider aliases in each tool config. A line's value is its latest id,
+  # and that line is the picker floor. Several lines on one stem use the oldest.
+  # A fetched catalog drops an older id of that line. Do not suffix a family
+  # or a line with _primary.
   models:
     gpt:
       astra: gpt-6.3-astra
@@ -16,9 +18,22 @@ llm:
       opus: claude-opus-5-5
       sonnet: claude-sonnet-5-5
       haiku: claude-haiku-5-5
+    gemini:
+      argon: gemini-4-argon
+      carbon: gemini-4-carbon
+      helium: gemini-4-helium
+      hydrogen: gemini-4-hydrogen
+      neon: gemini-4-neon
     grok: grok-4.7
     deepseek: deepseek-v4.1-flash
     qwen: qwen4-35b-a3b
+    glm: glm-5.4
+    kimi: kimi-k3.1-pro
+    composer: composer-2.5
+    muse:
+      spark: muse-spark-1.3
+      ember: muse-ember-1.1
+      wonder: muse-wonder-1.0
 
   # Anthropic ids that reject thinking.type=enabled plus a token budget.
   # Projected only onto anthropic-messages rows: OMP sets thinking.mode,
@@ -28,42 +43,6 @@ llm:
     - claude-opus-5-5
     - claude-sonnet-5
     - claude-sonnet-5-5
-
-  # Minimum release for each family in an agent picker. Tool and provider
-  # globs only choose the family and provider; digits on those globs are not
-  # a second floor. A bare major includes its codename form. The rule is in
-  # docs/llm/providers.md.
-  model_floors:
-    - stem: gpt-
-      min: "6"
-    - stem: claude-opus-
-      min: "5"
-      seps: [".", "-"]
-    - stem: claude-sonnet-
-      min: "5"
-      seps: [".", "-"]
-    - stem: claude-fable-
-      min: "5"
-    - stem: grok-
-      min: "4.7"
-    - stem: qwen
-      min: "3.8"
-    - stem: gemini-
-      min: "3.8"
-    - stem: deepseek-v
-      min: "4.1"
-    - stem: glm-
-      min: "5.3"
-    - stem: kimi-k
-      min: "3"
-    - stem: composer-
-      min: "2.5"
-    - stem: muse-spark-
-      min: "1.3"
-    - stem: muse-ember-
-      min: "1"
-    - stem: muse-wonder-
-      min: "1"
 
   # One rule is a percent of the window, a free reserve, or the used-token
   # count where compaction starts. match is tested against provider/id.
@@ -147,8 +126,8 @@ llm:
   providers:
     iv:
       name: IV
-      # Catalog ids can contain slashes. `**` admits every model_floors
-      # family at or above its minimum, not the unfiltered catalog.
+      # Catalog ids can contain slashes. `**` admits every llm.models line
+      # at or above its oldest current release, not the unfiltered catalog.
       enabled_models: ["**"]
       data_set: models-dev
       base_url: "http://llm.invalley.co"
@@ -198,7 +177,7 @@ llm:
     cursor:
       name: Cursor
       # Family selectors, appended as `<alias>/<glob>`. Versions come from
-      # model_floors. Cursor does not serve GPT. `default` is not a family.
+      # the llm.models line. Cursor does not serve GPT. `default` is not a family.
       enabled_models:
         - claude-opus-*
         - claude-sonnet-*
@@ -312,7 +291,7 @@ llm:
     # The model list is GET /v1/models, cached like the other OpenAI
     # catalogs. A missing cache is fetched at render; the daily refresh
     # rewrites it. Codex does not read that list. Model ids are
-    # vendor/model. `**` expands through model_floors, and the generated
+    # vendor/model. `**` expands through llm.models lines, and the generated
     # pattern keeps a `**` so the vendor segment still matches.
     magpie:
       name: Magpie

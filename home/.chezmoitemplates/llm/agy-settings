@@ -16,7 +16,13 @@
       {{- range $id, $name := $ep.models -}}{{- $_ := set $source $id (dict "name" $name) -}}{{- end -}}
     {{- end -}}
   {{- else -}}
-    {{- $source = includeTemplate "llm/fetch-models" (merge (dict "metadata" true) $ep) | fromJson -}}
+    {{- $fetched := includeTemplate "llm/fetch-models" (merge (dict "metadata" true) $ep) | fromJson -}}
+    {{- $source = dict -}}
+    {{- range $id, $card := $fetched -}}
+      {{- if ne (includeTemplate "llm/model-below" (dict "id" $id "models" $.llm.models) | trim) "true" -}}
+        {{- $_ := set $source $id $card -}}
+      {{- end -}}
+    {{- end -}}
   {{- end -}}
   {{- $customModels := dict -}}
   {{- range $id, $card := $source -}}

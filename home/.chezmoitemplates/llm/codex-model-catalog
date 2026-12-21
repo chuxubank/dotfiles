@@ -122,6 +122,9 @@
   {{- end -}}
 
   {{- range $id, $sourceModel := $sourceModels -}}
+    {{- if eq (includeTemplate "llm/model-below" (dict "id" $id "models" $.llm.models) | trim) "true" -}}
+      {{- continue -}}
+    {{- end -}}
     {{- $model := $sourceModel -}}
     {{- if and (hasKey $metadata $id) (eq (kindOf (index $metadata $id)) "map") -}}
       {{- $model = mergeOverwrite (deepCopy $sourceModel) (deepCopy (index $metadata $id)) -}}
