@@ -46,6 +46,14 @@ llm:
           - magpie/grok/${grok}-build-fast
           - cursor/${claude.opus}-1m:high
         # Unset roles use native fallbacks; see docs/llm/model-roles.md.
+      # Bundled model aliases. null means the agent names no model.
+      # Thinking stays in the bundled frontmatter.
+      agent_models:
+        scout: "@smol"
+        sonic: "@smol"
+        reviewer: "@slow"
+        task: "@task"
+        security-reviewer: null
       # Provider-pinned family selectors. Versions come from llm.models.
       # Every role target must remain inside the generated pattern.
       enabled_models:

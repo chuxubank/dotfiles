@@ -14,15 +14,14 @@
   {{- $_ := set $roles $role $model -}}
 {{- end -}}
 
-{{- /* Per-agent model overrides are role aliases, not model ids: they
-       re-resolve per host through modelRoles, so IV gets the aggressive pick
-       and personal hosts fall back to the subscription entry without a second
-       table here. Unlisted agents keep @task. */ -}}
-{{- $agentModels := dict
-  "scout" "@smol"
-  "sonic" "@smol"
-  "security-reviewer" "@slow"
--}}
+{{- /* A null model stays out of the override map, so that agent keeps the
+       session model. Thinking level stays on the bundled frontmatter. */ -}}
+{{- $agentModels := dict -}}
+{{- range $name, $model := default dict (index $cfg "agent_models") -}}
+  {{- if $model -}}
+    {{- $_ := set $agentModels $name $model -}}
+  {{- end -}}
+{{- end -}}
 
 {{- $disabledProviders := list
   "claude"
@@ -129,7 +128,6 @@
     "maxConcurrency" 3
     "maxRecursionDepth" 2
     "showResolvedModelBadge" true
-    "agentModelOverrides" $agentModels
     "isolation" (dict
       "enabled" true
       "apply" true
@@ -145,6 +143,6 @@
   "format" "yaml"
   "input" (dig "stdin" "" .chezmoi)
   "managed" $managed
-  "replace" (dict "modelRoles" $roles "isolation.backend" "auto" "compaction.modelThresholds" $thresholds)
+  "replace" (dict "modelRoles" $roles "task.agentModelOverrides" $agentModels "isolation.backend" "auto" "compaction.modelThresholds" $thresholds)
   "remove" (list "task.isolation.mode")
 ) -}}

@@ -10,6 +10,8 @@
          reasoning_effort — string (if set)
          default_models — map of role -> model id (if set); a role may list
                           candidates and the first selectable one wins
+         agent_models — map of agent -> role alias, copied as written; null
+                        stays null and means the agent names no model
          cycle_order — role names for the model switcher (if set)
          enabled_models — model patterns for the selection pool (if set)
          path_models — withPathModels only: supported directory references mapped to resolved ids
@@ -544,6 +546,10 @@
     {{- $_ := set $roles $role $picked -}}
   {{- end -}}
   {{- $_ := set $result "default_models" $roles -}}
+{{- end -}}
+
+{{- if hasKey $toolCfg "agent_models" -}}
+  {{- $_ := set $result "agent_models" $toolCfg.agent_models -}}
 {{- end -}}
 
 {{- toJson $result -}}
