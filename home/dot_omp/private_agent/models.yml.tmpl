@@ -9,4 +9,21 @@
        and `anthropic` names stay free. IV is gated in llm.providers; on
        other hosts this file is empty. */ -}}
 {{- $providers := includeTemplate "llm/custom-providers" (merge (dict "tool" "omp") .) | fromJson -}}
+{{- /* The shared projector stamps thinking.mode=effort. Adaptive ids live in
+       llm.adaptive_thinking; only this file writes OMP's thinking.mode. */ -}}
+{{- $adaptive := default (list) (index .llm "adaptive_thinking") -}}
+{{- range $alias, $p := $providers -}}
+  {{- if not (hasKey $p "models") -}}{{- continue -}}{{- end -}}
+  {{- $models := list -}}
+  {{- $touched := false -}}
+  {{- range $m := $p.models -}}
+    {{- if and (eq $m.api "anthropic-messages") (has $m.id $adaptive) -}}
+      {{- $thinking := mergeOverwrite (default dict (index $m "thinking")) (dict "mode" "anthropic-adaptive") -}}
+      {{- $m = mergeOverwrite (deepCopy $m) (dict "thinking" $thinking) -}}
+      {{- $touched = true -}}
+    {{- end -}}
+    {{- $models = append $models $m -}}
+  {{- end -}}
+  {{- if $touched -}}{{- $_ := set $p "models" $models -}}{{- end -}}
+{{- end -}}
 {{ dict "providers" $providers | toYaml }}

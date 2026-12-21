@@ -1,5 +1,4 @@
 {
-  "toolDescriptionMode": "compact",
   "inlineToolDisplay": "rich",
   "asyncByDefault": false,
   "maxSubagentSpawnsPerSession": 24,

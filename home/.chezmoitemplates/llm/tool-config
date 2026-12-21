@@ -10,6 +10,8 @@
          reasoning_effort — string (if set)
          default_models — map of role -> model id (if set); a role may list
                           candidates and the first selectable one wins
+         agent_models — map of agent -> role alias, copied as written; null
+                        stays null and means the agent names no model
          cycle_order — role names for the model switcher (if set)
          enabled_models — model patterns for the selection pool (if set)
          path_models — withPathModels only: supported directory references mapped to resolved ids
@@ -60,7 +62,8 @@
        openai-completions. Later entries substitute when a client rejects
        that primary. An alias type pins the protocol and is not renegotiated.
        A provider's `enabled_models` globs are appended as <alias>/<glob>.
-       llm/floor-models then raises family globs to llm.model_floors.
+       llm/picker-floors turns llm.models lines into floors. llm/floor-models
+       rewrites the globs. Digits on a glob are not a second floor.
           Sets:   provider_sets: [iv]             — aliases from llm.provider_sets;
                                                     a same-named `providers`
                                                     entry is deep-merged on top
@@ -428,7 +431,11 @@
     {{- $cacheFile := default "" (index $resolved "cache_file") -}}
     {{- if and $resolved.base_url $cacheFile (exec "test" "-s" $cacheFile) -}}
       {{- $fetched := includeTemplate "llm/fetch-models" (dict "type" (index $resolved "type") "base_url" (index $resolved "base_url") "cache_file" $cacheFile "name" $alias "auth_key" "") | fromJson -}}
-      {{- range $id, $_ := $fetched -}}{{- $_ := set $ids $id true -}}{{- end -}}
+      {{- range $id, $_ := $fetched -}}
+        {{- if ne (includeTemplate "llm/model-below" (dict "id" $id "models" $modelAliases) | trim) "true" -}}
+          {{- $_ := set $ids $id true -}}
+        {{- end -}}
+      {{- end -}}
       {{- $_ := set $modelLists $alias $ids -}}
     {{- end -}}
   {{- end -}}
@@ -476,8 +483,12 @@
       {{- $enabledModels = append $enabledModels $resolved -}}
     {{- end -}}
   {{- end -}}
-  {{- if index .llm "model_floors" -}}
-    {{- $enabledModels = includeTemplate "llm/floor-models" (dict "patterns" $enabledModels "floors" (index .llm "model_floors")) | fromJson -}}
+  {{- $floorSrc := default (list) (index .llm "model_floors") -}}
+  {{- if or $floorSrc $modelAliases -}}
+    {{- $floors := includeTemplate "llm/picker-floors" (dict "floors" $floorSrc "models" $modelAliases) | fromJson -}}
+    {{- if $floors -}}
+      {{- $enabledModels = includeTemplate "llm/floor-models" (dict "patterns" $enabledModels "floors" $floors) | fromJson -}}
+    {{- end -}}
   {{- end -}}
   {{- $_ := set $result "enabled_models" $enabledModels -}}
 {{- end }}
@@ -535,6 +546,10 @@
     {{- $_ := set $roles $role $picked -}}
   {{- end -}}
   {{- $_ := set $result "default_models" $roles -}}
+{{- end -}}
+
+{{- if hasKey $toolCfg "agent_models" -}}
+  {{- $_ := set $result "agent_models" $toolCfg.agent_models -}}
 {{- end -}}
 
 {{- toJson $result -}}

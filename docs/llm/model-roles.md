@@ -138,9 +138,12 @@ and effort. Image inspection can fall through from the vision role to the
 default role and active model, checking image support at each step. Commit
 work can use the active model without a separate assignment.
 
-Per-agent overrides use role aliases rather than model ids. This reuses the
-same host selection instead of introducing another model table. Their mapping
-and the model-cycle order belong to `modify_config.yml`.
+`agent_models` in `home/.chezmoidata/llm/tools/omp.yaml` repeats the bundled
+frontmatter model aliases. A null entry means that agent names no model and
+follows the session model; the renderer omits it from
+`task.agentModelOverrides`. Thinking level stays on the bundled frontmatter.
+Named aliases still resolve through `modelRoles`. The model-cycle order
+belongs to `modify_config.yml`.
 
 ## Changing a selection
 
@@ -152,8 +155,8 @@ and the model-cycle order belong to `modify_config.yml`.
   [ADR 0005](../adr/0005-llm-provider-aliases.md) and
   [ADR 0010](../adr/0010-iv-codex-iv-cc.md).
 - Keep selected models and role targets covered by `enabled_models`.
-  Name the family and provider there. The minimum release is
-  `llm.model_floors`; see [Provider resolution](providers.md).
+  Name the family and provider there. The minimum release is the `llm.models`
+  line; see [Provider resolution](providers.md).
 - Treat effort, context and Fast variants as provider-specific. Do not copy
   another client's SKU spelling or catalog window without checking its adapter.
   Catalog ownership is described in

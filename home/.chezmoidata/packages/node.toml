@@ -12,7 +12,6 @@ global = [
   "graphql-language-service-cli",
   "prettier",
   "pyright",
-  "skills",
   "typescript-language-server",
   { name = "trash-cli", when.enabled.os = ["darwin", "linux", "windows"] },
   "vscode-json-languageserver",

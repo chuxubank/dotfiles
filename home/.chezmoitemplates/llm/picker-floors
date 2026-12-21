@@ -1,0 +1,41 @@
+{{- /* llm/picker-floors — Families the picker may admit.
+       One floor per llm.models prefix, at the oldest current line. A minor
+       keeps both "." and "-" so claude-sonnet-5-5 and claude-sonnet-5.5 match.
+       An extra floor is kept only when its stem is not already a line. Several
+       lines on one prefix stay one glob; older ids of one line are dropped
+       later by llm/model-below. Input: floors, models. Output: floors JSON.
+       Prefix order is sorted so the ** union does not follow map iteration. */ -}}
+{{- $byPrefix := dict -}}
+{{- range $key, $value := default dict .models -}}
+  {{- $ids := list -}}
+  {{- if eq (kindOf $value) "string" -}}
+    {{- $ids = list $value -}}
+  {{- else if eq (kindOf $value) "map" -}}
+    {{- range $line, $pinId := $value -}}{{- $ids = append $ids $pinId -}}{{- end -}}
+  {{- end -}}
+  {{- range $pinId := $ids -}}
+    {{- $pin := includeTemplate "llm/model-release" (dict "id" $pinId) | fromJson -}}
+    {{- if hasKey $pin "prefix" -}}
+      {{- $cur := index $byPrefix $pin.prefix -}}
+      {{- if or (not $cur) (lt (int $pin.major) (int $cur.major)) (and (eq (int $pin.major) (int $cur.major)) (lt (int $pin.minor) (int $cur.minor))) -}}
+        {{- $_ := set $byPrefix $pin.prefix $pin -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $out := list -}}
+{{- range $prefix := keys $byPrefix | sortAlpha -}}
+  {{- $pin := index $byPrefix $prefix -}}
+  {{- $floor := dict "stem" $prefix "min" (printf "%d" (int $pin.major)) -}}
+  {{- if gt (int $pin.minor) 0 -}}
+    {{- $_ := set $floor "min" (printf "%d.%d" (int $pin.major) (int $pin.minor)) -}}
+    {{- $_ := set $floor "seps" (list "." "-") -}}
+  {{- end -}}
+  {{- $out = append $out $floor -}}
+{{- end -}}
+{{- range $floor := default (list) (index . "floors") -}}
+  {{- if not (hasKey $byPrefix $floor.stem) -}}
+    {{- $out = append $out $floor -}}
+  {{- end -}}
+{{- end -}}
+{{- $out | toJson -}}

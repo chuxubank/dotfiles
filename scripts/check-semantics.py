@@ -163,5 +163,34 @@ def check_plugin_managers():
     print("ok plugin manager semantics")
 
 
+def check_skills():
+    scope = "skills semantics"
+    tools = data["tools"]
+    agents = data["skills"].get("agents", [])
+    seen_names = set()
+    seen_dirs = set()
+    for entry in agents:
+        if not isinstance(entry, dict):
+            fail(scope, f"agent entry must be an object with name and dir: {entry!r}")
+        name = entry.get("name", "")
+        rel_dir = entry.get("dir", "")
+        owner = entry.get("owner") or name
+        if owner not in tools:
+            fail(scope, f"agent {name!r} references unknown tool {owner!r}")
+        if name in seen_names:
+            fail(scope, f"duplicate agent {name!r}")
+        seen_names.add(name)
+        if not rel_dir or rel_dir.startswith("/") or ".." in PurePath(rel_dir).parts:
+            fail(scope, f"agent {name!r} has invalid home-relative dir {rel_dir!r}")
+        norm_dir = PurePath(rel_dir).as_posix()
+        if norm_dir == ".agents/skills":
+            fail(scope, f"agent {name!r} must use a dedicated dir, not shared .agents/skills")
+        if norm_dir in seen_dirs:
+            fail(scope, f"agent {name!r} shares dir {norm_dir!r} with another agent")
+        seen_dirs.add(norm_dir)
+    print("ok skills semantics")
+
+
 check_integrations()
 check_plugin_managers()
+check_skills()

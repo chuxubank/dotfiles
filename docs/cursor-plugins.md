@@ -27,7 +27,7 @@ is not made by this installation. This is not the marketplace id
 `pstack@cursor-plugins`. The local directory is the upstream `pstack/` tree
 from the same repository. Claude Code enables `pstack@cursor-plugins` from
 the `cursor/plugins` marketplace; its commands are prefixed, so `/poteto-mode`
-is `/pstack:poteto-mode`. The skills manager in
-`home/.chezmoidata/skills/providers.yaml` installs that harness-neutral mirror
-only for agents its `when` allows. It skips Cursor and Claude Code so those
-copies do not overlap.
+is `/pstack:poteto-mode`. `skills-sync` links the harness-neutral mirror from
+`home/.chezmoidata/skills/providers.yaml` only into the dedicated global
+directories of agents its `when` allows, skipping Cursor, Claude Code, and
+Antigravity CLI so those copies do not overlap.

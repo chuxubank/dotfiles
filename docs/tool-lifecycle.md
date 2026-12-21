@@ -54,14 +54,30 @@ readers and CLI stubs. Validation must not configure real accounts.
 
 ## Local skill snapshots
 
-Rex embeds its skill in the CLI. The skills installer asks Rex to export it
-into a cached project using its hook-free OpenCode target, then distributes
-that snapshot to the enabled agents. Claude Code and Codex load Rex session
-context through their hook files.
+`skills-sync` stores fetched skills in `~/.local/share/skills-store` (a private
+store no agent scans) and links each skill only into the dedicated global
+directory declared for each allowed agent in
+`home/.chezmoidata/skills/agents.yaml`. Removing a skill from an agent's `when`
+filter unlinks it from that agent on the next apply without touching other
+agents or unmanaged directories.
+
+Rex embeds its skill in the CLI. `skills-sync` asks Rex to export it into a
+cached project using its hook-free OpenCode target, then copies that snapshot
+into the private store and links it to the enabled agents. Claude Code and
+Codex load Rex session context through their hook files.
 
 ### Xcode skill snapshots
 
-The native Xcode plugin is declared for Codex and Claude Code. The remaining agents, including Antigravity CLI, use the Xcode provider in `home/.chezmoidata/skills/providers.yaml`, which follows the active Xcode selected by `xcrun`. Its resolved export path is part of the rendered `setup-skills` script: after switching or upgrading Xcode, the next apply reruns `skills add` even for skills already installed. Local snapshots do not go through `skills update`. If the export is unavailable, including when its skills directory contains no SKILL.md, the previous snapshots are kept. The normal agent enablement rules still apply; enabling another configured agent changes the rendered install targets.
+The native Xcode plugin is declared for Codex and Claude Code. The remaining
+agents, including Antigravity CLI, use the Xcode provider in
+`home/.chezmoidata/skills/providers.yaml`, which follows the active Xcode
+selected by `xcrun`. Its resolved export path is part of the rendered
+`skills-sync` manifest (and therefore the `setup-skills` onchange hash): after
+switching or upgrading Xcode, the next apply refreshes the Xcode snapshot and
+prunes retired skills. If the export is unavailable, including when its skills
+directory contains no `SKILL.md`, the previous snapshot is kept while other
+cleanup still runs. Enabling or disabling a configured agent updates the
+rendered manifest and reconciles its links.
 
 Skills are copied by the CLI into local agent storage, not into this repository. Codex and Claude Code use native marketplaces. Claude Code's declaration lives in `home/.chezmoidata/plugins/claude-code.yaml`. After enabling Claude Code and applying the configuration, install the Xcode plugin once with `claude plugin install xcode-integration@xcode` and approve the displayed `xcrun` command. Claude Code owns its installation and cache under `~/.claude/plugins/` and rechecks the approved source each session. Claude Code gets Xcode MCP from the plugin's `.mcp.json`; other clients use `home/.chezmoidata/mcp.yaml`.
 

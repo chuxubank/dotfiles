@@ -69,6 +69,9 @@
     {{- else -}}
       {{- $discovered = includeTemplate "llm/fetch-models" (merge (dict "metadata" true) $ep) | fromJson -}}
       {{- range $id, $model := $discovered -}}
+        {{- if eq (includeTemplate "llm/model-below" (dict "id" $id "models" $.llm.models) | trim) "true" -}}
+          {{- continue -}}
+        {{- end -}}
         {{- $_ := set $source $id (default $id (index $model "name")) -}}
       {{- end -}}
     {{- end -}}

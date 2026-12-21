@@ -1,368 +1,408 @@
 #!/usr/bin/env python3
-"""Check skills reconciliation and the update shortcut without touching live installs."""
+"""Check skills-sync reconciliation, manifest rendering, and the update shortcut offline."""
 
+import http.server
 import json
 import os
 import shutil
+import socketserver
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 from _testlib import capture, context_overlay
 from _testlib import render as render_template
 
 root = Path(sys.argv[1]).resolve()
-
-providers = [
-    {"name": "direct", "source": "fixture/direct"},
-    {
-        "name": "nested",
-        "source": "fixture/repo/plugins/deep/skills",
-        "full_depth": True,
-    },
-    {"name": ["*", "category-*", "category-a"], "source": "fixture/repo/categories"},
-    {"name": "download", "source": "https://fixture.invalid/SKILL.md"},
-    {"name": "*", "except": ["tdd"], "source": "fixture/pstack"},
-]
-fixture_prefix = (
-    '{{- $_ := set . "skills" (dict "agents" (list "fixture-agent") '
-    '"provider_groups" (dict "test" ('
-    + json.dumps(json.dumps(providers))
-    + " | fromJson))) -}}"
-    '{{- $_ := set .tools "fixture-owner" (dict) -}}'
-)
-
-
-def render(source, prefix=fixture_prefix):
-    return render_template(root, source, prefix=prefix)
-
-
+skills_sync = root / "home/bin/executable_skills-sync"
 setup_template = (
     root / "home/.chezmoiscripts/run_onchange_after_200_setup-skills.sh.tmpl"
 ).read_text()
-setup = render(setup_template)
-assert "\nskills() {" not in setup
+manifest_template = (
+    root / "home/dot_config/skills-sync/manifest.json.tmpl"
+).read_text()
 
 
-def render_windows():
-    stub_dir = Path(tempfile.mkdtemp())
-    powershell = stub_dir / "powershell.exe"
-    powershell.write_text("#!/bin/sh\nprintf '%s\n' '2026 W47'\n")
-    powershell.chmod(0o755)
-    result = capture(
-        root,
-        ["execute-template"],
-        stdin='{{- $_ := set .chezmoi "os" "windows" -}}' + setup_template,
-        env={"PATH": str(stub_dir) + os.pathsep + os.environ.get("PATH", "")},
-    )
-    shutil.rmtree(stub_dir)
-    if result.returncode != 0:
-        raise AssertionError(result.stderr)
-    return result.stdout
+def render(source, prefix=""):
+    return render_template(root, source, prefix=prefix)
 
 
-windows_setup = render_windows()
-assert "\nskills() {" in windows_setup
-assert "skills/bin/cli.mjs" in windows_setup
-subprocess.run([shutil.which("zsh"), "-n"], input=windows_setup, text=True, check=True)
+# 1. Live manifest & setup script render cleanly; pstack excludes agy/cursor/claude-code.
+live_manifest = json.loads(render(manifest_template))
+assert live_manifest["store"] == ".local/share/skills-store"
+agent_dirs = {a["name"]: a["dir"] for a in live_manifest["agents"]}
+assert ".agents/skills" not in agent_dirs.values(), agent_dirs
+assert agent_dirs["antigravity-cli"] == ".gemini/config/skills"
+pstack_rows = [
+    p for p in live_manifest["providers"] if p["source"] == "backnotprop/pstack"
+]
+if pstack_rows:
+    pstack_agents = set(pstack_rows[0]["agents"])
+    assert not (pstack_agents & {"claude-code", "cursor", "antigravity-cli"}), pstack_agents
+
+live_setup = render(setup_template)
+subprocess.run([shutil.which("zsh"), "-n"], input=live_setup, text=True, check=True)
+
 zshrc = render((root / "home/dot_zshrc.tmpl").read_text())
-# Execute only this alias, never the rest of the user's shell initialization.
 shortcut = next(
     (line for line in zshrc.splitlines() if line.startswith("alias ups=")), None
 )
-assert shortcut, (
-    "ups must delegate update selection to the CLI rather than parsing its private lock"
-)
+assert shortcut == 'alias ups="skills-sync update"', shortcut
+
+
+def make_skill(parent: Path, folder: str, name: str | None = None, body: str = "body") -> Path:
+    d = parent / folder
+    d.mkdir(parents=True, exist_ok=True)
+    header = f"---\nname: {name or folder}\ndescription: test\n---\n{body}\n"
+    (d / "SKILL.md").write_text(header, encoding="utf-8")
+    return d
+
+
+def start_http_fixture(web_root: Path):
+    class QuietHandler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(web_root), **kwargs)
+
+        def log_message(self, format, *args):  # noqa: A002
+            pass
+
+    server = socketserver.TCPServer(("127.0.0.1", 0), QuietHandler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, f"http://127.0.0.1:{port}"
+
 
 with tempfile.TemporaryDirectory() as tmp:
     sandbox = Path(tmp)
-    bins = sandbox / render("{{ .path.tool.bun }}").strip() / "bin"
-    bins.mkdir(parents=True)
-    for name in ("jq", "mktemp", "rm", "mv", "cat", "sed", "mkdir", "node", "uname"):
-        found = shutil.which(name)
-        if found:
-            (bins / name).symlink_to(found)
-    stub = bins / "skills"
-    stub.write_text(
-        """#!/usr/bin/env python3
-import json
-import os
-import sys
+    home = sandbox / "home"
+    home.mkdir()
+    bins = home / "bin"
+    bins.mkdir()
+    installed_sync = bins / "skills-sync"
+    shutil.copy2(skills_sync, installed_sync)
+    installed_sync.chmod(0o755)
 
-args = sys.argv[1:]
-with open(os.environ["MOCK_LOG"], "a") as log:
-    log.write(json.dumps(args) + "\\n")
-names = ["direct", "nested", "category-a", "category-b", "download", "alpha", "external", "undeclared"]
-mode = os.environ.get("MOCK_MODE", "ok")
-if args[0] == "list":
-    if mode == "inventory-failure":
-        sys.exit(8)
-    if mode in ("missing", "install-failure"):
-        names.remove("nested")
-    if mode == "missing-category":
-        names.remove("category-b")
-    if mode == "missing-alpha":
-        names.remove("alpha")
-    if mode == "invalid-agent" and "--agent" in args:
-        print("{}")
-    else:
-        entries = [{"path": "/fixture/" + name} for name in names] + [{"path": None}]
-        if mode == "rex":
-            entries.append({"path": "/fixture/rex", "sourceType": "local"})
-        if mode.startswith("xcode"):
-            for name in ("apple-current", "apple-retired"):
-                entries.append({"path": "/fixture/" + name, "sourceType": "local",
-                                "sourceUrl": "/Users/fixture/Library/Developer/Xcode/CodingAssistant/ExportedPlugins/old/codex/skills"})
-        print(json.dumps(entries))
-elif args[0] == "add" and "--list" in args:
-    if mode == "resolve-failure":
-        sys.exit(9)
-    if "fixture/pstack" in args:
-        if mode != "all-excluded":
-            print("│    alpha")
-        print("│    tdd")
-    else:
-        print("│    category-a\\n│    category-b")
-elif args[0] == "add":
-    if mode in ("install-failure", "xcode-add-failure"):
-        sys.exit(10)
-    if "--json" in args:
-        entries = [{"status": "installed", "path": "/fixture/" + name}
-                   for name in (["rex"] if mode == "rex" else ["apple-current", "apple-new"])]
-        if mode == "xcode-partial":
-            entries[-1] = {"status": "skipped", "name": "apple-new"}
-        if mode != "xcode-no-output":
-            print(json.dumps([] if mode == "xcode-empty" else entries))
-elif args[0] == "update":
-    sys.exit(int(os.environ.get("MOCK_UPDATE_STATUS", "0")))
-elif args[0] != "remove":
-    raise AssertionError(args)
-""".replace("#!/usr/bin/env python3", "#!" + sys.executable)
+    # Local skill sources simulating direct, nested full_depth, wildcard+except, and HTTP.
+    src_direct = sandbox / "src-direct"
+    make_skill(src_direct, "direct")
+
+    src_nested = sandbox / "src-nested"
+    make_skill(src_nested / "deep" / "sub", "nested")
+
+    src_pstack = sandbox / "src-pstack"
+    make_skill(src_pstack / "skills", "alpha")
+    make_skill(src_pstack / "skills", "tdd")
+
+    src_categories = sandbox / "src-categories"
+    make_skill(src_categories / "skills", "category-a")
+    make_skill(src_categories / "skills", "category-b")
+
+    web_root = sandbox / "web"
+    (web_root / "direct").mkdir(parents=True)
+    (web_root / "direct" / "SKILL.md").write_text(
+        "---\nname: download\ndescription: direct url\n---\nv1\n", encoding="utf-8"
     )
-    stub.chmod(0o755)
-    script = sandbox / "setup.zsh"
-    script.write_text(setup)
-    subprocess.run(["zsh", "-n", str(script)], check=True)
-    log = sandbox / "calls.jsonl"
-    env = {"HOME": str(sandbox), "PATH": str(bins), "MOCK_LOG": str(log)}
-    # Declare an externally installed skill through the real external resolver.
-    # Fixture injection is local to this rendered script.
-    script.write_text(
-        render(
-            '{{- $_ := set .skills "external" (list (dict "name" "external" "owner" "fixture-owner")) -}}'
-            + (
-                root
-                / "home/.chezmoiscripts/run_onchange_after_200_setup-skills.sh.tmpl"
-            ).read_text()
+    wk_dir = web_root / "wk" / ".well-known" / "skills"
+    (wk_dir / "sentry-test" / "references").mkdir(parents=True)
+    (wk_dir / "index.json").write_text(
+        json.dumps(
+            {
+                "skills": [
+                    {
+                        "name": "sentry-test",
+                        "files": ["SKILL.md", "references/cli.md"],
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    (wk_dir / "sentry-test" / "SKILL.md").write_text(
+        "---\nname: sentry-test\ndescription: wk\n---\nwk-v1\n", encoding="utf-8"
+    )
+    (wk_dir / "sentry-test" / "references" / "cli.md").write_text(
+        "ref-v1\n", encoding="utf-8"
+    )
+
+    server, base_url = start_http_fixture(web_root)
+    try:
+        env = {
+            **os.environ,
+            "HOME": str(home),
+            "XDG_STATE_HOME": str(home / ".local" / "state"),
+            "PATH": str(bins) + os.pathsep + os.environ.get("PATH", ""),
+        }
+
+        def run_sync(*args, manifest_obj=None, check_path=None):
+            mpath = check_path or (home / ".config" / "skills-sync" / "manifest.json")
+            if manifest_obj is not None:
+                mpath.parent.mkdir(parents=True, exist_ok=True)
+                mpath.write_text(json.dumps(manifest_obj), encoding="utf-8")
+            return subprocess.run(
+                [sys.executable, str(installed_sync), *args, "--manifest", str(mpath)],
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+        # Seed legacy vercel-labs/skills state and unmanaged paths to test migration safety.
+        legacy_agents_skills = home / ".agents" / "skills"
+        make_skill(legacy_agents_skills, "legacy-old")
+        make_skill(legacy_agents_skills, "external-keep")
+        legacy_lock = home / ".local" / "state" / "skills" / ".skill-lock.json"
+        legacy_lock.parent.mkdir(parents=True, exist_ok=True)
+        legacy_lock.write_text(
+            json.dumps({"skills": {"legacy-old": {}, "external-keep": {}}}),
+            encoding="utf-8",
         )
-    )
+        dir_a = home / ".agent-a" / "skills"
+        dir_b = home / ".agent-b" / "skills"
+        dir_off = home / ".agent-off" / "skills"
+        dir_a.mkdir(parents=True)
+        dir_off.mkdir(parents=True)
+        os.symlink(os.path.relpath(legacy_agents_skills / "legacy-old", dir_a), dir_a / "legacy-old")
+        os.symlink(os.path.relpath(legacy_agents_skills / "external-keep", dir_a), dir_a / "external-keep")
+        make_skill(dir_a, "user-local-dir")
 
-    def run(mode="ok", update_status="0"):
-        log.unlink(missing_ok=True)
-        result = subprocess.run(
-            [shutil.which("zsh"), "-f", str(script)],
-            env={**env, "MOCK_MODE": mode, "MOCK_UPDATE_STATUS": update_status},
-            text=True,
-            capture_output=True,
-            check=False,
+        base_manifest = {
+            "store": ".local/share/skills-store",
+            "agents": [
+                {"name": "agent-a", "dir": ".agent-a/skills", "enabled": True},
+                {"name": "agent-b", "dir": ".agent-b/skills", "enabled": True},
+                {"name": "agent-off", "dir": ".agent-off/skills", "enabled": False},
+            ],
+            "external": ["external-keep"],
+            "providers": [
+                {
+                    "source": str(src_direct),
+                    "patterns": ["direct"],
+                    "except": [],
+                    "full_depth": False,
+                    "agents": ["agent-a", "agent-b"],
+                },
+                {
+                    "source": str(src_nested),
+                    "patterns": ["nested"],
+                    "except": [],
+                    "full_depth": True,
+                    "agents": ["agent-a"],
+                },
+                {
+                    "source": str(src_pstack),
+                    "patterns": ["*"],
+                    "except": ["tdd"],
+                    "full_depth": False,
+                    "agents": ["agent-b"],
+                },
+                {
+                    "source": str(src_categories),
+                    "patterns": ["*", "category-*", "category-a"],
+                    "except": [],
+                    "full_depth": False,
+                    "agents": ["agent-a"],
+                },
+                {
+                    "source": f"{base_url}/direct/SKILL.md",
+                    "patterns": ["download"],
+                    "except": [],
+                    "full_depth": False,
+                    "agents": ["agent-a"],
+                },
+                {
+                    "source": f"{base_url}/wk",
+                    "patterns": ["sentry-test"],
+                    "except": [],
+                    "full_depth": False,
+                    "agents": ["agent-a"],
+                },
+            ],
+        }
+
+        res = run_sync("apply", "--update", manifest_obj=base_manifest)
+        assert res.returncode == 0, res.stderr
+
+        # Per-agent isolation: agent-a does NOT get alpha; agent-b gets ONLY direct + alpha.
+        assert (dir_a / "direct").is_symlink()
+        assert (dir_a / "nested").is_symlink()
+        assert (dir_a / "category-a").is_symlink()
+        assert (dir_a / "category-b").is_symlink()
+        assert (dir_a / "download" / "SKILL.md").read_text().strip().endswith("v1")
+        assert (dir_a / "sentry-test" / "references" / "cli.md").read_text().strip() == "ref-v1"
+        assert not (dir_a / "alpha").exists()
+        assert not (dir_a / "tdd").exists()
+
+        assert (dir_b / "direct").is_symlink()
+        assert (dir_b / "alpha").is_symlink()
+        assert not (dir_b / "tdd").exists()
+        assert not (dir_b / "nested").exists()
+
+        # Legacy vercel-labs/skills entries cleaned; external and user-local dirs preserved.
+        assert not (dir_a / "legacy-old").exists() and not (dir_a / "legacy-old").is_symlink()
+        assert not (legacy_agents_skills / "legacy-old").exists()
+        assert (dir_a / "external-keep").is_symlink()
+        assert (legacy_agents_skills / "external-keep").is_dir()
+        assert (dir_a / "user-local-dir").is_dir() and not (dir_a / "user-local-dir").is_symlink()
+        # No managed skills leaked into ~/.agents/skills.
+        assert not (legacy_agents_skills / "alpha").exists()
+        assert not (legacy_agents_skills / "direct").exists()
+
+        # Disabling a skill for one agent removes ONLY that agent's symlink.
+        narrowed = json.loads(json.dumps(base_manifest))
+        narrowed["providers"][0]["agents"] = ["agent-b"]  # remove direct from agent-a
+        res = run_sync("apply", manifest_obj=narrowed)
+        assert res.returncode == 0, res.stderr
+        assert not (dir_a / "direct").exists() and not (dir_a / "direct").is_symlink()
+        assert (dir_b / "direct").is_symlink()
+
+        # Disabling an agent entirely cleans its managed symlinks without deleting unmanaged files.
+        disabled_b = json.loads(json.dumps(narrowed))
+        disabled_b["agents"][1]["enabled"] = False
+        res = run_sync("apply", manifest_obj=disabled_b)
+        assert res.returncode == 0, res.stderr
+        assert not (dir_b / "direct").exists()
+        assert not (dir_b / "alpha").exists()
+
+        # Restore base_manifest and test all-excluded removes alpha.
+        res = run_sync("apply", manifest_obj=base_manifest)
+        assert res.returncode == 0, res.stderr
+        assert (dir_b / "alpha").is_symlink()
+
+        all_excl = json.loads(json.dumps(base_manifest))
+        all_excl["providers"][2]["except"] = ["alpha", "tdd"]
+        res = run_sync("apply", manifest_obj=all_excl)
+        assert res.returncode == 0, res.stderr
+        assert not (dir_b / "alpha").exists()
+
+        # Failure guard: a failing provider must return nonzero and skip all cleanup.
+        res = run_sync("apply", manifest_obj=base_manifest)
+        assert res.returncode == 0, res.stderr
+        broken = json.loads(json.dumps(base_manifest))
+        broken["providers"].append(
+            {
+                "source": str(sandbox / "does-not-exist"),
+                "patterns": ["missing"],
+                "except": [],
+                "full_depth": False,
+                "agents": ["agent-a"],
+            }
         )
-        calls = [json.loads(line) for line in log.read_text().splitlines()]
-        return result, calls
+        broken["providers"][0]["agents"] = []  # would normally unlink direct
+        res = run_sync("apply", manifest_obj=broken)
+        assert res.returncode != 0
+        assert (dir_a / "direct").is_symlink(), "cleanup must not run on provider failure"
 
-    result, calls = run()
-    assert result.returncode == 0, result.stderr
-    expected = [
-        "update",
-        "-g",
-        "-y",
-        "direct",
-        "nested",
-        "category-a",
-        "category-b",
-        "download",
-        "alpha",
-    ]
-    assert expected in calls, calls
-    assert ["remove", "undeclared", "-g", "--yes"] in calls, calls
-    assert not any(call[0] == "remove" and "external" in call for call in calls), calls
-    assert not any(call[0] == "add" and "--list" not in call for call in calls), calls
-    assert not any("tdd" in call for call in calls), calls
-
-    result, calls = run("missing-alpha")
-    assert result.returncode == 0, result.stderr
-    assert [call for call in calls if call[0] == "add" and "--list" not in call] == [
-        ["add", "fixture/pstack", "--global", "--yes", "--skill", "alpha", "--agent", "fixture-agent"]
-    ], calls
-
-    result, calls = run("all-excluded")
-    assert result.returncode == 0, result.stderr
-    assert not any(call[0] == "add" and "--list" not in call for call in calls), calls
-    assert [call for call in calls if call[0] == "update"] == [
-        [name for name in expected if name != "alpha"]
-    ], calls
-    assert ["remove", "alpha", "-g", "--yes"] in calls, calls
-
-    result, calls = run("missing")
-    assert result.returncode == 0, result.stderr
-    assert [
-        "add",
-        "fixture/repo/plugins/deep/skills",
-        "--global",
-        "--yes",
-        "--full-depth",
-        "--skill",
-        "nested",
-        "--agent",
-        "fixture-agent",
-    ] in calls, calls
-    result, calls = run("missing-category")
-    assert result.returncode == 0, result.stderr
-    assert [
-        "add",
-        "fixture/repo/categories",
-        "--global",
-        "--yes",
-        "--skill",
-        "category-a",
-        "--skill",
-        "category-b",
-        "--agent",
-        "fixture-agent",
-    ] in calls, calls
-    assert expected in calls, "overlapping selectors must not duplicate update names"
-    assert sum(call[0] == "list" and "--agent" in call for call in calls) == 1, calls
-    for mode in (
-        "inventory-failure",
-        "resolve-failure",
-        "install-failure",
-        "invalid-agent",
-    ):
-        result, calls = run(mode)
-        assert result.returncode != 0, (mode, result.stderr)
-        assert not any(call[0] == "remove" for call in calls), calls
-    result, calls = run(update_status="7")
-    assert result.returncode != 0, result.stderr
-    result, calls = run()
-    assert result.returncode == 0 and expected in calls, "update failure must retry"
-    script.write_text(
-        render(
-            '{{- $_ := set .skills "provider_groups" (dict) -}}'
-            + (
-                root
-                / "home/.chezmoiscripts/run_onchange_after_200_setup-skills.sh.tmpl"
-            ).read_text()
+        # Selective update (`ups <skill>`): updates only matching skill, rejects unknown name.
+        (web_root / "direct" / "SKILL.md").write_text(
+            "---\nname: download\ndescription: direct url\n---\nv2\n", encoding="utf-8"
         )
-    )
-    result, calls = run()
-    assert result.returncode == 0, result.stderr
-    assert not any(call[0] == "update" for call in calls), (
-        "empty selection must not update everything"
-    )
+        (wk_dir / "sentry-test" / "references" / "cli.md").write_text("ref-v2\n", encoding="utf-8")
+        res = run_sync("update", "download", manifest_obj=base_manifest)
+        assert res.returncode == 0, res.stderr
+        assert (dir_a / "download" / "SKILL.md").read_text().strip().endswith("v2")
+        assert (dir_a / "sentry-test" / "references" / "cli.md").read_text().strip() == "ref-v1"
 
-    # Use the repository's actual Xcode provider with a stubbed export path.
-    xcrun = bins / "xcrun"
-    xcrun.write_text(
-        '#!/bin/sh\n[ "$*" = "agent plugin path --plugin-format codex" ] && '
-        '[ -n "$MOCK_XCODE_PLUGIN" ] && printf "%s\\n" "$MOCK_XCODE_PLUGIN"\n'
-    )
-    xcrun.chmod(0o755)
-    xcode_prefix = (
-        '{{- $_ := set .chezmoi "os" "darwin" -}}'
-        '{{- $_ := set .skills "provider_groups" (pick .skills.provider_groups "00-xcode") -}}'
-        '{{- $_ := set .skills "agents" (list "pi" "fixture-agent") -}}'
-        '{{- $_ := set .tools "pi" (dict) -}}'
-    )
+        res = run_sync("update", "nonexistent-skill", manifest_obj=base_manifest)
+        assert res.returncode != 0
 
-    def render_xcode(plugin):
-        result = capture(
-            root, ["execute-template"], stdin=xcode_prefix + setup_template,
-            env={"PATH": str(bins) + os.pathsep + os.environ["PATH"],
-                 "MOCK_XCODE_PLUGIN": str(plugin)},
+        # `list --json --agent` reports only that agent's managed skills.
+        res = run_sync("list", "--agent", "agent-b", "--json", manifest_obj=base_manifest)
+        assert res.returncode == 0, res.stderr
+        listed = json.loads(res.stdout)
+        assert listed[0]["skills"] == ["alpha", "direct"], listed
+
+        # Xcode snapshot provider via actual template rendering & onchange hash check.
+        xcrun = bins / "xcrun"
+        xcrun.write_text(
+            '#!/bin/sh\n[ "$*" = "agent plugin path --plugin-format codex" ] && '
+            '[ -n "$MOCK_XCODE_PLUGIN" ] && printf "%s\\n" "$MOCK_XCODE_PLUGIN"\n',
+            encoding="utf-8",
         )
-        assert result.returncode == 0, result.stderr
-        return result.stdout
+        xcrun.chmod(0o755)
+        xcode_prefix = (
+            '{{- $_ := set .chezmoi "os" "darwin" -}}'
+            '{{- $_ := set .skills "provider_groups" (pick .skills.provider_groups "00-xcode") -}}'
+            '{{- $_ := set .skills "agents" (list (dict "name" "pi" "dir" ".pi-test/skills")) -}}'
+            '{{- $_ := set .tools "pi" (dict) -}}'
+        )
 
-    old = sandbox / "Exported Plugins" / "old" / "codex"
-    new = sandbox / "Exported Plugins" / "new" / "codex"
-    for plugin in (old, new):
-        skill = plugin / "skills" / "apple-current"
-        skill.mkdir(parents=True)
-        (skill / "SKILL.md").write_text("---\nname: apple-current\n---\n")
-    old_script = render_xcode(old)
-    new_script = render_xcode(new)
-    assert old_script != new_script, "Xcode build switch must trigger run_onchange"
-    assert new_script == render_xcode(new), "same export must render identically"
-    script.write_text(new_script)
-    subprocess.run(["zsh", "-n", str(script)], check=True)
+        def render_xcode(tmpl, plugin):
+            result = capture(
+                root,
+                ["execute-template"],
+                stdin=xcode_prefix + tmpl,
+                env={
+                    "PATH": str(bins) + os.pathsep + os.environ.get("PATH", ""),
+                    "MOCK_XCODE_PLUGIN": str(plugin),
+                },
+            )
+            assert result.returncode == 0, result.stderr
+            return result.stdout
 
-    for mode in ("xcode-add-failure", "xcode-partial", "xcode-empty", "xcode-no-output"):
-        result, calls = run(mode)
-        assert result.returncode != 0, (mode, result.stderr)
-        assert not any(call[0] == "remove" for call in calls), calls
-    result, calls = run("xcode")
-    assert result.returncode == 0, result.stderr
-    assert [call for call in calls if call[0] == "add"] == [
-        ["add", str(new / "skills"), "--global", "--yes", "--json",
-         "--skill", "*", "--agent", "pi", "fixture-agent"]
-    ], calls
-    assert not any(call[:2] == ["remove", "apple-current"] for call in calls), calls
-    assert ["remove", "apple-retired", "-g", "--yes"] in calls, calls
-    assert not any(call[0] == "update" for call in calls), calls
+        old_xc = sandbox / "Exported Plugins" / "old" / "codex"
+        new_xc = sandbox / "Exported Plugins" / "new" / "codex"
+        make_skill(old_xc / "skills", "apple-current")
+        make_skill(old_xc / "skills", "apple-retired")
+        make_skill(new_xc / "skills", "apple-current")
+        make_skill(new_xc / "skills", "apple-new")
 
-    unavailable = render_xcode("")
-    script.write_text(unavailable)
-    result, calls = run("xcode")
-    assert result.returncode == 0, result.stderr
-    assert not any(call[0] == "add" or call[1] in ("apple-current", "apple-retired")
-                   for call in calls), calls
-    assert ["remove", "undeclared", "-g", "--yes"] in calls, calls
+        old_setup = render_xcode(setup_template, old_xc)
+        new_setup = render_xcode(setup_template, new_xc)
+        assert old_setup != new_setup, "Xcode build switch must trigger run_onchange"
+        assert new_setup == render_xcode(setup_template, new_xc)
 
-    bare = sandbox / "Exported Plugins" / "bare" / "codex"
-    (bare / "skills").mkdir(parents=True)
-    assert render_xcode(bare) == unavailable, "skill-less export must keep installed snapshots"
+        pi_dir = home / ".pi-test" / "skills"
+        res = run_sync("apply", manifest_obj=json.loads(render_xcode(manifest_template, old_xc)))
+        assert res.returncode == 0, res.stderr
+        assert (pi_dir / "apple-current").is_symlink()
+        assert (pi_dir / "apple-retired").is_symlink()
 
-    # Export Rex's embedded skill through the OpenCode-only project path.
-    rex_prefix = (
-        '{{- $group := list -}}{{- range includeTemplate "skills/providers" . | fromJson -}}'
-        '{{- if eq .source "rex://skill" -}}{{- $group = append $group . -}}{{- end -}}{{- end -}}'
-        '{{- $_ := set .skills "provider_groups" (dict "local" $group) -}}'
-        '{{- $_ := set .skills "agents" (list "amp") -}}'
-        '{{- $_ := set .tools "amp" (dict) -}}{{- $_ := set .tools "rex" (dict) -}}'
-    )
-    rex = bins / "rex"
-    rex.write_text(
-        "#!/bin/sh\n"
-        "[ \"$*\" = \"--autostart=false skill setup --project --agent opencode\" ] || exit 9\n"
-        "mkdir -p .agents/skills/rex\n"
-        "printf '%s\n' 'embedded rex skill' > .agents/skills/rex/SKILL.md\n"
-    )
-    rex.chmod(0o755)
-    for enabled in (True, False):
-        gate = "" if enabled else '{{- $_ := set .tools "rex" (dict "when" (dict "enabled" false)) -}}'
-        result = capture(root, ["execute-template"], stdin=rex_prefix + gate + setup_template)
-        assert result.returncode == 0, result.stderr
-        script.write_text(result.stdout)
-        result, calls = run("rex")
-        assert result.returncode == 0, result.stderr
-        installs = [call for call in calls if call[0] == "add"]
-        expected = ["add", str(sandbox / ".cache/rex/skill-export/.agents/skills/rex"),
-                    "--global", "--yes", "--json", "--skill", "rex", "--agent", "amp"]
-        assert installs == ([expected] if enabled else []), calls
-        assert (["remove", "rex", "-g", "--yes"] in calls) != enabled
-        assert not any(call[0] == "update" for call in calls)
-    # Alias forwards scope, selected names and exit status without interpreting locks.
-    short_script = sandbox / "shortcut.zsh"
-    short_script.write_text(shortcut + "\nups nested\n")
-    log.unlink()
-    result = subprocess.run(
-        [shutil.which("zsh"), "-f", str(short_script)],
-        env={**env, "MOCK_UPDATE_STATUS": "7"},
-        capture_output=True,
-        check=False,
-    )
-    assert result.returncode == 7, result.stderr
-    assert json.loads(log.read_text()) == ["update", "-g", "-y", "nested"]
+        res = run_sync("apply", manifest_obj=json.loads(render_xcode(manifest_template, new_xc)))
+        assert res.returncode == 0, res.stderr
+        assert (pi_dir / "apple-current").is_symlink()
+        assert (pi_dir / "apple-new").is_symlink()
+        assert not (pi_dir / "apple-retired").exists()
+
+        # Unavailable or skill-less Xcode export keeps previous snapshot intact.
+        bare_xc = sandbox / "Exported Plugins" / "bare" / "codex"
+        (bare_xc / "skills").mkdir(parents=True)
+        assert render_xcode(setup_template, bare_xc) == render_xcode(setup_template, "")
+        res = run_sync("apply", manifest_obj=json.loads(render_xcode(manifest_template, "")))
+        assert res.returncode == 0, res.stderr
+        assert (pi_dir / "apple-current").is_symlink()
+        assert (pi_dir / "apple-new").is_symlink()
+
+        # Rex embedded snapshot export: enabled links it, disabled cleans it up.
+        rex_bin = bins / "rex"
+        rex_bin.write_text(
+            "#!/bin/sh\n"
+            '[ "$*" = "--autostart=false skill setup --project --agent opencode" ] || exit 9\n'
+            "mkdir -p .agents/skills/rex\n"
+            "printf '%s\\n' '---' 'name: rex' '---' 'embedded' > .agents/skills/rex/SKILL.md\n",
+            encoding="utf-8",
+        )
+        rex_bin.chmod(0o755)
+        rex_prefix = (
+            '{{- $group := list -}}{{- range includeTemplate "skills/providers" . | fromJson -}}'
+            '{{- if eq .source "rex://skill" -}}{{- $group = append $group . -}}{{- end -}}{{- end -}}'
+            '{{- $_ := set .skills "provider_groups" (dict "local" $group) -}}'
+            '{{- $_ := set .skills "agents" (list (dict "name" "amp" "dir" ".amp-test/skills")) -}}'
+            '{{- $_ := set .tools "amp" (dict) -}}{{- $_ := set .tools "rex" (dict) -}}'
+        )
+        amp_dir = home / ".amp-test" / "skills"
+        for enabled in (True, False):
+            gate = "" if enabled else '{{- $_ := set .tools "rex" (dict "when" (dict "enabled" false)) -}}'
+            m = json.loads(render(manifest_template, prefix=rex_prefix + gate))
+            res = run_sync("apply", manifest_obj=m)
+            assert res.returncode == 0, res.stderr
+            assert (amp_dir / "rex").is_symlink() == enabled
+            assert (home / ".local/share/skills-store/snapshots/rex").exists() == enabled
+    finally:
+        server.shutdown()
+        server.server_close()
 
 # Reusing a switch must preserve each provider's own agent conditions.
 conditions = {"enabled": {"tool": ["custom-slug"]}}
@@ -398,5 +438,5 @@ result = capture(root, ["execute-template"], stdin=prefix + resolve)
 assert result.returncode and 'unknown tool "missing"' in result.stderr
 
 print(
-    "ok skills: nested/URL/wildcard updates, Xcode snapshots, shared owners, cleanup guards, retry and shortcut"
+    "ok skills: private store, per-agent isolation, legacy cleanup, snapshots, selective update and contracts"
 )
