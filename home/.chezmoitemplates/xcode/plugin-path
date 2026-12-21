@@ -1,7 +1,23 @@
-{{- /* xcrun may exist with only Command Line Tools or an older Xcode. */ -}}
+{{- /* xcrun may exist with only Command Line Tools or an older Xcode.
+       agent plugin path can launch Xcode and wait with no timeout of its own. */ -}}
 {{- $format := dig "format" "codex" . -}}
 {{- if and (eq .chezmoi.os "darwin") (lookPath "xcrun") -}}
-  {{- $path := output "sh" "-c" `xcrun agent plugin path --plugin-format "$1" 2>/dev/null || true` "sh" $format | trim -}}
+  {{- $path := output "sh" "-c" `
+xcrun agent plugin path --plugin-format "$1" 2>/dev/null &
+pid=$!
+n=0
+while kill -0 "$pid" 2>/dev/null; do
+  n=$((n + 1))
+  if [ "$n" -ge 45 ]; then
+    kill "$pid" 2>/dev/null || true
+    pkill -P "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    exit 0
+  fi
+  sleep 1
+done
+wait "$pid" || true
+` "sh" $format | trim -}}
   {{- if and (isAbs $path) (stat (joinPath $path "skills")) -}}
     {{- $path -}}
   {{- end -}}
