@@ -1,0 +1,34 @@
+{{- /* llm/apply-model-compat — Pi and Pen compat that llm/custom-providers
+       drops. Copies model_overrides.compat, and sets forceAdaptiveThinking
+       on anthropic-messages rows whose id is in adaptive.
+       Input: providers, endpoints, adaptive (id list). Output: providers JSON. */ -}}
+{{- $providers := .providers -}}
+{{- $adaptive := default (list) .adaptive -}}
+{{- range $alias, $p := $providers -}}
+  {{- if not (hasKey $p "models") -}}{{- continue -}}{{- end -}}
+  {{- $overrides := dict -}}
+  {{- if hasKey $.endpoints $alias -}}
+    {{- $overrides = default dict (index (index $.endpoints $alias) "model_overrides") -}}
+  {{- end -}}
+  {{- $models := list -}}
+  {{- $touched := false -}}
+  {{- range $m := $p.models -}}
+    {{- $compat := default dict (index $m "compat") -}}
+    {{- $touch := false -}}
+    {{- if and (hasKey $overrides $m.id) (hasKey (index $overrides $m.id) "compat") -}}
+      {{- $compat = mergeOverwrite $compat (index (index $overrides $m.id) "compat") -}}
+      {{- $touch = true -}}
+    {{- end -}}
+    {{- if and (eq $m.api "anthropic-messages") (has $m.id $adaptive) -}}
+      {{- $compat = mergeOverwrite $compat (dict "forceAdaptiveThinking" true) -}}
+      {{- $touch = true -}}
+    {{- end -}}
+    {{- if $touch -}}
+      {{- $m = mergeOverwrite (deepCopy $m) (dict "compat" $compat) -}}
+      {{- $touched = true -}}
+    {{- end -}}
+    {{- $models = append $models $m -}}
+  {{- end -}}
+  {{- if $touched -}}{{- $_ := set $p "models" $models -}}{{- end -}}
+{{- end -}}
+{{- $providers | toJson -}}

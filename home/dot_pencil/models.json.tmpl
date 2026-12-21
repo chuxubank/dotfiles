@@ -6,5 +6,7 @@
        a custom provider rewrites this file — the next apply puts the
        generated map back. */ -}}
 {{- $providers := includeTemplate "llm/custom-providers" (merge (dict "tool" "pen") .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "pen") .) | fromJson -}}
+{{- $providers = includeTemplate "llm/apply-model-compat" (dict "providers" $providers "endpoints" $cfg.providers "adaptive" (index .llm "adaptive_thinking")) | fromJson -}}
 {{ dict "providers" $providers | toPrettyJson }}
 {{- end -}}

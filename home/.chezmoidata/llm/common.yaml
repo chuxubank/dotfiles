@@ -20,6 +20,15 @@ llm:
     deepseek: deepseek-v4.1-flash
     qwen: qwen4-35b-a3b
 
+  # Anthropic ids that reject thinking.type=enabled plus a token budget.
+  # Projected only onto anthropic-messages rows: OMP sets thinking.mode,
+  # Pi and Pen set compat.forceAdaptiveThinking.
+  adaptive_thinking:
+    - claude-haiku-5-5
+    - claude-opus-5-5
+    - claude-sonnet-5
+    - claude-sonnet-5-5
+
   # Minimum release for each family in an agent picker. Tool and provider
   # globs only choose the family and provider; digits on those globs are not
   # a second floor. A bare major includes its codename form. The rule is in
