@@ -1,15 +1,9 @@
 # yaml-language-server: $schema=../../../schemas/skills.schema.json
-# Skills another installer owns. Declared here only so the undeclared-skill
-# cleanup in run_onchange_after_200_setup-skills.sh leaves them alone; the
-# skills CLI never installs, updates, or removes them.
-#
-# A provider entry cannot express this. Providers resolve their names through
-# `skills add --list <source>`, and these skills have no such source: the
-# installer materializes them from its own payload. Declaring one as a provider
-# would fail to resolve, which switches cleanup off for every skill.
+# Skills another installer owns. Declared here so skills-sync legacy cleanup
+# leaves them alone; skills-sync never installs, updates, or removes them.
 #
 # `owner` is a tools.yaml switch and is required: when the owner is off, the
-# name stops being protected so cleanup reaps the copy its installer left.
+# name stops being protected from legacy cleanup.
 skills:
   external:
     # @lark-project/cli registers these bundled skills from its postinstall.

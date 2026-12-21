@@ -1,24 +1,37 @@
 # yaml-language-server: $schema=../../../schemas/skills.schema.json
+# Each agent maps to its dedicated global skills directory (home-relative) so
+# per-agent filtering stays isolated instead of leaking through ~/.agents/skills.
 skills:
   agents:
-    - amp
-    - claude-code
-    - codex
-    - cursor
-    - droid
+    - name: amp
+      dir: .config/amp/skills
     - name: antigravity-cli
       owner: agy
-    - goose
-    - github-copilot
-    - grok
-    # skills CLI slug is hermes-agent; owner is the tools.yaml switch.
+      dir: .gemini/config/skills
+    - name: claude-code
+      dir: .claude/skills
+    - name: codex
+      dir: .codex/skills
+    - name: cursor
+      dir: .cursor/skills
+    - name: github-copilot
+      dir: .copilot/skills
+    - name: goose
+      dir: .config/goose/skills
+    - name: grok
+      dir: .grok/skills
     - name: hermes-agent
       owner: hermes
-    - kimi-code-cli
+      dir: .hermes/skills
     - name: kiro-cli
       owner: kiro-cli
+      dir: .kiro/skills
     - name: openclaw
       owner: openclaw
-    - opencode
-    - pi
-    - warp
+      dir: .openclaw/skills
+    - name: opencode
+      dir: .config/opencode/skills
+    - name: pi
+      dir: .pi/agent/skills
+    - name: warp
+      dir: .warp/skills

@@ -1,0 +1,860 @@
+#!/usr/bin/env python3
+"""Declarative per-agent skills reconciler with a private canonical store."""
+
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path
+
+SKIP_WALK_DIRS = frozenset({".git", "node_modules", "__pycache__", "dist", "build", ".venv"})
+CONTAINER_SKIP_DIRS = frozenset({".git", "node_modules", "__pycache__"})
+WELL_KNOWN_PATHS = (".well-known/agent-skills", ".well-known/skills")
+HTTP_TIMEOUT = 30
+GIT_TIMEOUT = 120
+REX_TIMEOUT = 60
+
+FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", re.DOTALL)
+NAME_LINE_RE = re.compile(r"^[ \t]*name[ \t]*:[ \t]*(.+?)[ \t]*$", re.MULTILINE)
+
+
+def eprint(*args: object) -> None:
+    print(*args, file=sys.stderr)
+
+
+def resolve_home_path(home: Path, raw: str) -> Path:
+    path = Path(raw)
+    return path if path.is_absolute() else home / path
+
+
+def is_safe_name(name: str) -> bool:
+    if not name or name in {".", ".."}:
+        return False
+    return "/" not in name and "\\" not in name and "\x00" not in name
+
+
+def is_safe_relpath(rel: str) -> bool:
+    if not rel or rel.startswith(("/", "\\")):
+        return False
+    parts = Path(rel).parts
+    return bool(parts) and ".." not in parts and all(p not in {"", "."} for p in parts)
+
+
+def is_within(target: Path, root: Path) -> bool:
+    try:
+        target.resolve().relative_to(root.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def link_target_in(link_path: Path, root: Path) -> bool:
+    if not link_path.is_symlink():
+        return False
+    try:
+        raw = os.readlink(link_path)
+    except OSError:
+        return False
+    joined = os.path.normpath(os.path.join(str(link_path.parent), raw))
+    candidates = {joined}
+    try:
+        parent_real = os.path.realpath(str(link_path.parent))
+        candidates.add(os.path.normpath(os.path.join(parent_real, raw)))
+    except OSError:
+        pass
+    roots = {os.path.normpath(str(root)), os.path.realpath(str(root))}
+    for cand in candidates:
+        for base in roots:
+            if cand == base or cand.startswith(base + os.sep):
+                return True
+    return False
+
+
+def find_skill_md(directory: Path) -> Path | None:
+    try:
+        entries = list(directory.iterdir())
+    except OSError:
+        return None
+    matches = [
+        entry
+        for entry in entries
+        if entry.name.lower() == "skill.md" and entry.is_file()
+    ]
+    if not matches:
+        return None
+    matches.sort(key=lambda p: (0 if p.name == "SKILL.md" else 1, p.name))
+    return matches[0]
+
+
+def parse_skill_name(skill_md: Path, fallback: str) -> str | None:
+    try:
+        text = skill_md.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    name = fallback
+    fm = FRONTMATTER_RE.match(text)
+    if fm:
+        m = NAME_LINE_RE.search(fm.group(1))
+        if m:
+            raw = m.group(1).strip()
+            if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in {"'", '"'}:
+                raw = raw[1:-1].strip()
+            elif " #" in raw:
+                raw = raw.split(" #", 1)[0].strip()
+            if raw:
+                name = raw
+    return name if is_safe_name(name) else None
+
+
+def plugin_skill_dirs(search_root: Path) -> list[Path]:
+    dirs: list[Path] = []
+    seen: set[Path] = set()
+
+    def add_dir(candidate: Path) -> None:
+        if candidate.is_dir() and is_within(candidate, search_root):
+            resolved = candidate.resolve()
+            if resolved not in seen:
+                seen.add(resolved)
+                dirs.append(candidate)
+
+    def handle_plugin(plugin_base: Path, plugin: dict) -> None:
+        skills_field = plugin.get("skills")
+        if isinstance(skills_field, str):
+            skills_field = [skills_field]
+        if isinstance(skills_field, list):
+            for entry in skills_field:
+                if isinstance(entry, str) and entry.startswith("./"):
+                    add_dir(plugin_base / entry)
+        add_dir(plugin_base / "skills")
+
+    marketplace_path = search_root / ".claude-plugin" / "marketplace.json"
+    if marketplace_path.is_file():
+        try:
+            data = json.loads(marketplace_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = None
+        if isinstance(data, dict):
+            plugin_root = (data.get("metadata") or {}).get("pluginRoot") or ""
+            for plugin in data.get("plugins") or []:
+                if not isinstance(plugin, dict):
+                    continue
+                src = plugin.get("source") or ""
+                if not isinstance(src, str):
+                    continue
+                base = search_root / plugin_root / src
+                if base.is_dir() and is_within(base, search_root):
+                    handle_plugin(base, plugin)
+
+    plugin_json = search_root / ".claude-plugin" / "plugin.json"
+    if plugin_json.is_file():
+        try:
+            data = json.loads(plugin_json.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = None
+        if isinstance(data, dict):
+            handle_plugin(search_root, data)
+
+    return dirs
+
+
+def discover_skills(search_root: Path, full_depth: bool = False) -> dict[str, Path]:
+    found: dict[str, Path] = {}
+    seen_real: set[Path] = set()
+
+    def register(skill_dir: Path) -> bool:
+        skill_md = find_skill_md(skill_dir)
+        if not skill_md or not is_within(skill_md, search_root):
+            return False
+        real_md = skill_md.resolve()
+        if real_md in seen_real:
+            return True
+        seen_real.add(real_md)
+        name = parse_skill_name(skill_md, skill_dir.name)
+        if name and name not in found:
+            found[name] = skill_dir
+        return True
+
+    if register(search_root) and not full_depth:
+        return found
+
+    def collect_children(directory: Path, max_depth: int, depth: int = 1) -> None:
+        if not directory.is_dir() or not is_within(directory, search_root):
+            return
+        try:
+            entries = sorted(directory.iterdir(), key=lambda p: p.name)
+        except OSError:
+            return
+        for child in entries:
+            if not child.is_dir() or child.is_symlink():
+                continue
+            if register(child):
+                continue
+            if depth < max_depth and child.name not in CONTAINER_SKIP_DIRS:
+                collect_children(child, max_depth, depth + 1)
+
+    priority_dirs: list[tuple[Path, int, bool]] = [
+        (search_root, 1, False),
+        (search_root / "skills", 2, False),
+        (search_root / ".agents" / "skills", 2, False),
+        (search_root / ".claude" / "skills", 2, False),
+        (search_root / ".cursor" / "skills", 2, False),
+        (search_root / ".codex" / "skills", 2, False),
+    ]
+    for pdir in plugin_skill_dirs(search_root):
+        priority_dirs.append((pdir, 2, True))
+
+    for directory, depth, check_self in priority_dirs:
+        if not directory.is_dir() or not is_within(directory, search_root):
+            continue
+        if check_self and register(directory):
+            continue
+        collect_children(directory, depth)
+
+    if full_depth or not found:
+        for dirpath, dirnames, _filenames in os.walk(search_root):
+            current = Path(dirpath)
+            dirnames[:] = sorted(
+                d for d in dirnames if d not in SKIP_WALK_DIRS and not (current / d).is_symlink()
+            )
+            if current != search_root and register(current):
+                dirnames[:] = []
+
+    return found
+
+
+def atomic_replace_dir(src_dir: Path, dst_dir: Path) -> None:
+    dst_dir.parent.mkdir(parents=True, exist_ok=True)
+    backup = dst_dir.parent / f".{dst_dir.name}.old-{os.getpid()}"
+    if backup.exists():
+        shutil.rmtree(backup)
+    if dst_dir.exists():
+        dst_dir.rename(backup)
+    try:
+        src_dir.rename(dst_dir)
+    except BaseException:
+        if backup.exists() and not dst_dir.exists():
+            backup.rename(dst_dir)
+        raise
+    if backup.exists():
+        shutil.rmtree(backup, ignore_errors=True)
+
+
+def http_get(url: str) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "skills-sync/1.0"})
+    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+        return resp.read()
+
+
+def url_slug(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    host = re.sub(r"[^a-zA-Z0-9.-]+", "-", parsed.netloc or "url").strip("-")
+    digest = hashlib.sha256(url.encode("utf-8")).hexdigest()[:12]
+    return f"{host}-{digest}"
+
+
+def parse_github_source(source: str) -> tuple[str, str, str] | None:
+    if source.startswith(("http://", "https://", "file://", "/", "xcrun://", "rex://")):
+        return None
+    parts = [p for p in source.strip("/").split("/") if p]
+    if len(parts) < 2:
+        return None
+    owner, repo = parts[0], parts[1]
+    if not (is_safe_name(owner) and is_safe_name(repo)):
+        return None
+    subpath = "/".join(parts[2:])
+    if subpath and not is_safe_relpath(subpath):
+        return None
+    return owner, repo, subpath
+
+
+def fetch_github_repo(
+    store: Path, owner: str, repo: str, update: bool, fetched: set[tuple[str, str]]
+) -> Path:
+    dest = store / "repos" / owner / repo
+    key = (owner, repo)
+    if key in fetched:
+        return dest
+
+    git_url = f"https://github.com/{owner}/{repo}.git"
+    if not (dest / ".git").exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = Path(tempfile.mkdtemp(prefix=f".{repo}-", dir=dest.parent))
+        try:
+            subprocess.run(
+                ["git", "clone", "--depth", "1", "--quiet", git_url, str(tmp)],
+                check=True,
+                timeout=GIT_TIMEOUT,
+            )
+            atomic_replace_dir(tmp, dest)
+        except BaseException:
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise
+    elif update:
+        subprocess.run(
+            ["git", "-C", str(dest), "fetch", "--depth", "1", "--quiet", "origin"],
+            check=True,
+            timeout=GIT_TIMEOUT,
+        )
+        subprocess.run(
+            ["git", "-C", str(dest), "reset", "--hard", "--quiet", "FETCH_HEAD"],
+            check=True,
+            timeout=GIT_TIMEOUT,
+        )
+        subprocess.run(
+            ["git", "-C", str(dest), "clean", "-fdq"],
+            check=True,
+            timeout=GIT_TIMEOUT,
+        )
+
+    fetched.add(key)
+    return dest
+
+
+def fetch_direct_skill_url(
+    store: Path, url: str, patterns: list[str], update: bool, fetched: set[str]
+) -> Path:
+    slug = url_slug(url)
+    dest = store / "url" / slug
+    if slug in fetched or (dest.is_dir() and not update):
+        fetched.add(slug)
+        return dest
+
+    data = http_get(url)
+    fallback = next((p for p in patterns if not any(c in p for c in "*?[")), "") or slug
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=f".{slug}-", dir=dest.parent))
+    try:
+        probe = tmp / "_probe.md"
+        probe.write_bytes(data)
+        name = parse_skill_name(probe, fallback)
+        probe.unlink()
+        if not name:
+            raise ValueError(f"Could not determine skill name for {url}")
+        skill_dir = tmp / name
+        skill_dir.mkdir(parents=True, exist_ok=True)
+        (skill_dir / "SKILL.md").write_bytes(data)
+        atomic_replace_dir(tmp, dest)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    fetched.add(slug)
+    return dest
+
+
+def extract_archive_bytes(data: bytes, target_dir: Path) -> None:
+    target_dir.mkdir(parents=True, exist_ok=True)
+    if zipfile.is_zipfile(io.BytesIO(data)):
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                if not is_safe_relpath(info.filename):
+                    raise ValueError(f"Unsafe archive path: {info.filename}")
+                out = target_dir / info.filename
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(zf.read(info))
+        return
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as tf:
+        for member in tf.getmembers():
+            if not member.isfile():
+                continue
+            if not is_safe_relpath(member.name):
+                raise ValueError(f"Unsafe archive path: {member.name}")
+            src = tf.extractfile(member)
+            if src is None:
+                continue
+            out = target_dir / member.name
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(src.read())
+
+
+def fetch_well_known_url(store: Path, url: str, update: bool, fetched: set[str]) -> Path:
+    slug = url_slug(url)
+    dest = store / "url" / slug
+    if slug in fetched or (dest.is_dir() and not update):
+        fetched.add(slug)
+        return dest
+
+    base = url.rstrip("/")
+    index_data = None
+    wk_used = None
+    index_url_used = None
+    last_err: Exception | None = None
+    for wk in WELL_KNOWN_PATHS:
+        candidate = f"{base}/{wk}/index.json"
+        try:
+            index_data = json.loads(http_get(candidate).decode("utf-8"))
+            wk_used = wk
+            index_url_used = candidate
+            break
+        except (urllib.error.URLError, ValueError, OSError) as exc:
+            last_err = exc
+    if not isinstance(index_data, dict) or not isinstance(index_data.get("skills"), list):
+        raise ValueError(f"Invalid well-known skill index at {url}: {last_err}")
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=f".{slug}-", dir=dest.parent))
+    try:
+        for entry in index_data["skills"]:
+            if not isinstance(entry, dict):
+                continue
+            name = entry.get("name")
+            if not isinstance(name, str) or not is_safe_name(name):
+                continue
+            skill_dir = tmp / name
+            skill_dir.mkdir(parents=True, exist_ok=True)
+            if isinstance(entry.get("files"), list):
+                for rel in entry["files"]:
+                    if not isinstance(rel, str) or not is_safe_relpath(rel):
+                        raise ValueError(f"Unsafe file path in {url}: {rel!r}")
+                    file_url = f"{base}/{wk_used}/{urllib.parse.quote(name)}/{rel}"
+                    out = skill_dir / rel
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    out.write_bytes(http_get(file_url))
+            elif entry.get("type") in {"skill-md", "archive"} and isinstance(entry.get("url"), str):
+                artifact_url = urllib.parse.urljoin(index_url_used or base, entry["url"])
+                payload = http_get(artifact_url)
+                digest = entry.get("digest")
+                if isinstance(digest, str) and digest.startswith("sha256:"):
+                    actual = "sha256:" + hashlib.sha256(payload).hexdigest()
+                    if actual != digest:
+                        raise ValueError(f"Digest mismatch for {name}: {actual} != {digest}")
+                if entry["type"] == "skill-md":
+                    (skill_dir / "SKILL.md").write_bytes(payload)
+                else:
+                    extract_archive_bytes(payload, skill_dir)
+        atomic_replace_dir(tmp, dest)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    fetched.add(slug)
+    return dest
+
+
+def copy_snapshot_dir(src_root: Path, dest: Path, full_depth: bool) -> Path:
+    discovered = discover_skills(src_root, full_depth=full_depth)
+    if not discovered:
+        raise ValueError(f"No skills found in snapshot source {src_root}")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=f".{dest.name}-", dir=dest.parent))
+    try:
+        for name, skill_dir in discovered.items():
+            shutil.copytree(skill_dir, tmp / name, symlinks=False)
+        atomic_replace_dir(tmp, dest)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    return dest
+
+
+def fetch_rex_snapshot(home: Path, store: Path) -> Path:
+    dest = store / "snapshots" / "rex"
+    project = home / ".cache" / "rex" / "skill-export"
+    project.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        ["rex", "--autostart=false", "skill", "setup", "--project", "--agent", "opencode"],
+        cwd=str(project),
+        check=True,
+        timeout=REX_TIMEOUT,
+    )
+    exported = project / ".agents" / "skills" / "rex"
+    skill_md = exported / "SKILL.md"
+    if not skill_md.is_file() or skill_md.stat().st_size == 0:
+        raise ValueError(f"Rex export produced no SKILL.md at {exported}")
+    return copy_snapshot_dir(exported, dest, full_depth=False)
+
+
+def match_patterns(
+    available: dict[str, Path], patterns: list[str], excluded: set[str]
+) -> dict[str, Path]:
+    matched: dict[str, Path] = {}
+    for pattern in patterns:
+        if any(ch in pattern for ch in "*?["):
+            for name in sorted(available):
+                if fnmatch.fnmatchcase(name, pattern):
+                    matched[name] = available[name]
+        elif pattern in available:
+            matched[pattern] = available[pattern]
+    if not matched:
+        raise ValueError(f"No skills matched {patterns}")
+    return {name: path for name, path in matched.items() if name not in excluded}
+
+
+def cleanup_legacy_agents_dir(home: Path, external: set[str]) -> None:
+    state_home = Path(os.environ.get("XDG_STATE_HOME") or (home / ".local" / "state"))
+    lock_candidates = [
+        state_home / "skills" / ".skill-lock.json",
+        home / ".agents" / ".skill-lock.json",
+    ]
+    agents_skills = home / ".agents" / "skills"
+    for lock_path in lock_candidates:
+        if not lock_path.is_file():
+            continue
+        try:
+            lock_data = json.loads(lock_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        skills_map = lock_data.get("skills")
+        if not isinstance(skills_map, dict):
+            continue
+        remaining = {}
+        for name, entry in skills_map.items():
+            if name in external:
+                remaining[name] = entry
+                continue
+            if is_safe_name(name):
+                legacy_entry = agents_skills / name
+                if legacy_entry.is_symlink():
+                    legacy_entry.unlink(missing_ok=True)
+                elif legacy_entry.is_dir():
+                    shutil.rmtree(legacy_entry, ignore_errors=True)
+        if remaining:
+            lock_data["skills"] = remaining
+            lock_path.write_text(json.dumps(lock_data, indent=2) + "\n", encoding="utf-8")
+        else:
+            lock_path.unlink(missing_ok=True)
+
+
+def gc_store(
+    store: Path,
+    active_repos: set[tuple[str, str]],
+    active_urls: set[str],
+    active_snapshots: set[str],
+) -> None:
+    repos_root = store / "repos"
+    if repos_root.is_dir():
+        for owner_dir in list(repos_root.iterdir()):
+            if not owner_dir.is_dir() or owner_dir.name.startswith("."):
+                continue
+            for repo_dir in list(owner_dir.iterdir()):
+                if repo_dir.name.startswith("."):
+                    continue
+                if (owner_dir.name, repo_dir.name) not in active_repos:
+                    shutil.rmtree(repo_dir, ignore_errors=True)
+            try:
+                if not any(owner_dir.iterdir()):
+                    owner_dir.rmdir()
+            except OSError:
+                pass
+
+    url_root = store / "url"
+    if url_root.is_dir():
+        for entry in list(url_root.iterdir()):
+            if entry.name.startswith("."):
+                continue
+            if entry.name not in active_urls:
+                shutil.rmtree(entry, ignore_errors=True)
+
+    snap_root = store / "snapshots"
+    if snap_root.is_dir():
+        for entry in list(snap_root.iterdir()):
+            if entry.name.startswith("."):
+                continue
+            if entry.name not in active_snapshots:
+                shutil.rmtree(entry, ignore_errors=True)
+
+
+def reconcile_links(
+    home: Path,
+    store: Path,
+    agents: list[dict],
+    desired_by_agent: dict[str, dict[str, Path]],
+    external: set[str],
+    cleanup_enabled: bool,
+) -> bool:
+    had_errors = False
+    legacy_agents_skills = home / ".agents" / "skills"
+    for agent in agents:
+        name = agent["name"]
+        agent_dir = resolve_home_path(home, agent["dir"])
+        desired = desired_by_agent.get(name, {}) if agent.get("enabled") else {}
+
+        if desired:
+            agent_dir.mkdir(parents=True, exist_ok=True)
+        for skill_name, src_dir in sorted(desired.items()):
+            dst = agent_dir / skill_name
+            rel_target = os.path.relpath(str(src_dir), str(agent_dir))
+            if dst.is_symlink():
+                try:
+                    current_target = os.readlink(dst)
+                except OSError:
+                    current_target = None
+                if current_target == rel_target:
+                    continue
+                if link_target_in(dst, store) or link_target_in(dst, legacy_agents_skills):
+                    dst.unlink()
+                    os.symlink(rel_target, dst)
+                else:
+                    eprint(f"Skipping unmanaged symlink {dst} -> {current_target}")
+            elif dst.exists():
+                eprint(f"Skipping unmanaged path {dst}")
+            else:
+                os.symlink(rel_target, dst)
+
+        if cleanup_enabled and agent_dir.is_dir():
+            for entry in sorted(agent_dir.iterdir(), key=lambda p: p.name):
+                if entry.name in desired:
+                    continue
+                if link_target_in(entry, store):
+                    entry.unlink()
+                elif link_target_in(entry, legacy_agents_skills) and entry.name not in external:
+                    entry.unlink()
+
+    return had_errors
+
+
+def provider_matches_filter(provider: dict, store: Path, names: set[str]) -> bool:
+    patterns = provider.get("patterns") or []
+    excluded = set(provider.get("except") or [])
+    for target in names:
+        if target in excluded:
+            continue
+        if any(fnmatch.fnmatchcase(target, pat) for pat in patterns):
+            # For wildcards, prefer checking cached discovery if present so a
+            # `*` provider doesn't needlessly refresh on an unrelated name.
+            if any(ch in pat for pat in patterns for ch in "*?["):
+                source = provider["source"]
+                cached_root = cached_source_dir(store, source)
+                if cached_root and cached_root.is_dir():
+                    discovered = discover_skills(
+                        cached_root, full_depth=bool(provider.get("full_depth"))
+                    )
+                    if target in discovered:
+                        return True
+                    continue
+            return True
+    return False
+
+
+def cached_source_dir(store: Path, source: str) -> Path | None:
+    if source == "xcrun://agent-plugin/codex/skills":
+        return store / "snapshots" / "xcode"
+    if source == "rex://skill":
+        return store / "snapshots" / "rex"
+    if source.startswith(("http://", "https://")):
+        return store / "url" / url_slug(source)
+    if source.startswith(("file://", "/")):
+        raw = source[7:] if source.startswith("file://") else source
+        return Path(raw)
+    gh = parse_github_source(source)
+    if gh:
+        owner, repo, subpath = gh
+        base = store / "repos" / owner / repo
+        return base / subpath if subpath else base
+    return None
+
+
+def run_sync(
+    manifest: dict,
+    update: bool = False,
+    filter_names: list[str] | None = None,
+) -> int:
+    home = Path.home()
+    store = resolve_home_path(home, manifest["store"])
+    store.mkdir(parents=True, exist_ok=True)
+
+    agents = manifest.get("agents") or []
+    providers = manifest.get("providers") or []
+    external = set(manifest.get("external") or [])
+
+    desired_by_agent: dict[str, dict[str, Path]] = {a["name"]: {} for a in agents}
+    active_repos: set[tuple[str, str]] = set()
+    active_urls: set[str] = set()
+    active_snapshots: set[str] = set()
+    fetched_repos: set[tuple[str, str]] = set()
+    fetched_urls: set[str] = set()
+
+    filter_set = set(filter_names or [])
+    matched_filter_skills: set[str] = set()
+    cleanup_enabled = not filter_set
+    had_errors = False
+
+    for provider in providers:
+        source = provider["source"]
+        patterns = provider.get("patterns") or []
+        excluded = set(provider.get("except") or [])
+        full_depth = bool(provider.get("full_depth"))
+        target_agents = provider.get("agents") or []
+        if not target_agents:
+            continue
+
+        should_update = update
+        if filter_set:
+            if not provider_matches_filter(provider, store, filter_set):
+                should_update = False
+
+        try:
+            if source == "xcrun://agent-plugin/codex/skills":
+                active_snapshots.add("xcode")
+                snap_dir = store / "snapshots" / "xcode"
+                snap_src = provider.get("snapshot_path") or ""
+                if snap_src:
+                    src_path = Path(snap_src)
+                    if not filter_set or should_update or not snap_dir.is_dir():
+                        copy_snapshot_dir(src_path, snap_dir, full_depth=full_depth)
+                if snap_dir.is_dir():
+                    available = discover_skills(snap_dir, full_depth=full_depth)
+                    selected = match_patterns(available, patterns, excluded) if available else {}
+                else:
+                    selected = {}
+            elif source == "rex://skill":
+                active_snapshots.add("rex")
+                snap_dir = store / "snapshots" / "rex"
+                if not filter_set or should_update or not snap_dir.is_dir():
+                    fetch_rex_snapshot(home, store)
+                available = discover_skills(snap_dir, full_depth=False)
+                selected = match_patterns(available, patterns, excluded)
+            elif source.startswith(("http://", "https://")):
+                slug = url_slug(source)
+                active_urls.add(slug)
+                if source.lower().endswith("/skill.md"):
+                    root_dir = fetch_direct_skill_url(
+                        store, source, patterns, should_update, fetched_urls
+                    )
+                else:
+                    root_dir = fetch_well_known_url(store, source, should_update, fetched_urls)
+                available = discover_skills(root_dir, full_depth=full_depth)
+                selected = match_patterns(available, patterns, excluded)
+            elif source.startswith(("file://", "/")):
+                raw = source[7:] if source.startswith("file://") else source
+                local_dir = Path(raw)
+                if not local_dir.is_dir():
+                    raise ValueError(f"Local skill source does not exist: {local_dir}")
+                snap_key = f"local-{hashlib.sha256(str(local_dir.resolve()).encode()).hexdigest()[:12]}"
+                active_snapshots.add(snap_key)
+                snap_dir = store / "snapshots" / snap_key
+                if not filter_set or should_update or not snap_dir.is_dir():
+                    copy_snapshot_dir(local_dir, snap_dir, full_depth=full_depth)
+                available = discover_skills(snap_dir, full_depth=full_depth)
+                selected = match_patterns(available, patterns, excluded)
+            else:
+                gh = parse_github_source(source)
+                if not gh:
+                    raise ValueError(f"Unsupported skill source: {source}")
+                owner, repo, subpath = gh
+                active_repos.add((owner, repo))
+                repo_dir = fetch_github_repo(store, owner, repo, should_update, fetched_repos)
+                search_root = repo_dir / subpath if subpath else repo_dir
+                if not search_root.is_dir() or not is_within(search_root, repo_dir):
+                    raise ValueError(f"Subpath {subpath!r} not found in {owner}/{repo}")
+                available = discover_skills(search_root, full_depth=full_depth)
+                explicit = [p for p in patterns if not any(ch in p for ch in "*?[")]
+                if not full_depth and explicit and any(p not in available for p in explicit):
+                    available = discover_skills(search_root, full_depth=True)
+                selected = match_patterns(available, patterns, excluded)
+
+            if filter_set:
+                matched_filter_skills.update(filter_set.intersection(selected))
+            for agent_name in target_agents:
+                if agent_name in desired_by_agent:
+                    desired_by_agent[agent_name].update(selected)
+        except Exception as exc:
+            eprint(f"Could not reconcile skills from {source}: {exc}")
+            cleanup_enabled = False
+            had_errors = True
+
+    if filter_set:
+        unknown = sorted(filter_set - matched_filter_skills)
+        if unknown:
+            eprint(f"Unknown declared skill(s): {', '.join(unknown)}")
+            had_errors = True
+
+    if reconcile_links(home, store, agents, desired_by_agent, external, cleanup_enabled):
+        had_errors = True
+
+    if cleanup_enabled:
+        cleanup_legacy_agents_dir(home, external)
+        gc_store(store, active_repos, active_urls, active_snapshots)
+
+    return 1 if had_errors else 0
+
+
+def run_list(manifest: dict, agent_filter: str | None, as_json: bool) -> int:
+    home = Path.home()
+    store = resolve_home_path(home, manifest["store"])
+    agents = manifest.get("agents") or []
+    rows = []
+    for agent in agents:
+        if agent_filter and agent["name"] != agent_filter:
+            continue
+        agent_dir = resolve_home_path(home, agent["dir"])
+        skills = []
+        if agent_dir.is_dir():
+            for entry in sorted(agent_dir.iterdir(), key=lambda p: p.name):
+                if link_target_in(entry, store):
+                    skills.append(entry.name)
+        rows.append(
+            {
+                "agent": agent["name"],
+                "dir": str(agent_dir),
+                "enabled": bool(agent.get("enabled")),
+                "skills": skills,
+            }
+        )
+    if as_json:
+        print(json.dumps(rows, indent=2))
+    else:
+        for row in rows:
+            status = "enabled" if row["enabled"] else "disabled"
+            print(f"{row['agent']} ({status}, {len(row['skills'])}): {row['dir']}")
+            for skill in row["skills"]:
+                print(f"  - {skill}")
+    return 0
+
+
+def default_manifest_path() -> Path:
+    env = os.environ.get("SKILLS_SYNC_MANIFEST")
+    if env:
+        return Path(env)
+    return Path.home() / ".config" / "skills-sync" / "manifest.json"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="skills-sync")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_apply = sub.add_parser("apply", help="Reconcile skills from manifest")
+    p_apply.add_argument("--manifest", type=Path, default=default_manifest_path())
+    p_apply.add_argument("--update", action="store_true", help="Refresh remote sources")
+
+    p_update = sub.add_parser("update", help="Update all or selected skills")
+    p_update.add_argument("skills", nargs="*", help="Optional skill names to update")
+    p_update.add_argument("--manifest", type=Path, default=default_manifest_path())
+
+    p_list = sub.add_parser("list", help="List managed skills per agent")
+    p_list.add_argument("--agent", help="Filter to one agent")
+    p_list.add_argument("--json", action="store_true")
+    p_list.add_argument("--manifest", type=Path, default=default_manifest_path())
+
+    args = parser.parse_args(argv)
+    try:
+        manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        eprint(f"Could not read manifest {args.manifest}: {exc}")
+        return 1
+
+    if args.command == "apply":
+        return run_sync(manifest, update=args.update)
+    if args.command == "update":
+        return run_sync(manifest, update=True, filter_names=args.skills or None)
+    if args.command == "list":
+        return run_list(manifest, agent_filter=args.agent, as_json=args.json)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

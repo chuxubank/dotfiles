@@ -52,6 +52,8 @@ squirrel = "Library/Input Methods/Squirrel.app/Contents/MacOS/Squirrel"
 zotero-ext = "Profiles/Misaka/extensions"
 # Mutable Artemis state. The git checkout stays free of .env and traces.
 artemis = ".local/share/artemis"
+# Private canonical store for managed agent skills; no agent scans this tree.
+skills-store = ".local/share/skills-store"
 
 [path.cache]
 models-dev-api = ".cache/llm/data-set/models-dev.json"

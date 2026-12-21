@@ -1,0 +1,51 @@
+{{- /* skills/manifest — Resolved JSON manifest for skills-sync.
+       Shared by ~/.config/skills-sync/manifest.json and setup-skills onchange hash. */ -}}
+{{- $host := includeTemplate "when/inputs" . | fromJson -}}
+{{- $items := includeTemplate "skills/providers" (pick . "skills") | fromJson -}}
+{{- $rows := includeTemplate "skills/resolved" (merge (dict "items" $items "agents" .skills.agents) $host) | fromJson -}}
+{{- $probe := includeTemplate "skills/resolved" (merge (dict "items" (list (dict "name" "_")) "agents" .skills.agents) $host) | fromJson -}}
+{{- $eligible := list -}}
+{{- if gt (len $probe) 0 -}}
+  {{- $eligible = (index $probe 0).agents -}}
+{{- end -}}
+{{- $agents := list -}}
+{{- range $entry := default (list) .skills.agents -}}
+  {{- $spec := $entry -}}
+  {{- if eq (kindOf $entry) "string" -}}{{- $spec = dict "name" $entry -}}{{- end -}}
+  {{- $name := $spec.name -}}
+  {{- $dir := dig "dir" (printf ".config/skills-sync/agents/%s" $name) $spec -}}
+  {{- $agents = append $agents (dict "name" $name "dir" $dir "enabled" (has $name $eligible)) -}}
+{{- end -}}
+{{- $providers := list -}}
+{{- range $row := $rows -}}
+  {{- $skill := $row.skill -}}
+  {{- $targetAgents := $row.agents -}}
+  {{- if not $targetAgents }}{{ continue }}{{ end -}}
+  {{- $source := $skill.source -}}
+  {{- $patterns := $skill.name -}}
+  {{- if not (kindIs "slice" $patterns) -}}{{- $patterns = list $patterns -}}{{- end -}}
+  {{- $entry := dict
+        "source" $source
+        "patterns" $patterns
+        "except" (dig "except" (list) $skill)
+        "full_depth" (dig "full_depth" false $skill)
+        "agents" $targetAgents -}}
+  {{- if eq $source "xcrun://agent-plugin/codex/skills" -}}
+    {{- $plugin := includeTemplate "xcode/plugin-path" (merge (dict "format" "codex") $) -}}
+    {{- $skillsDir := "" -}}
+    {{- if $plugin -}}
+      {{- $candidate := joinPath $plugin "skills" -}}
+      {{- if output "find" $candidate "-name" "SKILL.md" "-print" "-quit" | trim -}}
+        {{- $skillsDir = $candidate -}}
+      {{- end -}}
+    {{- end -}}
+    {{- $_ := set $entry "snapshot_path" $skillsDir -}}
+  {{- end -}}
+  {{- $providers = append $providers $entry -}}
+{{- end -}}
+{{- $store := ".local/share/skills-store" -}}
+{{- if and (hasKey . "path") (hasKey .path "data") (hasKey .path.data "skills-store") -}}
+  {{- $store = index .path.data "skills-store" -}}
+{{- end -}}
+{{- $external := includeTemplate "skills/external" . | fromJson -}}
+{{- dict "store" $store "agents" $agents "external" $external "providers" $providers | toPrettyJson -}}

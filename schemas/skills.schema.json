@@ -63,6 +63,7 @@
       "required": ["name"],
       "properties": {
         "name": { "$ref": "#/$defs/string" },
+        "dir": { "$ref": "#/$defs/string" },
         "owner": { "$ref": "#/$defs/string" },
         "when": { "$ref": "#/$defs/when" }
       }
