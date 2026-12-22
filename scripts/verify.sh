@@ -104,6 +104,7 @@ groups = (
     ("plugin-managers.schema.json", [data / "plugin-managers.yaml"]),
     ("mcp.schema.json", [data / "mcp.yaml"]),
     ("repositories.schema.json", [data / "repositories.yaml"]),
+    ("ci-apply-targets.schema.json", [source / ".github/ci-apply-targets.toml"]),
     (
         "packages.schema.json",
         sorted(packages.glob("*.toml")) + sorted((packages / "brew").glob("*.toml")),
@@ -164,30 +165,32 @@ start_py() {
 	) >"$_log" 2>&1 &
 	printf '%s|%s\n' "$!" "$_log" >>"$tmpdir/py.jobs"
 }
-start_py dmg-filter sh "$SOURCE/scripts/test-dmg-filter.sh" "$SOURCE"
-start_py semantics python3 "$SOURCE/scripts/check-semantics.py" "$SOURCE"
-found_py_tests=0
-for test in "$SOURCE"/scripts/test-*.py; do
+found_tests=0
+for test in "$SOURCE"/scripts/tests/*.sh; do
 	[ -f "$test" ] || continue
 	base=${test##*/}
 	case $base in
 	_*) continue ;;
 	esac
-	found_py_tests=1
-	start_py "${base%.py}" python3 "$test" "$SOURCE"
+	found_tests=1
+	start_py "sh-${base%.sh}" sh "$test" "$SOURCE"
 done
-if [ "$found_py_tests" -eq 0 ]; then
-	echo "verify: no scripts/test-*.py files found" >&2
+for test in "$SOURCE"/scripts/tests/*.py; do
+	[ -f "$test" ] || continue
+	base=${test##*/}
+	case $base in
+	_*) continue ;;
+	esac
+	found_tests=1
+	start_py "py-${base%.py}" python3 "$test" "$SOURCE"
+done
+if [ "$found_tests" -eq 0 ]; then
+	echo "verify: no scripts/tests/* test files found" >&2
 	failed=1
 fi
-while IFS='|' read -r pid log; do
-	if ! wait "$pid"; then
-		failed=1
-	fi
-	cat "$log"
-done <"$tmpdir/py.jobs"
 
-if ! python3 - "$SOURCE" <<'PY'; then
+run_credentials_check() {
+	python3 - "$SOURCE" <<'PY'
 import os
 import re
 import sys
@@ -265,8 +268,7 @@ if failed:
     sys.exit(1)
 print("ok credentials")
 PY
-	failed=1
-fi
+}
 
 export PYTHONPYCACHEPREFIX="$tmpdir"
 : >"$tmpdir/syntax_failed"
@@ -330,9 +332,10 @@ PY
 	fi
 }
 
-render_dir="$tmpdir/rendered-templates"
-mkdir -p "$render_dir"
-if ! python3 - "$SOURCE" "$state" "$cache" "$render_dir" <<'PY'; then
+run_script_checks() {
+	render_dir="$tmpdir/rendered-templates"
+	mkdir -p "$render_dir"
+	if ! python3 - "$SOURCE" "$state" "$cache" "$render_dir" <<'PY'; then
 import concurrent.futures
 import os
 import shutil
@@ -423,7 +426,7 @@ with (render_dir / "manifest").open("w", encoding="utf-8") as manifest:
         print(kind, template, status, sep="\t", file=manifest)
 PY
 	echo "verify: could not render templates" >&2
-	failed=1
+	mark_syntax_failed
 fi
 
 if ! python3 - "$SOURCE" "$render_dir" "$tmpdir" <<'PY'; then
@@ -562,16 +565,38 @@ PY
 	mark_syntax_failed
 fi
 
-check_shell_batch sh
-check_shell_batch bash
-check_shell_batch zsh
-check_python_batch
+	check_shell_batch sh
+	check_shell_batch bash
+	check_shell_batch zsh
+	check_python_batch
 
-if [ -s "$tmpdir/syntax_failed" ]; then
-	failed=1
-else
+	if [ -s "$tmpdir/syntax_failed" ]; then
+		return 1
+	fi
 	echo "ok scripts"
+}
+
+run_credentials_check >"$tmpdir/credentials.log" 2>&1 &
+credentials_pid=$!
+run_script_checks >"$tmpdir/scripts.log" 2>&1 &
+scripts_pid=$!
+
+while IFS='|' read -r pid log; do
+	if ! wait "$pid"; then
+		failed=1
+	fi
+	cat "$log"
+done <"$tmpdir/py.jobs"
+
+if ! wait "$credentials_pid"; then
+	failed=1
 fi
+cat "$tmpdir/credentials.log"
+
+if ! wait "$scripts_pid"; then
+	failed=1
+fi
+cat "$tmpdir/scripts.log"
 
 if [ "$failed" -ne 0 ]; then
 	echo "verify: failed" >&2

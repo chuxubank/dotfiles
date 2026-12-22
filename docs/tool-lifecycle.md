@@ -49,7 +49,7 @@ initialization phase; do not add per-tool setup scripts for declaration-shaped
 configuration. Disabling a tool stops setup but does not implicitly erase its
 credentials; cleanup requires an explicit declaration below.
 
-`scripts/test-tool-setup.py` exercises the shared executor with offline secret
+`scripts/tests/tool-setup.py` exercises the shared executor with offline secret
 readers and CLI stubs. Validation must not configure real accounts.
 
 ## Local skill snapshots
@@ -173,7 +173,7 @@ before enabling destructive cleanup.
 allowed keys, argv/env values, conditions, and path syntax. `make verify` runs
 schema validation before rendering templates. Cross-entry path overlap remains
 in `verify/model`; exact ignore/removal behavior remains in `verify/contracts`.
-`scripts/test-tool-purge.py` checks execution with offline uninstaller and Trash
+`scripts/tests/tool-purge.py` checks execution with offline uninstaller and Trash
 stubs, including missing/dangling launchers, symlink safety, partial cleanup,
 backend failure, and repeated apply. Validation never invokes real uninstallers
 or trashes live files.

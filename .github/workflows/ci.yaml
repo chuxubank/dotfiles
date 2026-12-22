@@ -32,17 +32,8 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-validate-uv-
 
-      - name: Install tools
-        run: |
-          sudo apt-get update && sudo apt-get install -y zsh shellcheck jq
-          curl -LsSf https://astral.sh/uv/0.12.11/install.sh | sh
-          curl -LsSf https://astral.sh/ruff/install.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-      - name: Install chezmoi
-        run: |
-          ./install.sh --install-only
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install tools and chezmoi
+        run: ./scripts/ci/install-validate-tools.sh
 
       - name: Init chezmoi
         run: chezmoi init --source "${{ github.workspace }}"
@@ -152,29 +143,40 @@ jobs:
       - name: Chezmoi data
         run: '"$HOME/.local/bin/chezmoi" data'
 
+  detect-changes:
+    name: Detect affected OSes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      has_matrix: ${{ steps.plan.outputs.has_matrix }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Determine apply matrix
+        id: plan
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: python3 scripts/ci/detect-changes.py
+
   apply:
     name: Apply managed files (${{ matrix.name }})
-    needs: validate
+    needs: detect-changes
+    if: needs.detect-changes.outputs.has_matrix == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     defaults:
       run:
-        shell: ${{ matrix.shell }}
+        shell: bash
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - name: Linux
-            os: ubuntu-latest
-            shell: bash
-          - name: macOS
-            os: macos-latest
-            shell: bash
-          - name: Windows
-            os: windows-latest
-            shell: "msys2 {0}"
+      matrix: ${{ fromJson(needs.detect-changes.outputs.matrix) }}
     steps:
       - name: Disable git autocrlf
         if: runner.os == 'Windows'
@@ -182,12 +184,6 @@ jobs:
         run: git config --global core.autocrlf input
 
       - uses: actions/checkout@v6
-
-      - uses: msys2/setup-msys2@v2
-        if: runner.os == 'Windows'
-        with:
-          msystem: UCRT64
-          install: zsh curl git unzip
 
       - name: Configure Windows env
         if: runner.os == 'Windows'
@@ -201,15 +197,11 @@ jobs:
         if: runner.os != 'Windows'
         run: echo "SOURCE_DIR=${{ github.workspace }}" >> "$GITHUB_ENV"
 
-      - name: Install chezmoi (Linux)
-        if: runner.os == 'Linux'
+      - name: Install chezmoi (Unix)
+        if: runner.os != 'Windows'
         run: |
           ./install.sh --install-only
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-      - name: Install chezmoi (macOS)
-        if: runner.os == 'macOS'
-        run: brew install chezmoi
 
       - name: Install chezmoi (Windows)
         if: runner.os == 'Windows'

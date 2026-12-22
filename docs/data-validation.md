@@ -15,11 +15,12 @@ resolver templates. Schema checks do not fetch model catalogs or credentials.
 | `plugin-managers.schema.json` | `plugin-managers.yaml` | plugin lifecycle manager structure |
 | `mcp.schema.json` | `mcp.yaml` | MCP providers, stdio/http/sse execution fields, secret/env refs, owners and conditions |
 | `repositories.schema.json` | `repositories.yaml` | git external paths, URLs, refresh periods, fork upstreams, owners and conditions |
+| `ci-apply-targets.schema.json` | `.github/ci-apply-targets.toml` | CI apply OS targets and glob path-routing rules |
 
 `llm-policy` is intentionally a policy overlay, not a schema for all model
 metadata. It allows unrelated catalog fields and providers. Effective provider
 resolution also rejects OpenRouter inherited through defaults or sets for those
-four tools; `scripts/test-llm-providers.py` checks that policy and the
+four tools; `scripts/tests/llm-providers.py` checks that policy and the
 [default/override/exclusion behavior](llm/providers.md) offline. Package options
 share one declaration shape across ecosystems; this does not prove a particular
 package manager accepts every option.
