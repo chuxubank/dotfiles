@@ -201,7 +201,9 @@
   {{- end -}}
   {{- if and $enabled $compatible -}}
 
-  {{- /* Resolve auth key — use tool-level auth_field override if present */ -}}
+  {{- /* Resolve auth key — use tool-level auth_field override if present.
+       Callers that never emit decrypted secrets pass skipAuthKey=true. */ -}}
+  {{- $skipAuthKey := default false (index $ctx "skipAuthKey") -}}
   {{- $authKey := "" -}}
   {{- $authPath := "" -}}
   {{- $authField := "" -}}
@@ -215,11 +217,13 @@
       {{- $field = $auth.field -}}
     {{- end }}
     {{- $authField = $field -}}
-    {{- $authKey = includeTemplate "safe/pass" (dict "path" $auth.path "field" $field "host_env" $ctx.host_env) -}}
+    {{- if not $skipAuthKey -}}
+      {{- $authKey = includeTemplate "safe/pass" (dict "path" $auth.path "field" $field "host_env" $ctx.host_env) -}}
+    {{- end -}}
   {{- end }}
   {{- /* A literal api_key is a non-secret local token. It never replaces a
          pass path, and it is not written as a pass command. */ -}}
-  {{- if not $authKey -}}
+  {{- if and (not $authKey) (not $authPath) -}}
     {{- if hasKey $ref "api_key" -}}
       {{- $authKey = index $ref "api_key" -}}
     {{- else if hasKey $prov "api_key" -}}
@@ -413,13 +417,81 @@
 {{- end }}
 {{- $_ := set $result "providers" $providers -}}
 {{- /* split-model only tests alias membership. includeTemplate cost grows
-       with its argument, so hand it a keys-only set. modelLists is the id set
-       for aliases that published one: an explicit models list, or a readable
-       cache. models: false and a missing cache stay unconstrained. No HTTP. */ -}}
+       with its argument, so hand it a keys-only set. Resolve candidate lists
+       first so modelLists only loads caches for aliases actually tested by
+       pick-model, and only runs floor checks on candidate ids. No HTTP. */ -}}
 {{- $aliasSet := dict -}}
-{{- $modelLists := dict -}}
-{{- range $alias, $resolved := $providers -}}
+{{- range $alias, $_ := $providers -}}
   {{- $_ := set $aliasSet $alias true -}}
+{{- end -}}
+
+{{- $withPaths := default false (index . "withPathModels") -}}
+{{- $efforts := dict "none" true "minimal" true "low" true "medium" true "high" true "xhigh" true "max" true "thinking" true -}}
+{{- $neededIds := dict -}}
+{{- $allCandidates := list -}}
+
+{{- $resolvedPathRules := list -}}
+{{- if $withPaths -}}
+  {{- range $rule := index .llm "path_models" -}}
+    {{- $model := includeTemplate "llm/resolve-model-alias" (dict "model" $rule.model "aliases" $modelAliases) -}}
+    {{- if not (regexMatch "^[^/]+/.+" $model) -}}{{- fail (printf "directory model %s must be alias/id" $rule.model) -}}{{- end -}}
+    {{- if and (eq $tool "amp") (not (regexMatch "^magpie/[^/]+/.+" $model)) -}}{{- continue -}}{{- end -}}
+    {{- $resolvedPathRules = append $resolvedPathRules (dict "raw" $rule.model "resolved" $model) -}}
+    {{- $allCandidates = append $allCandidates $model -}}
+  {{- end -}}
+{{- end -}}
+
+{{- $modelCandidates := list -}}
+{{- if and (hasKey $toolCfg "model") (eq (kindOf $toolCfg.model) "slice") -}}
+  {{- range $candidate := $toolCfg.model -}}
+    {{- $resolved := includeTemplate "llm/resolve-model-alias" (dict "model" $candidate "aliases" $modelAliases) -}}
+    {{- $modelCandidates = append $modelCandidates $resolved -}}
+    {{- $allCandidates = append $allCandidates $resolved -}}
+  {{- end -}}
+{{- end -}}
+
+{{- $smallModelCandidates := list -}}
+{{- if and (hasKey $toolCfg "small_model") (eq (kindOf $toolCfg.small_model) "slice") -}}
+  {{- range $candidate := $toolCfg.small_model -}}
+    {{- $resolved := includeTemplate "llm/resolve-model-alias" (dict "model" $candidate "aliases" $modelAliases) -}}
+    {{- $smallModelCandidates = append $smallModelCandidates $resolved -}}
+    {{- $allCandidates = append $allCandidates $resolved -}}
+  {{- end -}}
+{{- end -}}
+
+{{- $roleCandidates := dict -}}
+{{- if hasKey $toolCfg "default_models" -}}
+  {{- range $role, $spec := $toolCfg.default_models -}}
+    {{- if eq (kindOf $spec) "slice" -}}
+      {{- $candidates := list -}}
+      {{- range $candidate := $spec -}}
+        {{- $resolved := includeTemplate "llm/resolve-model-alias" (dict "model" $candidate "aliases" $modelAliases) -}}
+        {{- $candidates = append $candidates $resolved -}}
+        {{- $allCandidates = append $allCandidates $resolved -}}
+      {{- end -}}
+      {{- $_ := set $roleCandidates $role $candidates -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- range $cand := $allCandidates -}}
+  {{- $parts := splitList "/" $cand -}}
+  {{- if and (gt (len $parts) 1) (hasKey $aliasSet (index $parts 0)) -}}
+    {{- $alias := index $parts 0 -}}
+    {{- $id := join "/" (slice $parts 1) -}}
+    {{- $cparts := splitList ":" $id -}}
+    {{- if and (gt (len $cparts) 1) (index $efforts (last $cparts)) -}}
+      {{- $id = join ":" (initial $cparts) -}}
+    {{- end -}}
+    {{- $bucket := default dict (index $neededIds $alias) -}}
+    {{- $_ := set $bucket $id true -}}
+    {{- $_ := set $neededIds $alias $bucket -}}
+  {{- end -}}
+{{- end -}}
+
+{{- $modelLists := dict -}}
+{{- range $alias, $wantedIds := $neededIds -}}
+  {{- $resolved := index $providers $alias -}}
   {{- $declared := index $resolved "models" -}}
   {{- $ids := dict -}}
   {{- if eq (kindOf $declared) "bool" -}}
@@ -429,30 +501,37 @@
     {{- range $id, $_ := $declared -}}{{- $_ := set $ids $id true -}}{{- end -}}
   {{- else -}}
     {{- $cacheFile := default "" (index $resolved "cache_file") -}}
-    {{- if and $resolved.base_url $cacheFile (exec "test" "-s" $cacheFile) -}}
-      {{- $fetched := includeTemplate "llm/fetch-models" (dict "type" (index $resolved "type") "base_url" (index $resolved "base_url") "cache_file" $cacheFile "name" $alias "auth_key" "") | fromJson -}}
-      {{- range $id, $_ := $fetched -}}
-        {{- if ne (includeTemplate "llm/model-below" (dict "id" $id "models" $modelAliases) | trim) "true" -}}
-          {{- $_ := set $ids $id true -}}
+    {{- if and $resolved.base_url $cacheFile -}}
+      {{- $fileStat := stat $cacheFile -}}
+      {{- if and $fileStat (gt (int $fileStat.size) 0) (or
+            (ge (mod (div $fileStat.mode 64) 8) 4)
+            (ge (mod (div $fileStat.mode 8) 8) 4)
+            (ge (mod $fileStat.mode 8) 4)) -}}
+        {{- $fetched := includeTemplate "llm/fetch-models" (dict "type" (index $resolved "type") "base_url" (index $resolved "base_url") "cache_file" $cacheFile "name" $alias "auth_key" "") | fromJson -}}
+        {{- $matched := list -}}
+        {{- range $candId, $_ := $wantedIds -}}
+          {{- if hasKey $fetched $candId -}}{{- $matched = append $matched $candId -}}{{- end -}}
         {{- end -}}
+        {{- if gt (len $matched) 0 -}}
+          {{- $below := includeTemplate "llm/filter-below" (dict "ids" $matched "models" $modelAliases) | fromJson -}}
+          {{- range $candId := $matched -}}
+            {{- if not (hasKey $below $candId) -}}{{- $_ := set $ids $candId true -}}{{- end -}}
+          {{- end -}}
+        {{- end -}}
+        {{- $_ := set $modelLists $alias $ids -}}
       {{- end -}}
-      {{- $_ := set $modelLists $alias $ids -}}
     {{- end -}}
   {{- end -}}
   {{- if or (kindIs "slice" $declared) (kindIs "map" $declared) -}}{{- $_ := set $modelLists $alias $ids -}}{{- end -}}
 {{- end -}}
 
-{{- $withPaths := default false (index . "withPathModels") -}}
 {{- if $withPaths -}}
   {{- $paths := dict -}}
-  {{- range $rule := index .llm "path_models" -}}
-    {{- $model := includeTemplate "llm/resolve-model-alias" (dict "model" $rule.model "aliases" $modelAliases) -}}
-    {{- if not (regexMatch "^[^/]+/.+" $model) -}}{{- fail (printf "directory model %s must be alias/id" $rule.model) -}}{{- end -}}
-    {{- if and (eq $tool "amp") (not (regexMatch "^magpie/[^/]+/.+" $model)) -}}{{- continue -}}{{- end -}}
-    {{- $chosen := includeTemplate "llm/pick-model" (dict "models" (list $model) "providers" $aliasSet "catalogs" $modelLists "strict" true) -}}
+  {{- range $rule := $resolvedPathRules -}}
+    {{- $chosen := includeTemplate "llm/pick-model" (dict "models" (list $rule.resolved) "providers" $aliasSet "catalogs" $modelLists "strict" true) -}}
     {{- if $chosen -}}
       {{- $provider := index $providers (first (splitList "/" $chosen)) -}}
-      {{- if or (not (has $tool (list "copilot" "agy-api"))) $provider.base_url -}}{{- $_ := set $paths $rule.model $chosen -}}{{- end -}}
+      {{- if or (not (has $tool (list "copilot" "agy-api"))) $provider.base_url -}}{{- $_ := set $paths $rule.raw $chosen -}}{{- end -}}
     {{- end -}}
   {{- end -}}
   {{- $_ := set $result "path_models" $paths -}}
@@ -497,11 +576,7 @@
 {{- if hasKey $toolCfg "model" -}}
   {{- $model := $toolCfg.model -}}
   {{- if eq (kindOf $toolCfg.model) "slice" -}}
-    {{- $models := list -}}
-    {{- range $candidate := $toolCfg.model -}}
-      {{- $models = append $models (includeTemplate "llm/resolve-model-alias" (dict "model" $candidate "aliases" $modelAliases)) -}}
-    {{- end -}}
-    {{- $model = includeTemplate "llm/pick-model" (dict "models" $models "providers" $aliasSet "catalogs" $modelLists "strict" (and (has $tool (list "copilot" "agy-api" "grok-api" "codex-api")) $withPaths)) -}}
+    {{- $model = includeTemplate "llm/pick-model" (dict "models" $modelCandidates "providers" $aliasSet "catalogs" $modelLists "strict" (and (has $tool (list "copilot" "agy-api" "grok-api" "codex-api")) $withPaths)) -}}
   {{- else -}}
     {{- $model = includeTemplate "llm/resolve-model-alias" (dict "model" $model "aliases" $modelAliases) -}}
   {{- end -}}
@@ -514,11 +589,7 @@
 {{- if hasKey $toolCfg "small_model" -}}
   {{- $smallModel := $toolCfg.small_model -}}
   {{- if eq (kindOf $toolCfg.small_model) "slice" -}}
-    {{- $smallModels := list -}}
-    {{- range $candidate := $toolCfg.small_model -}}
-      {{- $smallModels = append $smallModels (includeTemplate "llm/resolve-model-alias" (dict "model" $candidate "aliases" $modelAliases)) -}}
-    {{- end -}}
-    {{- $smallModel = includeTemplate "llm/pick-model" (dict "models" $smallModels "providers" $aliasSet "catalogs" $modelLists) -}}
+    {{- $smallModel = includeTemplate "llm/pick-model" (dict "models" $smallModelCandidates "providers" $aliasSet "catalogs" $modelLists) -}}
   {{- else -}}
     {{- $smallModel = includeTemplate "llm/resolve-model-alias" (dict "model" $smallModel "aliases" $modelAliases) -}}
   {{- end -}}
@@ -535,11 +606,7 @@
   {{- range $role, $spec := $toolCfg.default_models -}}
     {{- $picked := $spec -}}
     {{- if eq (kindOf $spec) "slice" -}}
-      {{- $candidates := list -}}
-      {{- range $candidate := $spec -}}
-        {{- $candidates = append $candidates (includeTemplate "llm/resolve-model-alias" (dict "model" $candidate "aliases" $modelAliases)) -}}
-      {{- end -}}
-      {{- $picked = includeTemplate "llm/pick-model" (dict "models" $candidates "providers" $aliasSet "catalogs" $modelLists) -}}
+      {{- $picked = includeTemplate "llm/pick-model" (dict "models" (index $roleCandidates $role) "providers" $aliasSet "catalogs" $modelLists) -}}
     {{- else -}}
       {{- $picked = includeTemplate "llm/resolve-model-alias" (dict "model" $picked "aliases" $modelAliases) -}}
     {{- end -}}

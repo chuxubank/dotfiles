@@ -7,7 +7,10 @@
        api_key_env is FREEHAND_KEY_<ALIAS>. Aliases without a base URL, a
        pass path, or a mappable protocol are omitted. The active connection
        is the selected candidate when that alias was emitted. */ -}}
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "freehand") .) | fromJson -}}
+{{- $cfg := default nil (index . "cfg") -}}
+{{- if not $cfg -}}
+  {{- $cfg = includeTemplate "llm/tool-config" (merge (dict "tool" "freehand" "skipAuthKey" true) .) | fromJson -}}
+{{- end -}}
 {{- $effort := default "high" (index $cfg "reasoning_effort") -}}
 {{- $connections := dict -}}
 {{- $activeModel := "" -}}

@@ -4,7 +4,7 @@
        A modify-template, not a plain template, so keys pi owns at runtime
        (lastChangelogVersion, whatever /settings writes) survive an apply. */ -}}
 
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "pi") .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "pi" "skipAuthKey" true) .) | fromJson -}}
 {{- $packages := includeTemplate "plugins/pi" . | fromJson -}}
 
 {{- /* "<light>/<dark>" is pi's auto form: exactly one slash, light theme first.
@@ -103,7 +103,7 @@
        128k are image or video, not a chat window. */ -}}
 {{- $rules := includeTemplate "llm/compaction-thresholds" . | fromJson -}}
 {{- $windows := dict -}}
-{{- $catalog := includeTemplate "llm/custom-providers" (merge (dict "tool" "pi") .) | fromJson -}}
+{{- $catalog := includeTemplate "llm/custom-providers" (dict "tool" "pi" "cfg" $cfg "chezmoi" (pick .chezmoi "homeDir") "llm" (pick .llm "models") "host_env" .host_env) | fromJson -}}
 {{- range $alias, $provider := $catalog -}}
   {{- range $model := default (list) (index $provider "models") -}}
     {{- $id := printf "%v" (index $model "id") -}}

@@ -11,7 +11,7 @@
        copied. A static header map cannot be sent, so it fails instead of
        being dropped. Login aliases have no base URL and are skipped.
        Candidates whose alias is off are skipped. */ -}}
-{{- $cfg := includeTemplate "llm/tool-config" (mergeOverwrite (deepCopy .) (dict "tool" "lispm")) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "lispm" "skipAuthKey" true) .) | fromJson -}}
 {{- /* No lispm tool means no backends. Indexing a missing entry fails. */ -}}
 {{- $toolCfg := default dict (index (default dict .llm.tools) "lispm") -}}
 {{- $raw := default (list) (index $toolCfg "model") -}}

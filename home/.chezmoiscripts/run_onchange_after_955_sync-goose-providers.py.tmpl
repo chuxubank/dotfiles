@@ -3,7 +3,7 @@
 {{- $definitions := dict -}}
 {{- $enabled := includeTemplate "tool/enabled" (merge (dict "tool" "goose") .) | fromJson -}}
 {{- if $enabled -}}
-  {{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "goose") .) | fromJson -}}
+  {{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "goose" "skipAuthKey" true) .) | fromJson -}}
   {{- range $alias, $ep := $cfg.providers -}}
     {{- /* Built-in provider ids retain their native auth/config path. */ -}}
     {{- if and $ep.base_url (not (has $alias (list "openai" "anthropic" "ollama" "openrouter"))) -}}

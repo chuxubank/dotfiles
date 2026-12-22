@@ -1,0 +1,108 @@
+{{- /* llm/filter-below — Return the subset of ids older than their llm.models line.
+       Input: ids (slice of model ids), models (llm.models).
+       Computes model pins once and filters all ids in one pass without
+       per-model nested template calls. Output: JSON map { "<below_id>": true }. */ -}}
+{{- $byPrefix := dict -}}
+{{- $pinIds := list -}}
+{{- range $_, $value := default dict .models -}}
+  {{- if eq (kindOf $value) "string" -}}
+    {{- $pinIds = append $pinIds $value -}}
+  {{- else if eq (kindOf $value) "map" -}}
+    {{- range $_, $pinId := $value -}}
+      {{- $pinIds = append $pinIds $pinId -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- range $rawPin := $pinIds -}}
+  {{- $tail := index (splitList ":" (index (splitList "@" (last (splitList "/" (toString $rawPin)))) 0)) 0 -}}
+  {{- $prefix := regexFind "^[^0-9]*" $tail -}}
+  {{- $rest := trimPrefix $prefix $tail -}}
+  {{- $majorStr := regexFind "^[0-9]+" $rest -}}
+  {{- if $majorStr -}}
+    {{- $major := atoi $majorStr -}}
+    {{- $rest = trimPrefix $majorStr $rest -}}
+    {{- $minor := 0 -}}
+    {{- $dot := regexFind "^\\.[0-9]+" $rest -}}
+    {{- if $dot -}}
+      {{- $minor = atoi (trimPrefix "." $dot) -}}
+      {{- $rest = trimPrefix $dot $rest -}}
+    {{- else -}}
+      {{- $hyphen := regexFind "^-[0-9]{1,2}([^0-9A-Za-z]|$)" $rest -}}
+      {{- if $hyphen -}}
+        {{- $minorDigits := regexFind "[0-9]+" $hyphen -}}
+        {{- $minor = atoi $minorDigits -}}
+        {{- $rest = trimPrefix (printf "-%s" $minorDigits) $rest -}}
+      {{- end -}}
+    {{- end -}}
+    {{- $date := regexFind "^-[0-9]{8}([^0-9]|$)" $rest -}}
+    {{- if $date -}}
+      {{- $rest = trimPrefix (regexFind "^-[0-9]{8}" $date) $rest -}}
+    {{- end -}}
+    {{- $group := index $byPrefix $prefix -}}
+    {{- if not $group -}}
+      {{- $lines := list -}}
+      {{- if $rest -}}{{- $lines = append $lines (dict "line" $rest "major" $major "minor" $minor) -}}{{- end -}}
+      {{- $_ := set $byPrefix $prefix (dict "count" 1 "min_major" $major "min_minor" $minor "lines" $lines) -}}
+    {{- else -}}
+      {{- $count := add1 (int $group.count) -}}
+      {{- $minMajor := int $group.min_major -}}
+      {{- $minMinor := int $group.min_minor -}}
+      {{- if or (lt $major $minMajor) (and (eq $major $minMajor) (lt $minor $minMinor)) -}}
+        {{- $minMajor = $major -}}
+        {{- $minMinor = $minor -}}
+      {{- end -}}
+      {{- $lines := $group.lines -}}
+      {{- if $rest -}}{{- $lines = append $lines (dict "line" $rest "major" $major "minor" $minor) -}}{{- end -}}
+      {{- $_ := set $byPrefix $prefix (dict "count" $count "min_major" $minMajor "min_minor" $minMinor "lines" $lines) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $below := dict -}}
+{{- if gt (len $byPrefix) 0 -}}
+  {{- range $rawId := default (list) .ids -}}
+    {{- $idStr := toString $rawId -}}
+    {{- $tail := index (splitList ":" (index (splitList "@" (last (splitList "/" $idStr))) 0)) 0 -}}
+    {{- $prefix := regexFind "^[^0-9]*" $tail -}}
+    {{- if not (hasKey $byPrefix $prefix) -}}{{- continue -}}{{- end -}}
+    {{- $rest := trimPrefix $prefix $tail -}}
+    {{- $majorStr := regexFind "^[0-9]+" $rest -}}
+    {{- if not $majorStr -}}{{- continue -}}{{- end -}}
+    {{- $major := atoi $majorStr -}}
+    {{- $rest = trimPrefix $majorStr $rest -}}
+    {{- $minor := 0 -}}
+    {{- $dot := regexFind "^\\.[0-9]+" $rest -}}
+    {{- if $dot -}}
+      {{- $minor = atoi (trimPrefix "." $dot) -}}
+      {{- $rest = trimPrefix $dot $rest -}}
+    {{- else -}}
+      {{- $hyphen := regexFind "^-[0-9]{1,2}([^0-9A-Za-z]|$)" $rest -}}
+      {{- if $hyphen -}}
+        {{- $minorDigits := regexFind "[0-9]+" $hyphen -}}
+        {{- $minor = atoi $minorDigits -}}
+        {{- $rest = trimPrefix (printf "-%s" $minorDigits) $rest -}}
+      {{- end -}}
+    {{- end -}}
+    {{- $date := regexFind "^-[0-9]{8}([^0-9]|$)" $rest -}}
+    {{- if $date -}}
+      {{- $rest = trimPrefix (regexFind "^-[0-9]{8}" $date) $rest -}}
+    {{- end -}}
+    {{- $group := index $byPrefix $prefix -}}
+    {{- $floorMajor := int $group.min_major -}}
+    {{- $floorMinor := int $group.min_minor -}}
+    {{- if gt (int $group.count) 1 -}}
+      {{- $best := -1 -}}
+      {{- range $pin := $group.lines -}}
+        {{- $lineOk := or (eq $rest $pin.line) (hasPrefix (printf "%s-" $pin.line) $rest) -}}
+        {{- if and $lineOk (gt (len $pin.line) $best) -}}
+          {{- $best = len $pin.line -}}
+          {{- $floorMajor = int $pin.major -}}
+          {{- $floorMinor = int $pin.minor -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+    {{- if or (lt $major $floorMajor) (and (eq $major $floorMajor) (lt $minor $floorMinor)) -}}
+      {{- $_ := set $below $idStr true -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $below | toJson -}}

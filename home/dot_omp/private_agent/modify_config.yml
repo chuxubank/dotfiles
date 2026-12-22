@@ -4,7 +4,7 @@
        Preserve settings written by `omp config` and `/settings` while managing
        model roles and the subagent execution policy declaratively. */ -}}
 
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "omp") .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "omp" "skipAuthKey" true) .) | fromJson -}}
 {{- $effort := default "high" (index $cfg "reasoning_effort") -}}
 {{- $roles := dict "default" (printf "%s:%s" $cfg.model $effort) -}}
 {{- /* A path wrapper passes --model with no suffix, so this role's effort is
@@ -49,7 +49,7 @@
        the catalog to avoid widening them across provider or path segments. */ -}}
 {{- $rules := includeTemplate "llm/compaction-thresholds" . | fromJson -}}
 {{- $thresholds := dict -}}
-{{- $catalog := includeTemplate "llm/custom-providers" (merge (dict "tool" "omp") .) | fromJson -}}
+{{- $catalog := includeTemplate "llm/custom-providers" (dict "tool" "omp" "cfg" $cfg "chezmoi" (pick .chezmoi "homeDir") "llm" (pick .llm "models") "host_env" .host_env) | fromJson -}}
 {{- range $alias, $_ := $cfg.providers -}}
   {{- $ids := keys (dig $alias "modelOverrides" (dict) $catalog) -}}
   {{- range $model := dig $alias "models" (list) $catalog -}}{{- $ids = append $ids $model.id -}}{{- end -}}

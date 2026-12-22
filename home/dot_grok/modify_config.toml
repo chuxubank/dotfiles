@@ -56,7 +56,7 @@
        theme and not even follow a later apply. */ -}}
 {{- /* The daemon catalog lists the stem. Fast is [fast=true] on that id.
        A *-build-fast row is not in the list and gets no model table. */ -}}
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "grok") .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "grok" "skipAuthKey" true) .) | fromJson -}}
 {{- $grokStem := index .llm.models "grok" -}}
 {{- $managed := dict
   "ui" (dict "theme" "auto")
@@ -126,6 +126,7 @@
   {{- $_ := unset $auth $alias -}}
 {{- end -}}
 {{- $passField := joinPath .chezmoi.homeDir "bin" "pass-field" -}}
+{{- $metadataMemo := dict -}}
 {{- range $alias, $ep := $cfg.providers -}}
   {{- if $ep.base_url -}}
     {{- $endpoint := includeTemplate "llm/model-endpoint" $ep | fromJson -}}
@@ -155,11 +156,17 @@
         {{- range $id, $name := $ep.models -}}{{- $_ := set $source $id (dict "name" $name) -}}{{- end -}}
       {{- end -}}
     {{- else -}}
-      {{- $source = includeTemplate "llm/fetch-models" (merge (dict "metadata" true) $ep) | fromJson -}}
+      {{- $source = includeTemplate "llm/fetch-models" (merge (dict "metadata" true "host_env" $.host_env) $ep) | fromJson -}}
     {{- end -}}
     {{- $metadata := dict -}}
     {{- if hasKey $ep "model_metadata_args" -}}
-      {{- $metadata = includeTemplate "llm/fetch-data-set" ($ep.model_metadata_args | fromJson) | fromJson -}}
+      {{- $metadataArgs := $ep.model_metadata_args -}}
+      {{- if hasKey $metadataMemo $metadataArgs -}}
+        {{- $metadata = index $metadataMemo $metadataArgs -}}
+      {{- else -}}
+        {{- $metadata = includeTemplate "llm/fetch-data-set" ($metadataArgs | fromJson) | fromJson -}}
+        {{- $_ := set $metadataMemo $metadataArgs $metadata -}}
+      {{- end -}}
     {{- end -}}
     {{- range $id, $discovered := $source -}}
       {{- $card := mergeOverwrite (deepCopy (default dict (index $metadata $id))) $discovered -}}

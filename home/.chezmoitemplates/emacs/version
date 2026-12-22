@@ -1,1 +1,19 @@
-{{- output "emacs" "--version" | regexFind "GNU Emacs [0-9.]+" -}}
+{{- $ver := "" -}}
+{{- if eq .chezmoi.os "darwin" -}}
+  {{- $bin := lookPath "emacs" -}}
+  {{- $appBin := "/Applications/Emacs.app/Contents/MacOS/bin/emacs" -}}
+  {{- $plist := "/Applications/Emacs.app/Contents/Info.plist" -}}
+  {{- $binStat := false -}}
+  {{- if $bin -}}{{- $binStat = stat $bin -}}{{- end -}}
+  {{- $appStat := stat $appBin -}}
+  {{- if and $binStat $appStat (eq $binStat.size $appStat.size) (eq $binStat.modTime $appStat.modTime) (stat $plist) -}}
+    {{- $m := include $plist | regexFind "<key>CFBundleShortVersionString</key>\\s*<string>[0-9.]+</string>" -}}
+    {{- if $m -}}
+      {{- $ver = printf "GNU Emacs %s" (regexFind "[0-9.]+" $m) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if not $ver -}}
+  {{- $ver = output "emacs" "--version" | regexFind "GNU Emacs [0-9.]+" -}}
+{{- end -}}
+{{- $ver -}}
