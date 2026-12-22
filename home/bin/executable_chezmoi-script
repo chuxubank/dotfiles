@@ -8,7 +8,7 @@ usage: chezmoi-script [option] [SCRIPT]
 
 Render and run one chezmoi script from .chezmoiscripts.
 
-SCRIPT may be a short name (setup-skills), a numbered stem
+SCRIPT may be a short name (setup-skills, darwin/defaults), a numbered stem
 (200_setup-skills), a basename, or a path relative to .chezmoiscripts.
 
 CHEZMOI_SOURCE, when set, is the repository passed to chezmoi --source.
@@ -32,6 +32,12 @@ script_rel() {
   printf '%s\n' "${1#"$scripts_dir"/}"
 }
 
+script_dir() {
+  case $1 in
+    */*) printf '%s\n' "${1%/*}" ;;
+  esac
+}
+
 script_stem() {
   _base=${1##*/}
   _base=${_base%.tmpl}
@@ -46,7 +52,7 @@ script_stem() {
   printf '%s\n' "$_base"
 }
 
-script_short() {
+script_short_base() {
   _stem=$(script_stem "$1")
   while :
   do
@@ -58,6 +64,16 @@ script_short() {
   printf '%s\n' "$_stem"
 }
 
+script_short() {
+  _dir=$(script_dir "$1")
+  _short_base=$(script_short_base "$1")
+  if [ -n "$_dir" ]; then
+    printf '%s/%s\n' "$_dir" "$_short_base"
+  else
+    printf '%s\n' "$_short_base"
+  fi
+}
+
 list_scripts() {
   find "$scripts_dir" -type f -name 'run_*' | sort
 }
@@ -66,8 +82,16 @@ score_script() {
   _rel=$1
   _query=$2
   _base=${_rel##*/}
+  _dir=$(script_dir "$_rel")
   _stem=$(script_stem "$_rel")
-  _short=$(script_short "$_rel")
+  _short_base=$(script_short_base "$_rel")
+  if [ -n "$_dir" ]; then
+    _stem_rel="$_dir/$_stem"
+    _short="$_dir/$_short_base"
+  else
+    _stem_rel=$_stem
+    _short=$_short_base
+  fi
   _bare=${_base%.tmpl}
   _bare=${_bare%.sh}
   _bare=${_bare%.py}
@@ -80,8 +104,12 @@ score_script() {
     printf '%s\n' 1
     return
   fi
-  if [ "$_stem" = "$_query" ] || [ "$_short" = "$_query" ]; then
+  if [ "$_stem_rel" = "$_query" ] || [ "$_short" = "$_query" ]; then
     printf '%s\n' 2
+    return
+  fi
+  if [ "$_stem" = "$_query" ] || [ "$_short_base" = "$_query" ]; then
+    printf '%s\n' 3
     return
   fi
   case $_rel in
@@ -106,7 +134,7 @@ score_script() {
 }
 
 print_script_line() {
-  printf '%-28s  %s\n' "$(script_short "$1")" "$1"
+  printf '%-35s  %s\n' "$(script_short "$1")" "$1"
 }
 
 mode=run

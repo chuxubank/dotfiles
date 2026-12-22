@@ -1,8 +1,9 @@
 #compdef chezmoi-script czs
 
 _chezmoi-script() {
-	local -a scripts
-	local source_dir scripts_dir rel short
+	local -a rels shorts scripts
+	local -A short_counts
+	local source_dir scripts_dir rel short i
 
 	if [[ -n ${CHEZMOI_SOURCE:-} ]]; then
 		source_dir=${$(chezmoi --source "$CHEZMOI_SOURCE" source-path 2>/dev/null)} || return 1
@@ -12,7 +13,9 @@ _chezmoi-script() {
 	scripts_dir=$source_dir/.chezmoiscripts
 	[[ -d $scripts_dir ]] || return 1
 
-	scripts=()
+	rels=()
+	shorts=()
+	short_counts=()
 	for rel in $scripts_dir/**/run_*(N.); do
 		rel=${rel#$scripts_dir/}
 		short=${rel##*/}
@@ -28,7 +31,23 @@ _chezmoi-script() {
 		while [[ $short == [0-9]*_* ]]; do
 			short=${short#[0-9]*_}
 		done
-		scripts+=("$short:$rel" "$rel")
+		if [[ $rel == */* ]]; then
+			short="${rel%/*}/$short"
+		fi
+		rels+=("$rel")
+		shorts+=("$short")
+		short_counts[$short]=$(( ${short_counts[$short]:-0} + 1 ))
+	done
+
+	scripts=()
+	for (( i = 1; i <= ${#rels}; i++ )); do
+		rel=${rels[i]}
+		short=${shorts[i]}
+		if (( ${short_counts[$short]:-0} == 1 )); then
+			scripts+=("$short:$rel")
+		else
+			scripts+=("$rel")
+		fi
 	done
 
 	if (( CURRENT == 2 )); then
