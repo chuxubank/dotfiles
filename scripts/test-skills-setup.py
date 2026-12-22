@@ -432,6 +432,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert res.returncode == 0, res.stderr
             assert (amp_dir / "rex").is_symlink() == enabled
             assert (home / ".local/share/skills-store/snapshots/rex").exists() == enabled
+            assert ("snapshot rex://skill" in res.stdout) == enabled
     finally:
         server.shutdown()
         server.server_close()

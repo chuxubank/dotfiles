@@ -468,6 +468,7 @@ def fetch_rex_snapshot(home: Path, store: Path) -> Path:
     dest = store / "snapshots" / "rex"
     project = home / ".cache" / "rex" / "skill-export"
     project.mkdir(parents=True, exist_ok=True)
+    print("snapshot rex://skill (exporting via OpenCode target)", flush=True)
     subprocess.run(
         ["rex", "--autostart=false", "skill", "setup", "--project", "--agent", "opencode"],
         cwd=str(project),
@@ -825,6 +826,7 @@ def run_sync(
                 if snap_src:
                     src_path = Path(snap_src)
                     if not filter_set or should_update or not snap_dir.is_dir():
+                        print(f"snapshot {source}", flush=True)
                         copy_snapshot_dir(src_path, snap_dir, full_depth=full_depth)
                 if snap_dir.is_dir():
                     available = discover_skills(snap_dir, full_depth=full_depth)
