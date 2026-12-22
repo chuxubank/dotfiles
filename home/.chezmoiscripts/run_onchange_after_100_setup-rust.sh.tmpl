@@ -6,6 +6,17 @@ echo "󰯁 Setup rust"
 : "${CARGO_HOME:?Rust environment missing from ~/.zshenv}"
 : "${RUSTUP_HOME:?Rust environment missing from ~/.zshenv}"
 
+{{- if eq .chezmoi.os "darwin" }}
+# lukaj links SDL2 through pkg-config; Homebrew keeps those files off the
+# default compiler search path.
+if command -v brew >/dev/null; then
+  brew_prefix=$(brew --prefix)
+  pkg_paths="$brew_prefix/lib/pkgconfig"
+  [[ -d $brew_prefix/opt/sdl2/lib/pkgconfig ]] && pkg_paths="$pkg_paths:$brew_prefix/opt/sdl2/lib/pkgconfig"
+  export PKG_CONFIG_PATH="$pkg_paths:${PKG_CONFIG_PATH:-}"
+fi
+{{- end }}
+
 {{ includeTemplate "script/reconcile" }}
 
 had_errors=false

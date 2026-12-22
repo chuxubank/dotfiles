@@ -204,7 +204,13 @@ tools:
       # Presence of this file skips the CLI's background switch to Grok Build.
       - ".config/cursor/grok-switch-opt-out.json"
     purge:
-      - ".cursor/**"
+      # CI agents keep their state in ~/.cursor. Disabling the Cursor tool
+      # there must not move that tree to Trash.
+      - paths:
+          - ".cursor/**"
+        when:
+          disabled:
+            host_env: [ci]
 
   # No Homebrew cask. The Applications external unpacks the notarized DMG
   # only while this is on and ~/Applications/ego lite.app is absent;

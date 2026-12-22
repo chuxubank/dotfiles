@@ -196,8 +196,9 @@ ids nor those globs. The rationale is in
 ## Cursor Cloud specific instructions
 
 `CI=true make verify` is the check on a cloud agent. `safe/pass` skips the
-password store when `CI` or `GITHUB_ACTIONS` is set; GitHub Actions sets
-that, and a cloud VM does not. Non-interactive `chezmoi init` records
+password store when `host_env` is `ci` or `cloud`, or when `CI` or
+`GITHUB_ACTIONS` is set; GitHub Actions sets that, and a cloud VM does not.
+Non-interactive `chezmoi init` records
 `host_env=ci`, `device_type=server`, and `roles=["automation"]`. Render a
 target with `chezmoi cat`. `make plan` calls `difft`, which this repo
 installs with Homebrew; on Linux pass `--use-builtin-diff` to

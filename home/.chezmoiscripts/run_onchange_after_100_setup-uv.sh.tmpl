@@ -205,7 +205,7 @@ fi
   {{ else }}
 if ! uv_tool_installed {{ $tool | quote }}; then
 echo "Install uv tool: {{ $tool }}"
-if ! uv tool install {{ $tool | quote }} --upgrade; then
+if ! uv tool install --force {{ $tool | quote }} --upgrade; then
   had_errors=true
 fi
 fi

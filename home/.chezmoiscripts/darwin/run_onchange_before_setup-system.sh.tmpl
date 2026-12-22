@@ -1,4 +1,4 @@
-{{ if eq .chezmoi.os "darwin" -}}
+{{ if and (eq .chezmoi.os "darwin") (not (has .host_env (list "ci" "cloud"))) -}}
 #!/bin/zsh
 
 echo "󰯁 Setup macOS for build version: {{ output "sw_vers" "--buildVersion" }}"

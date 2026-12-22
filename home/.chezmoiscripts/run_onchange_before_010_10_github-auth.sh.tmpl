@@ -3,8 +3,12 @@
 
 echo "󰯁 Authenticate GitHub"
 
+{{ includeTemplate "script/windows-path" . }}
+
 if gh auth status >/dev/null 2>&1; then
     echo "✅ Already logged in to GitHub."
+elif [[ {{ .host_env | quote }} == cloud ]] || [[ ! -t 0 ]]; then
+    echo "Not logged in to GitHub and no interactive login; continuing without it."
 else
     echo "⚠️ Not logged in. Logging into GitHub..."
     if ! gh auth login; then

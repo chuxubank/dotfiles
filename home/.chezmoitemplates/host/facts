@@ -21,7 +21,19 @@
 {{- else if eq $os "android" -}}
   {{- $osVersion = output "sh" "-c" "getprop ro.build.version.release 2>/dev/null || echo" | trim -}}
 {{- else if eq $os "windows" -}}
-  {{- $osVersion = .chezmoi.windowsVersion | default "" -}}
+  {{- $win := dig "windowsVersion" (dict) .chezmoi -}}
+  {{- if kindIs "map" $win -}}
+    {{- $major := dig "currentMajorVersionNumber" "" $win -}}
+    {{- $minor := dig "currentMinorVersionNumber" "" $win -}}
+    {{- $build := dig "currentBuild" "" $win -}}
+    {{- if and $major $build -}}
+      {{- $osVersion = printf "%v.%v.%s" $major (default "0" $minor) $build -}}
+    {{- else -}}
+      {{- $osVersion = dig "displayVersion" (dig "currentVersion" "" $win) $win -}}
+    {{- end -}}
+  {{- else if $win -}}
+    {{- $osVersion = printf "%s" $win -}}
+  {{- end -}}
 {{- end -}}
 {{- if eq $os "darwin" -}}
   {{- $isDarkMode = eq "Dark" (output "sh" "-c" "defaults read -g AppleInterfaceStyle 2>/dev/null || true" | trim) -}}

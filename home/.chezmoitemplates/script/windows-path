@@ -1,7 +1,8 @@
-{{- /* script/windows-path — Prepend Scoop shims and cargo bin for MSYS2 zsh
-       scripts. Forward slashes so zsh does not treat backslashes as escapes. */ -}}
+{{- /* script/windows-path — Prepend Scoop, cargo, GitHub CLI, and WindowsApps
+       for MSYS2 zsh scripts. Forward slashes so zsh does not treat backslashes
+       as escapes. Scoop starship puts the app dir on PATH instead of a shim. */ -}}
 {{- if eq .chezmoi.os "windows" -}}
-export PATH="$HOME/scoop/shims:$HOME/.local/share/cargo/bin:$HOME/.local/bin:$PATH"
+export PATH="$HOME/scoop/shims:$HOME/scoop/apps/starship/current:$HOME/.local/share/cargo/bin:$HOME/.local/bin:/c/Program Files/GitHub CLI:$HOME/AppData/Local/Microsoft/WindowsApps:$PATH"
 export PYTHONUTF8=1
 export PYTHONIOENCODING=utf-8
 {{- end -}}

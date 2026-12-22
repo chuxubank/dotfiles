@@ -1,5 +1,6 @@
 {{- /* Shared Trash-only cleanup for directory purges and command leftovers.
-       Never permanently delete or follow symlinks. */ -}}
+       Never permanently delete or follow symlinks. macOS /usr/bin/trash does
+       not accept `--`, so prefix leading-dash operands with `./` instead. */ -}}
 announced=false
 
 trash_path() {
@@ -15,7 +16,10 @@ trash_path() {
     echo "Move disabled tool data to Trash: $_path"
 
     if command -v trash >/dev/null 2>&1; then
-        trash -- "$_path"
+        case $_path in
+            -*) trash "./$_path" ;;
+            *) trash "$_path" ;;
+        esac
     elif command -v gio >/dev/null 2>&1; then
         gio trash -- "$_path"
     elif command -v trash-put >/dev/null 2>&1; then

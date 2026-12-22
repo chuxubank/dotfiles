@@ -5,8 +5,31 @@
 
 emulate -L zsh
 
-typeset -r GROK_BIN={{ joinPath .path.usr "bin" "grok" | quote }}
+typeset -r GROK_WRAPPER=$0
 typeset -ga GROK_ARGS=("$@")
+
+grok_resolve_bin() {
+  local candidate dir
+  for dir in ${(s/:/)PATH}; do
+    [[ -n $dir ]] || continue
+    candidate=$dir/grok
+    [[ -x $candidate ]] || continue
+    [[ $candidate -ef $GROK_WRAPPER ]] && continue
+    print -r -- "$candidate"
+    return 0
+  done
+  for candidate in \
+    {{ joinPath .path.usr "bin" "grok" | quote }} \
+    "$HOME/.local/bin/grok" \
+    /usr/local/bin/grok \
+    /usr/bin/grok; do
+    [[ -x $candidate ]] || continue
+    [[ $candidate -ef $GROK_WRAPPER ]] && continue
+    print -r -- "$candidate"
+    return 0
+  done
+  return 1
+}
 
 grok_apply_bypass() {
   local arg
@@ -22,5 +45,9 @@ grok_apply_bypass() {
 }
 
 [[ $ZSH_EVAL_CONTEXT == *file* ]] && return 0
+if ! GROK_BIN=$(grok_resolve_bin); then
+  print -u2 -- "grok is not installed"
+  exit 127
+fi
 grok_apply_bypass
 exec "$GROK_BIN" "${GROK_ARGS[@]}"

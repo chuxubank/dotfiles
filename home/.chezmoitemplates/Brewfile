@@ -19,7 +19,10 @@ brew {{ $brew.name | quote }}
 brew {{ $brew | quote }}
 {{ end -}}
 {{ end -}}
-{{- $casks := includeTemplate "package/items" (dict "ctx" . "path" (list "darwin" "casks")) | fromJson -}}
+{{- $casks := list -}}
+{{- if ne .host_env "ci" -}}
+{{- $casks = includeTemplate "package/items" (dict "ctx" . "path" (list "darwin" "casks")) | fromJson -}}
+{{- end -}}
 {{ range $cask := $casks -}}
 {{ if eq (kindOf $cask) "map" -}}
 cask {{ $cask.name | quote }}
@@ -31,7 +34,10 @@ cask {{ $cask.name | quote }}
 cask {{ $cask | quote }}
 {{ end -}}
 {{ end -}}
-{{- $masApps := includeTemplate "package/items" (dict "ctx" . "path" (list "darwin" "mas")) | fromJson -}}
+{{- $masApps := list -}}
+{{- if ne .host_env "ci" -}}
+{{- $masApps = includeTemplate "package/items" (dict "ctx" . "path" (list "darwin" "mas")) | fromJson -}}
+{{- end -}}
 {{ range $app := $masApps -}}
 mas {{ $app.name | quote }}, id: {{ $app.id }}
 {{ end -}}

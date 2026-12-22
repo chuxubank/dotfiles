@@ -1,7 +1,10 @@
-{{- /* xcrun may exist with only Command Line Tools or an older Xcode. */ -}}
+{{- /* xcrun may exist with only Command Line Tools or an older Xcode.
+       agent plugin path can launch Xcode and hang indefinitely; skip in CI
+       and bound real macOS lookups with a process-group timeout. */ -}}
 {{- $format := dig "format" "codex" . -}}
-{{- if and (eq .chezmoi.os "darwin") (lookPath "xcrun") -}}
-  {{- $path := output "sh" "-c" `xcrun agent plugin path --plugin-format "$1" 2>/dev/null || true` "sh" $format | trim -}}
+{{- $inCI := or (eq (dig "host_env" "" .) "ci") (eq (env "CI") "true") (eq (env "CI") "1") (eq (env "GITHUB_ACTIONS") "true") -}}
+{{- if and (not $inCI) (eq .chezmoi.os "darwin") (lookPath "xcrun") -}}
+  {{- $path := output "perl" "-e" `$SIG{ALRM} = sub { kill TERM => -$pid if $pid; exit 0 }; alarm 5; $pid = fork; if ($pid == 0) { setpgrp(0, 0); open STDERR, ">", "/dev/null"; exec @ARGV; exit 127 } waitpid($pid, 0);` "--" "xcrun" "agent" "plugin" "path" "--plugin-format" $format | trim -}}
   {{- if and (isAbs $path) (stat (joinPath $path "skills")) -}}
     {{- $path -}}
   {{- end -}}
