@@ -137,6 +137,17 @@
 {{- /* Resolve each provider reference */ -}}
 {{- $ctx := . -}}
 {{- $host := includeTemplate "when/inputs" . | fromJson -}}
+{{- $localResolved := dict -}}
+{{- $hasLocalBackend := false -}}
+{{- range $_, $ref := $refs -}}
+  {{- $prov := index $llmProviders $ref.provider -}}
+  {{- if and (not $hasLocalBackend) (hasKey $prov "llm_backend") -}}
+    {{- $hasLocalBackend = true -}}
+  {{- end -}}
+{{- end -}}
+{{- if $hasLocalBackend -}}
+  {{- $localResolved = includeTemplate "llm/local-resolve" (merge (dict "local" (dig "local" dict .llm)) $host) | fromJson -}}
+{{- end -}}
 {{- $providers := dict -}}
 {{- /* Several aliases share one data set. This memo covers that sharing
        inside this call. It cannot outlive includeTemplate: chezmoi
@@ -180,6 +191,15 @@
          table drop its base URL. */ -}}
   {{- if and $enabled (hasKey $prov "owner") -}}
     {{- $enabled = includeTemplate "tool/enabled" (merge (dict "tool" (index $prov "owner") "require" true) $host) | fromJson -}}
+  {{- end -}}
+  {{- /* A provider with `llm_backend` follows that local backend. */ -}}
+  {{- if and $enabled (hasKey $prov "llm_backend") -}}
+    {{- $bName := index $prov "llm_backend" -}}
+    {{- $localBackends := dig "backends" dict $localResolved -}}
+    {{- if not (hasKey $localBackends $bName) -}}
+      {{- fail (printf "llm %s: unknown llm_backend %q for provider %q" $tool $bName $provName) -}}
+    {{- end -}}
+    {{- $enabled = (index $localBackends $bName).enabled -}}
   {{- end -}}
   {{- /* A ref's plugin follows that plugin's when. An unknown name fails.
          Off, the alias is absent, so its catalog and picker globs are not

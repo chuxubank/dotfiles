@@ -1,0 +1,133 @@
+{{- $inCI := or (eq .host_env "ci") (has (env "CI") (list "true" "1")) (eq (env "GITHUB_ACTIONS") "true") -}}
+{{- $resolved := includeTemplate "llm/local-resolve" . | fromJson -}}
+{{- if and (not $inCI) $resolved.hf_host_enabled -}}
+#!/usr/bin/env python3
+"""Synchronize declared HuggingFace-cached local LLM models and prune undeclared ones."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+MODELS = json.loads({{ $resolved.hf_models | toJson | toJson }})
+
+
+def build_path():
+    home = Path.home()
+    extra = [str(home / ".local/bin"), str(home / "bin")]
+    current = os.environ.get("PATH", "")
+    parts = [p for p in extra if p not in current.split(os.pathsep)]
+    if current:
+        parts.append(current)
+    return os.pathsep.join(parts)
+
+
+def hf_hub_cache():
+    for var in ("HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE"):
+        value = os.environ.get(var)
+        if value:
+            return Path(value).expanduser()
+    hf_home = os.environ.get("HF_HOME")
+    if hf_home:
+        return Path(hf_home).expanduser() / "hub"
+    xdg = os.environ.get("XDG_CACHE_HOME")
+    base = Path(xdg).expanduser() if xdg else Path.home() / ".cache"
+    return base / "huggingface" / "hub"
+
+
+def list_installed(hf_bin, cache_dir):
+    if not cache_dir.exists():
+        return {}, True
+    if hf_bin is None:
+        print("hf CLI is not installed; skipping HuggingFace model cleanup", file=sys.stderr)
+        return {}, False
+    result = subprocess.run(
+        [hf_bin, "cache", "ls", "--filter", "type=model", "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        msg = result.stderr.strip() or f"exit {result.returncode}"
+        print(f"Could not list HuggingFace cache; skipping undeclared cleanup: {msg}", file=sys.stderr)
+        return {}, False
+    try:
+        rows = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        print(f"Could not parse HuggingFace cache listing; skipping undeclared cleanup: {exc}", file=sys.stderr)
+        return {}, False
+    if not isinstance(rows, list):
+        print("HuggingFace cache listing is not a JSON array; skipping undeclared cleanup", file=sys.stderr)
+        return {}, False
+    installed = {}
+    for row in rows:
+        if not isinstance(row, dict) or row.get("repo_type") != "model":
+            continue
+        repo_id = row.get("repo_id")
+        cache_id = row.get("id")
+        if isinstance(repo_id, str) and repo_id and isinstance(cache_id, str) and cache_id:
+            installed[repo_id] = cache_id
+    return installed, True
+
+
+def main():
+    os.environ["PATH"] = build_path()
+    hf_bin = shutil.which("hf")
+    rapid_mlx_bin = shutil.which("rapid-mlx")
+    cache_dir = hf_hub_cache()
+
+    installed, cleanup_enabled = list_installed(hf_bin, cache_dir)
+    had_errors = not cleanup_enabled
+
+    seen = set()
+    for entry in MODELS:
+        backend = entry["backend"]
+        model_id = entry["id"]
+        repo = entry["repo"]
+        include = tuple(entry.get("include") or ())
+        key = (backend, model_id, include)
+        if key in seen:
+            continue
+        seen.add(key)
+
+        if repo in installed and not include:
+            continue
+
+        if backend == "rapid-mlx" and rapid_mlx_bin:
+            cmd = [rapid_mlx_bin, "pull", model_id]
+        else:
+            if hf_bin is None:
+                print(f"hf CLI is required to pull {model_id}", file=sys.stderr)
+                had_errors = True
+                continue
+            cmd = [hf_bin, "download", repo]
+            for pattern in include:
+                cmd.extend(["--include", pattern])
+
+        print(f"Pulling local model ({backend}): {model_id}")
+        result = subprocess.run(cmd, check=False)
+        if result.returncode != 0:
+            print(f"Could not pull local model ({backend}): {model_id}", file=sys.stderr)
+            had_errors = True
+
+    # Finish pulls before pruning so a failed download does not remove an
+    # existing working model before its replacement is cached.
+    if cleanup_enabled and not had_errors:
+        declared_repos = {entry["repo"] for entry in MODELS}
+        for repo_id in sorted(installed):
+            if repo_id in declared_repos:
+                continue
+            print(f"Removing undeclared HuggingFace model: {repo_id}")
+            result = subprocess.run([hf_bin, "cache", "rm", installed[repo_id], "--yes"], check=False)
+            if result.returncode != 0:
+                print(f"Could not remove undeclared HuggingFace model: {repo_id}", file=sys.stderr)
+                had_errors = True
+
+    return 1 if had_errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+{{- end -}}

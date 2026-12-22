@@ -2,6 +2,7 @@
        Requires .tools / .packages / .skills / .services / .environment / .defaults. */ -}}
 
 {{- $declared := default dict .tools -}}
+{{- $localBackends := dig "local" "backends" dict (default dict .llm) -}}
 
 {{- /* Ignore lines must not be a whole well-known root. */ -}}
 {{- $broad := list ".config" "Library" ".local" "AppData" "bin" -}}
@@ -92,6 +93,10 @@
         {{- if and $owner (not (hasKey $declared $owner)) -}}
           {{- fail (printf "package %s: unknown owner %q" (dig "name" "?" $package) $owner) -}}
         {{- end -}}
+        {{- $backend := dig "llm_backend" "" $package -}}
+        {{- if and $backend (not (hasKey $localBackends $backend)) -}}
+          {{- fail (printf "package %s: unknown llm_backend %q" (dig "name" "?" $package) $backend) -}}
+        {{- end -}}
       {{- end -}}
     {{- end -}}
   {{- end -}}
@@ -145,6 +150,36 @@
     {{- if and $owner (not (hasKey $declared $owner)) -}}
       {{- fail (printf "llm provider %s: unknown owner %q" $alias $owner) -}}
     {{- end -}}
+    {{- $backend := dig "llm_backend" "" $spec -}}
+    {{- if and $backend (not (hasKey $localBackends $backend)) -}}
+      {{- fail (printf "llm provider %s: unknown llm_backend %q" $alias $backend) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- range $bName := keys $localBackends | sortAlpha -}}
+  {{- $bSpec := index $localBackends $bName -}}
+  {{- $declaredIds := dict -}}
+  {{- range $m := dig "models" (list) $bSpec -}}
+    {{- if eq (kindOf $m) "string" -}}
+      {{- $_ := set $declaredIds $m true -}}
+    {{- else -}}
+      {{- $_ := set $declaredIds $m.id true -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if hasKey $bSpec "serve" -}}
+    {{- $serveSpec := index $bSpec "serve" -}}
+    {{- $cands := list -}}
+    {{- if eq (kindOf $serveSpec.model) "slice" -}}
+      {{- $cands = $serveSpec.model -}}
+    {{- else -}}
+      {{- $cands = list $serveSpec.model -}}
+    {{- end -}}
+    {{- range $cand := $cands -}}
+      {{- if not (hasKey $declaredIds $cand) -}}
+        {{- fail (printf "llm.local.backends.%s: serve.model %q is not declared in models" $bName $cand) -}}
+      {{- end -}}
+    {{- end -}}
   {{- end -}}
 {{- end -}}
 
@@ -152,6 +187,10 @@
   {{- $owner := dig "owner" "" $service -}}
   {{- if and $owner (not (hasKey $declared $owner)) -}}
     {{- fail (printf "service %s: unknown owner %q" (dig "tool" "?" $service) $owner) -}}
+  {{- end -}}
+  {{- $backend := dig "llm_backend" "" $service -}}
+  {{- if and $backend (not (hasKey $localBackends $backend)) -}}
+    {{- fail (printf "service %s: unknown llm_backend %q" (dig "tool" "?" $service) $backend) -}}
   {{- end -}}
 {{- end -}}
 

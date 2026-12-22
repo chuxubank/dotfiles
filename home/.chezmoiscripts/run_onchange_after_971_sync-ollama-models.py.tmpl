@@ -1,0 +1,99 @@
+{{- $inCI := or (eq .host_env "ci") (has (env "CI") (list "true" "1")) (eq (env "GITHUB_ACTIONS") "true") -}}
+{{- $resolved := includeTemplate "llm/local-resolve" . | fromJson -}}
+{{- if and (not $inCI) $resolved.ollama_host_enabled -}}
+#!/usr/bin/env python3
+"""Synchronize declared Ollama models and prune undeclared ones."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+MODELS = json.loads({{ $resolved.ollama_models | toJson | toJson }})
+
+
+def build_path():
+    home = Path.home()
+    prefix = [str(home / ".local/bin"), str(home / "bin")]
+    suffix = ["/opt/homebrew/bin", "/usr/local/bin"]
+    current = [p for p in os.environ.get("PATH", "").split(os.pathsep) if p]
+    seen = set()
+    ordered = []
+    for entry in [*prefix, *current, *suffix]:
+        if entry not in seen:
+            seen.add(entry)
+            ordered.append(entry)
+    return os.pathsep.join(ordered)
+
+
+def normalize_name(name):
+    return name if ":" in name else f"{name}:latest"
+
+
+def list_installed(ollama_bin):
+    result = subprocess.run([ollama_bin, "list"], capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        msg = result.stderr.strip() or f"exit {result.returncode}"
+        print(f"Could not list Ollama models; skipping undeclared cleanup: {msg}", file=sys.stderr)
+        return {}, False
+    installed = {}
+    saw_row = False
+    for line in result.stdout.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        name = stripped.split()[0]
+        if not saw_row and name.upper() == "NAME":
+            saw_row = True
+            continue
+        saw_row = True
+        installed[normalize_name(name)] = name
+    return installed, True
+
+
+def main():
+    os.environ["PATH"] = build_path()
+    ollama_bin = shutil.which("ollama")
+    if ollama_bin is None:
+        if not MODELS:
+            return 0
+        print("ollama is not installed; cannot pull declared models", file=sys.stderr)
+        return 1
+
+    installed, cleanup_enabled = list_installed(ollama_bin)
+    had_errors = not cleanup_enabled
+
+    declared = {}
+    for entry in MODELS:
+        raw_id = entry["id"]
+        norm_id = normalize_name(raw_id)
+        if norm_id in declared:
+            continue
+        declared[norm_id] = raw_id
+        if norm_id in installed:
+            continue
+        print(f"Pulling local model (ollama): {raw_id}")
+        result = subprocess.run([ollama_bin, "pull", raw_id], check=False)
+        if result.returncode != 0:
+            print(f"Could not pull local model (ollama): {raw_id}", file=sys.stderr)
+            had_errors = True
+
+    if cleanup_enabled and not had_errors:
+        for norm_id in sorted(installed):
+            if norm_id in declared:
+                continue
+            raw_name = installed[norm_id]
+            print(f"Removing undeclared Ollama model: {raw_name}")
+            result = subprocess.run([ollama_bin, "rm", raw_name], check=False)
+            if result.returncode != 0:
+                print(f"Could not remove undeclared Ollama model: {raw_name}", file=sys.stderr)
+                had_errors = True
+
+    return 1 if had_errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+{{- end -}}

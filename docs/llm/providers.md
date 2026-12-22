@@ -87,6 +87,27 @@ Endpoint and credential construction belong to the provider definition:
 Do not use Magpie's agent-config writer against files chezmoi manages. The
 repo owns client rendering; Magpie serves requests behind the configured endpoint.
 
+## Local backends and models
+
+`home/.chezmoidata/llm/local.yaml` owns local inference backends, their
+declared model lists, and any background `serve` target. Packages, services,
+and local entries in `llm.providers` reference a backend through
+`llm_backend`.
+
+A backend is active on a host only when its host condition passes and at least
+one declared model passes its own condition on that host. Backends with no
+enabled models are omitted from package installation, background services, and
+resolved client provider tables. A `serve` service stays disabled unless one
+of its candidate models is enabled on that host; `service/services` appends
+the chosen model and configured flags to the service argv.
+
+Model reconciliation runs on `chezmoi apply` in two independent `run_onchange`
+retry units—one for the HuggingFace cache shared by MLX and `llama.cpp`
+backends, and one for Ollama—and is skipped on CI or hosts that do not satisfy
+any backend's host condition. Both units pull missing declared models before
+pruning undeclared entries so a failed download does not remove an existing
+model before its replacement is cached.
+
 ## Client adapters
 
 - **Aider** enumerates `<alias>/<upstream-id>` models in its private model

@@ -16,11 +16,15 @@
           "uniqueItems": true,
           "items": { "type": "string", "minLength": 1 }
         },
+        "local": { "$ref": "#/$defs/local" },
         "providers": {
           "type": "object",
           "additionalProperties": {
             "type": "object",
-            "properties": { "api_types": { "$ref": "#/$defs/protocols" } }
+            "properties": {
+              "api_types": { "$ref": "#/$defs/protocols" },
+              "llm_backend": { "type": "string", "minLength": 1 }
+            }
           }
         },
         "tools": {
@@ -139,6 +143,144 @@
           }
         }
       ]
+    },
+    "local": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["backends"],
+      "properties": {
+        "backends": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rapid-mlx": { "$ref": "#/$defs/localHfServeBackend" },
+            "mlx-lm": { "$ref": "#/$defs/localHfBackend" },
+            "mlx-vlm": { "$ref": "#/$defs/localHfBackend" },
+            "ollama": { "$ref": "#/$defs/localOllamaBackend" },
+            "llama-cpp": { "$ref": "#/$defs/localLlamaCppBackend" }
+          }
+        }
+      }
+    },
+    "localServe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model"],
+      "properties": {
+        "model": {
+          "oneOf": [
+            { "type": "string", "minLength": 1 },
+            {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 }
+            }
+          ]
+        },
+        "args": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "localHfModel": {
+      "oneOf": [
+        { "type": "string", "pattern": "^[^/\\s:]+/[^/\\s:]+$" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id"],
+          "properties": {
+            "id": { "type": "string", "pattern": "^[^/\\s:]+/[^/\\s:]+$" },
+            "when": { "$ref": "tools.schema.json#/$defs/when" }
+          }
+        }
+      ]
+    },
+    "localLlamaCppModel": {
+      "oneOf": [
+        { "type": "string", "pattern": "^[^/\\s:]+/[^/\\s:]+(?::[^/\\s:]+)?$" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id"],
+          "properties": {
+            "id": { "type": "string", "pattern": "^[^/\\s:]+/[^/\\s:]+(?::[^/\\s:]+)?$" },
+            "include": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "when": { "$ref": "tools.schema.json#/$defs/when" }
+          }
+        }
+      ]
+    },
+    "localOllamaModel": {
+      "oneOf": [
+        { "type": "string", "pattern": "^[^\\s]+$" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id"],
+          "properties": {
+            "id": { "type": "string", "pattern": "^[^\\s]+$" },
+            "when": { "$ref": "tools.schema.json#/$defs/when" }
+          }
+        }
+      ]
+    },
+    "localHfBackend": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["models"],
+      "properties": {
+        "when": { "$ref": "tools.schema.json#/$defs/when" },
+        "models": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/localHfModel" }
+        }
+      }
+    },
+    "localHfServeBackend": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["models"],
+      "properties": {
+        "when": { "$ref": "tools.schema.json#/$defs/when" },
+        "serve": { "$ref": "#/$defs/localServe" },
+        "models": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/localHfModel" }
+        }
+      }
+    },
+    "localLlamaCppBackend": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["models"],
+      "properties": {
+        "when": { "$ref": "tools.schema.json#/$defs/when" },
+        "serve": { "$ref": "#/$defs/localServe" },
+        "models": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/localLlamaCppModel" }
+        }
+      }
+    },
+    "localOllamaBackend": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["models"],
+      "properties": {
+        "when": { "$ref": "tools.schema.json#/$defs/when" },
+        "models": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/localOllamaModel" }
+        }
+      }
     }
   }
 }

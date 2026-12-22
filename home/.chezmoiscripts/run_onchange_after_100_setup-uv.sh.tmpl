@@ -84,9 +84,9 @@ normalize_csv_list() {
     if [[ -z "$csv" ]]; then
         return 0
     fi
-    # uv tool list --show-with drops PEP 508 extras (rapid-mlx[vision] ->
-    # rapid-mlx). Strip them before comparing so with-exec extras do not
-    # look like a config change on every apply.
+    # uv tool list --show-with drops PEP 508 extras (pkg[extra] -> pkg).
+    # Strip them before comparing so with-exec extras do not look like a
+    # config change on every apply.
     printf '%s\n' "$csv" \
         | tr ',' '\n' \
         | sed -E 's/^[[:space:]]+|[[:space:]]+$//g; s/\[[^]]*\]//g' \

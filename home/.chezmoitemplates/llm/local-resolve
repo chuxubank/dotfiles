@@ -1,0 +1,107 @@
+{{- /* llm/local-resolve — Resolve local LLM backends, enabled models, and serve targets.
+       Input: host context (or when/inputs) with `.llm.local` or `.local`.
+       A backend is enabled only when its host condition passes and at least one
+       declared model passes its own condition on this host.
+       Output JSON:
+         backends: map of backend -> { enabled, host_enabled, models, serve? }
+         hf_host_enabled: bool (any HF-backed backend passes host condition)
+         ollama_host_enabled: bool (ollama passes host condition)
+         hf_models: list of { backend, id, repo, include? }
+         ollama_models: list of { id } */ -}}
+{{- $local := dict -}}
+{{- if hasKey . "local" -}}
+  {{- $local = default dict .local -}}
+{{- else if hasKey . "llm" -}}
+  {{- $local = dig "local" dict (default dict .llm) -}}
+{{- end -}}
+{{- $host := includeTemplate "when/inputs" . | fromJson -}}
+{{- $backendsCfg := dig "backends" dict $local -}}
+{{- $hfBackends := list "rapid-mlx" "mlx-lm" "mlx-vlm" "llama-cpp" -}}
+{{- $backends := dict -}}
+{{- $hfModels := list -}}
+{{- $ollamaModels := list -}}
+{{- $hfHostEnabled := false -}}
+{{- $ollamaHostEnabled := false -}}
+
+{{- range $name := keys $backendsCfg | sortAlpha -}}
+  {{- $spec := index $backendsCfg $name -}}
+  {{- $hostEnabled := includeTemplate "when/context" (merge (dict "item" $spec) $host) | fromJson -}}
+  {{- if and $hostEnabled (has $name $hfBackends) -}}
+    {{- $hfHostEnabled = true -}}
+  {{- end -}}
+  {{- if and $hostEnabled (eq $name "ollama") -}}
+    {{- $ollamaHostEnabled = true -}}
+  {{- end -}}
+
+  {{- $enabledModels := list -}}
+  {{- $enabledIds := dict -}}
+  {{- if $hostEnabled -}}
+    {{- range $raw := dig "models" (list) $spec -}}
+      {{- $id := "" -}}
+      {{- $item := dict -}}
+      {{- $modelEnabled := true -}}
+      {{- if eq (kindOf $raw) "string" -}}
+        {{- $id = $raw -}}
+      {{- else -}}
+        {{- $id = $raw.id -}}
+        {{- $item = $raw -}}
+        {{- $modelEnabled = includeTemplate "when/context" (merge (dict "item" $raw) $host) | fromJson -}}
+      {{- end -}}
+      {{- if $modelEnabled -}}
+        {{- $_ := set $enabledIds $id true -}}
+        {{- if eq $name "ollama" -}}
+          {{- $entry := dict "id" $id -}}
+          {{- $enabledModels = append $enabledModels $entry -}}
+          {{- $ollamaModels = append $ollamaModels $entry -}}
+        {{- else -}}
+          {{- $parts := splitList ":" $id -}}
+          {{- $repo := index $parts 0 -}}
+          {{- $entry := dict "id" $id "repo" $repo -}}
+          {{- if hasKey $item "include" -}}
+            {{- $_ := set $entry "include" $item.include -}}
+          {{- else if gt (len $parts) 1 -}}
+            {{- $quant := join ":" (slice $parts 1) -}}
+            {{- $_ := set $entry "include" (list (printf "*%s*.gguf" $quant)) -}}
+          {{- end -}}
+          {{- $enabledModels = append $enabledModels $entry -}}
+          {{- $hfEntry := merge (dict "backend" $name) $entry -}}
+          {{- $hfModels = append $hfModels $hfEntry -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+
+  {{- $enabled := and $hostEnabled (gt (len $enabledModels) 0) -}}
+  {{- $resolved := dict
+        "enabled" $enabled
+        "host_enabled" $hostEnabled
+        "models" $enabledModels -}}
+  {{- if and $enabled (hasKey $spec "serve") -}}
+    {{- $serveSpec := index $spec "serve" -}}
+    {{- $candidates := list -}}
+    {{- if eq (kindOf $serveSpec.model) "slice" -}}
+      {{- $candidates = $serveSpec.model -}}
+    {{- else -}}
+      {{- $candidates = list $serveSpec.model -}}
+    {{- end -}}
+    {{- $chosen := "" -}}
+    {{- range $cand := $candidates -}}
+      {{- if and (not $chosen) (hasKey $enabledIds $cand) -}}
+        {{- $chosen = $cand -}}
+      {{- end -}}
+    {{- end -}}
+    {{- if $chosen -}}
+      {{- $_ := set $resolved "serve" (dict
+            "model" $chosen
+            "args" (dig "args" (list) $serveSpec)) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $_ := set $backends $name $resolved -}}
+{{- end -}}
+
+{{- toJson (dict
+      "backends" $backends
+      "hf_host_enabled" $hfHostEnabled
+      "ollama_host_enabled" $ollamaHostEnabled
+      "hf_models" $hfModels
+      "ollama_models" $ollamaModels) -}}

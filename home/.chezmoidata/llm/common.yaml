@@ -261,26 +261,20 @@ llm:
         field: api-key
 
     llama:
-      name: Ollama
+      name: llama.cpp
       base_url: "http://localhost:8080"
-      when:
-        enabled:
-          roles: ["llm"]
+      llm_backend: llama-cpp
 
     mlx:
       base_url: "http://localhost:8000"
-      when:
-        enabled:
-          roles: ["llm"]
+      llm_backend: rapid-mlx
 
     ollama:
       api_types: [ollama]
       base_url: "http://localhost:11434"
       model_caches:
         ollama-models-api: {}
-      when:
-        enabled:
-          roles: ["llm"]
+      llm_backend: ollama
 
     # One gateway, on the VPS. The origin is https://magpie.<domain from
     # the same pass entry the proxy inventory uses. OpenAI-compatible

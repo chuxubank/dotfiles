@@ -180,10 +180,20 @@ refresh_models() {
   trap - 0 HUP INT TERM
 }
 
+{{- $host := includeTemplate "when/inputs" . | fromJson -}}
+{{- $localResolved := includeTemplate "llm/local-resolve" (merge (dict "local" (dig "llm" "local" dict .)) $host) | fromJson -}}
 {{ range $providerName, $provider := .llm.providers }}
 {{- $owned := true -}}
 {{- if hasKey $provider "owner" -}}
   {{- $owned = includeTemplate "tool/enabled" (merge (dict "tool" (index $provider "owner") "require" true) $) | fromJson -}}
+{{- end -}}
+{{- if and $owned (hasKey $provider "llm_backend") -}}
+  {{- $bName := index $provider "llm_backend" -}}
+  {{- $localBackends := dig "backends" dict $localResolved -}}
+  {{- if not (hasKey $localBackends $bName) -}}
+    {{- fail (printf "llm refresh: unknown llm_backend %q for provider %q" $bName $providerName) -}}
+  {{- end -}}
+  {{- $owned = (index $localBackends $bName).enabled -}}
 {{- end -}}
 {{ if and $owned (hasKey $provider "model_caches") (includeTemplate "when/evaluate" (dict "item" $provider "values" (dict "host_env" $.host_env "roles" $.roles "os" $.chezmoi.os)) | fromJson) }}
 {{ range $cacheKey, $cache := $provider.model_caches }}
