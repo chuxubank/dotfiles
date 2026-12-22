@@ -205,11 +205,12 @@ jobs:
 
       - name: Install chezmoi (Windows)
         if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          mkdir -p "$HOME/.local/bin"
-          sh -c "$(curl -fsLS https://chezmoi.io/get)" -- -b "$HOME/.local/bin"
-          export PATH="$HOME/.local/bin:$PATH"
-          chezmoi --version
+          $binDir = Join-Path $env:USERPROFILE ".local\bin"
+          New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+          iex "&{$(irm 'https://get.chezmoi.io/ps1')} -b '$binDir'"
+          & (Join-Path $binDir "chezmoi.exe") --version
 
       - name: Initialize source
         run: |
