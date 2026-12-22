@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CI apply target path rules",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["targets", "rules"],
+  "properties": {
+    "targets": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "$ref": "#/$defs/target" }
+    },
+    "rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["all", "skip", "default_home", "targets"],
+      "properties": {
+        "all": { "$ref": "#/$defs/globs" },
+        "skip": { "$ref": "#/$defs/globs" },
+        "default_home": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/string" },
+          "uniqueItems": true
+        },
+        "targets": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/globs" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "string": { "type": "string", "minLength": 1 },
+    "globs": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/string" },
+      "uniqueItems": true
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "os"],
+      "properties": {
+        "name": { "$ref": "#/$defs/string" },
+        "os": { "$ref": "#/$defs/string" }
+      }
+    }
+  }
+}

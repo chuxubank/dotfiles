@@ -1,6 +1,6 @@
 {{- /* Aider's model-scoped LiteLLM parameters let multiple gateways coexist
        without fighting over OPENAI_API_BASE or a global API key. */ -}}
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "aider") .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "aider" "withAuthKey" true) .) | fromJson -}}
 {{- $settings := list -}}
 {{- range $alias, $ep := $cfg.providers -}}
   {{- $source := dict -}}

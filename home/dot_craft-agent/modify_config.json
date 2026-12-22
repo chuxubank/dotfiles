@@ -39,7 +39,7 @@
       {{- end -}}
     {{- end -}}
   {{- else -}}
-    {{- $fetched := includeTemplate "llm/fetch-models" $ep | fromJson -}}
+    {{- $fetched := includeTemplate "llm/fetch-models" (merge (dict "host_env" $.host_env) $ep) | fromJson -}}
     {{- range $id := keys $fetched | sortAlpha -}}
       {{- $models = append $models $id -}}
     {{- end -}}

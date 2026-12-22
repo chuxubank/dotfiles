@@ -39,6 +39,8 @@
 
 sourceDir = {{ .chezmoi.sourceDir | quote }}
 encryption = "gpg"
+# Work around twpayne/chezmoi#5338: the Bubble Tea progress spinner leaves the TTY in raw mode (-opost).
+progress = false
 
 [gpg]
     recipient = "Misaka"

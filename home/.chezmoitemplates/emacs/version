@@ -1,1 +1,8 @@
-{{- output "emacs" "--version" | regexFind "GNU Emacs [0-9.]+" -}}
+{{- $app := "/Applications/Emacs.app/Contents" -}}
+{{- $bin := lookPath "emacs" -}}
+{{- $a := and (eq .chezmoi.os "darwin") $bin (stat $bin) -}}
+{{- $b := and $a (stat (joinPath $app "MacOS/bin/emacs")) -}}
+{{- $p := and $b (eq $a.size $b.size) (eq $a.modTime $b.modTime) (stat (joinPath $app "Info.plist")) -}}
+{{- $m := and $p (include (joinPath $app "Info.plist") | regexFind "<key>CFBundleShortVersionString</key>\\s*<string>[0-9.]+</string>") -}}
+{{- if $m -}}GNU Emacs {{ regexFind "[0-9.]+" $m }}
+{{- else -}}{{ output "emacs" "--version" | regexFind "GNU Emacs [0-9.]+" }}{{- end -}}

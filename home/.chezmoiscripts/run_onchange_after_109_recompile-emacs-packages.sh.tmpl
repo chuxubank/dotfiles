@@ -1,10 +1,11 @@
 {{ if and (ne .host_env "ci") (ne .chezmoi.os "windows") (lookPath "emacs") -}}
+{{- $emacsVersion := includeTemplate "emacs/version" (dict "chezmoi" (pick .chezmoi "os")) -}}
 #!/bin/sh
 set -eu
 
-# emacs-version: {{ template "emacs/version" . }}
+# emacs-version: {{ $emacsVersion }}
 
-echo "󰯁 {{ template "emacs/version" . }}: recompile packages"
+echo "󰯁 {{ $emacsVersion }}: recompile packages"
 make -C {{ joinPath .chezmoi.homeDir .path.personal.emacs }} package-recompile
 
 {{ end -}}

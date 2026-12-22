@@ -27,7 +27,10 @@
        path) is written as apiKey, which is what lets the entry exist while
        the endpoint is down. A bare baseUrl with no key would just restate
        the tool's own default. */ -}}
-{{- $cfg := includeTemplate "llm/tool-config" . | fromJson -}}
+{{- $cfg := default nil (index . "cfg") -}}
+{{- if not $cfg -}}
+  {{- $cfg = includeTemplate "llm/tool-config" . | fromJson -}}
+{{- end -}}
 {{- $tool := .tool -}}
 {{- /* Pen bundles Pi's ModelRuntime, so it keeps Pi's per-model projection. */ -}}
 {{- $piModel := or (eq $tool "pi") (eq $tool "pen") -}}
@@ -67,9 +70,10 @@
         {{- $source = $ep.models -}}
       {{- end -}}
     {{- else -}}
-      {{- $discovered = includeTemplate "llm/fetch-models" (merge (dict "metadata" true) $ep) | fromJson -}}
+      {{- $discovered = includeTemplate "llm/fetch-models" (merge (dict "metadata" true "host_env" $.host_env) $ep) | fromJson -}}
+      {{- $belowIds := includeTemplate "llm/filter-below" (dict "ids" (keys $discovered) "models" $.llm.models) | fromJson -}}
       {{- range $id, $model := $discovered -}}
-        {{- if eq (includeTemplate "llm/model-below" (dict "id" $id "models" $.llm.models) | trim) "true" -}}
+        {{- if hasKey $belowIds $id -}}
           {{- continue -}}
         {{- end -}}
         {{- $_ := set $source $id (default $id (index $model "name")) -}}

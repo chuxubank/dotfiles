@@ -17,26 +17,30 @@
 {{- $models := dict -}}
 {{- $details := dict -}}
 {{- if .base_url }}
-  {{- $endpoint := includeTemplate "llm/model-endpoint" . | fromJson -}}
-  {{- $fetchURL := $endpoint.url -}}
-  {{- $headers := list -}}
-  {{- $timeout := default 2 (index . "timeout") -}}
-  {{- if and (eq $endpoint.auth_mode "bearer") .auth_key }}
-    {{- $headers = append $headers (printf "Authorization: Bearer %s" .auth_key) -}}
-  {{- else if and (hasPrefix "query:" $endpoint.auth_mode) .auth_key }}
-    {{- $queryParam := trimPrefix "query:" $endpoint.auth_mode -}}
-    {{- $separator := "?" -}}
-    {{- if contains "?" $fetchURL -}}{{- $separator = "&" -}}{{- end -}}
-    {{- $fetchURL = printf "%s%s%s=%s" $fetchURL $separator $queryParam .auth_key -}}
-  {{- end }}
   {{- $raw := "" -}}
-  {{- $cacheFile := default "" (index . "cache_file") -}}
-  {{- if and $cacheFile (exec "test" "-r" $cacheFile) -}}
-    {{- $raw = output "cat" $cacheFile | trim -}}
+  {{- $s := and (index . "cache_file") (stat .cache_file) -}}
+  {{- if and $s (gt (int $s.size) 0) (or (ge (mod (div $s.mode 64) 8) 4) (ge (mod (div $s.mode 8) 8) 4) (ge (mod $s.mode 8) 4)) -}}
+    {{- $raw = include .cache_file | trim -}}
   {{- end -}}
   {{- /* A missing first-run cache must not suppress the provider catalog. The
          refresh script persists the same response for subsequent renders. */ -}}
   {{- if not $raw -}}
+    {{- $endpoint := includeTemplate "llm/model-endpoint" . | fromJson -}}
+    {{- $fetchURL := $endpoint.url -}}
+    {{- $headers := list -}}
+    {{- $timeout := default 2 (index . "timeout") -}}
+    {{- $authKey := default "" (index . "auth_key") -}}
+    {{- if and (not $authKey) (index . "auth_path") (hasKey . "host_env") -}}
+      {{- $authKey = includeTemplate "safe/pass" (dict "path" .auth_path "field" (default "" (index . "auth_field")) "host_env" .host_env) -}}
+    {{- end -}}
+    {{- if and (eq $endpoint.auth_mode "bearer") $authKey }}
+      {{- $headers = append $headers (printf "Authorization: Bearer %s" $authKey) -}}
+    {{- else if and (hasPrefix "query:" $endpoint.auth_mode) $authKey }}
+      {{- $queryParam := trimPrefix "query:" $endpoint.auth_mode -}}
+      {{- $separator := "?" -}}
+      {{- if contains "?" $fetchURL -}}{{- $separator = "&" -}}{{- end -}}
+      {{- $fetchURL = printf "%s%s%s=%s" $fetchURL $separator $queryParam $authKey -}}
+    {{- end }}
     {{- $raw = includeTemplate "http/get-json" (dict "url" $fetchURL "label" (printf "llm/fetch-models:%s:%s" .name .type) "headers" $headers "timeout" $timeout) -}}
   {{- end -}}
   {{- $resp := $raw | fromJson -}}

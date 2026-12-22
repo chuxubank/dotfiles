@@ -49,7 +49,7 @@ initialization phase; do not add per-tool setup scripts for declaration-shaped
 configuration. Disabling a tool stops setup but does not implicitly erase its
 credentials; cleanup requires an explicit declaration below.
 
-`scripts/test-tool-setup.py` exercises the shared executor with offline secret
+`scripts/tests/tool-setup.py` exercises the shared executor with offline secret
 readers and CLI stubs. Validation must not configure real accounts.
 
 ## Local skill snapshots
@@ -57,9 +57,12 @@ readers and CLI stubs. Validation must not configure real accounts.
 `skills-sync` stores fetched skills in `~/.local/share/skills-store` (a private
 store no agent scans) and links each skill only into the dedicated global
 directory declared for each allowed agent in
-`home/.chezmoidata/skills/agents.yaml`. Removing a skill from an agent's `when`
-filter unlinks it from that agent on the next apply without touching other
-agents or unmanaged directories.
+`home/.chezmoidata/skills/agents.yaml`. Reconciliation is strictly declarative:
+on a clean apply, any undeclared non-dot entry in an agent directory or
+`~/.agents/skills` that is not protected by `home/.chezmoidata/skills/external.yaml`
+is removed (unlinking symlinks without following them into external targets),
+while dot-prefixed built-in directories such as `~/.codex/skills/.system` stay
+untouched.
 
 Rex embeds its skill in the CLI. `skills-sync` asks Rex to export it into a
 cached project using its hook-free OpenCode target, then copies that snapshot
@@ -170,7 +173,7 @@ before enabling destructive cleanup.
 allowed keys, argv/env values, conditions, and path syntax. `make verify` runs
 schema validation before rendering templates. Cross-entry path overlap remains
 in `verify/model`; exact ignore/removal behavior remains in `verify/contracts`.
-`scripts/test-tool-purge.py` checks execution with offline uninstaller and Trash
+`scripts/tests/tool-purge.py` checks execution with offline uninstaller and Trash
 stubs, including missing/dangling launchers, symlink safety, partial cleanup,
 backend failure, and repeated apply. Validation never invokes real uninstallers
 or trashes live files.

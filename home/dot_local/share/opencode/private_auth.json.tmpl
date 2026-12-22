@@ -1,4 +1,4 @@
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "opencode") .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "opencode" "withAuthKey" true) .) | fromJson -}}
 
 {{- $auth := dict -}}
 {{- range $alias, $ep := $cfg.providers }}

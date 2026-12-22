@@ -80,9 +80,9 @@
   {{- $ollamaModels := dict -}}
   {{- $loadedCache := false -}}
   {{- if hasKey $ep "cache_file" -}}
-    {{- $cacheFile := $ep.cache_file -}}
-    {{- if exec "test" "-r" $cacheFile -}}
-      {{- $raw := output "cat" $cacheFile | fromJson -}}
+    {{- $s := stat $ep.cache_file -}}
+    {{- if and $s (gt (int $s.size) 0) (or (ge (mod (div $s.mode 64) 8) 4) (ge (mod (div $s.mode 8) 8) 4) (ge (mod $s.mode 8) 4)) -}}
+      {{- $raw := include $ep.cache_file | fromJson -}}
       {{- if and (eq (kindOf $raw) "map") (hasKey $raw "data") (eq (kindOf $raw.data) "slice") -}}
         {{- $loadedCache = true -}}
         {{- range $model := $raw.data -}}
@@ -121,8 +121,9 @@
     {{- end -}}
   {{- end -}}
 
+  {{- $belowIds := includeTemplate "llm/filter-below" (dict "ids" (keys $sourceModels) "models" $.llm.models) | fromJson -}}
   {{- range $id, $sourceModel := $sourceModels -}}
-    {{- if eq (includeTemplate "llm/model-below" (dict "id" $id "models" $.llm.models) | trim) "true" -}}
+    {{- if hasKey $belowIds $id -}}
       {{- continue -}}
     {{- end -}}
     {{- $model := $sourceModel -}}

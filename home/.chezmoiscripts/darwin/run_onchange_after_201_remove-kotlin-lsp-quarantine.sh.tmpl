@@ -2,7 +2,7 @@
 #!/bin/sh
 set -eu
 
-# Re-render when the installed Cask version changes: {{ if lookPath "brew" }}{{ output "sh" "-c" "brew list --cask --versions kotlin-lsp 2>/dev/null || true" | trim }}{{ else }}not-installed{{ end }}
+# Re-render when the installed Cask version changes: {{ includeTemplate "brew/cask-version" (dict "cask" "kotlin-lsp" "path" (pick .path "usr")) }}
 command -v brew >/dev/null 2>&1 || exit 0
 
 link="$(brew --prefix)/bin/kotlin-lsp"

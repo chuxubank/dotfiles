@@ -1,0 +1,11 @@
+{{- /* Installed Homebrew cask version matching `brew list --cask --versions <cask>`. */ -}}
+{{- if not (lookPath "brew") -}}not-installed
+{{- else if stat (joinPath .path.usr "Caskroom") -}}
+  {{- $v := list -}}
+  {{- range glob (joinPath .path.usr "Caskroom" .cask "*") -}}
+    {{- if not (hasPrefix "." (base .)) -}}{{- $v = append $v (base .) -}}{{- end -}}
+  {{- end -}}
+  {{- if $v -}}{{ .cask }} {{ join " " ($v | sortAlpha) }}{{- end -}}
+{{- else -}}
+  {{- output "sh" "-c" (printf "brew list --cask --versions %s 2>/dev/null || true" .cask) | trim -}}
+{{- end -}}

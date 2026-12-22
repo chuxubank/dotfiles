@@ -17,7 +17,7 @@
 {{- if not (has $activation (list "toggle" "push_to_talk" "hold_or_toggle")) -}}
   {{- fail (printf "handy: shortcut_activation %q is not toggle, push_to_talk, or hold_or_toggle" $activation) -}}
 {{- end -}}
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "handy") .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "handy" "withAuthKey" true) .) | fromJson -}}
 {{- $resolved := index (default dict $cfg.providers) (index $post "provider") -}}
 {{- $key := "" -}}
 {{- $baseURL := "" -}}

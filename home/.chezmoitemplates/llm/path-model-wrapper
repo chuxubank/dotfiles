@@ -234,7 +234,7 @@ PATH_MODEL_AGY_AUTH_FIELD[{{ $alias }}]={{ default "" (index $p "auth_field") | 
 typeset -r PATH_MODEL_AGY_SETTINGS_DIR=""
 {{- end }}
 {{- if eq $tool "freehand" }}
-{{- $fh := includeTemplate "llm/freehand-connections" . | fromJson -}}
+{{- $fh := includeTemplate "llm/freehand-connections" (dict "cfg" $cfg) | fromJson -}}
 {{- range $alias, $conn := $fh.connections }}
 PATH_MODEL_FREEHAND_PROVIDER[{{ $alias }}]={{ $conn.provider | quote }}
 PATH_MODEL_FREEHAND_BASE[{{ $alias }}]={{ $conn.api_base | quote }}

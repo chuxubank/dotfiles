@@ -5,7 +5,7 @@ set -eu
 # Re-point Homebrew's site-lisp entry after an Emacs.app upgrade. The
 # emacs-plus setup links it at the app bundle, whose subdirs.el has no
 # lexical-binding cookie; upgrades restore that file.
-# emacs-plus-app: {{ if lookPath "brew" }}{{ output "sh" "-c" "brew list --cask --versions emacs-plus-app 2>/dev/null || true" | trim }}{{ else }}not-installed{{ end }}
+# emacs-plus-app: {{ includeTemplate "brew/cask-version" (dict "cask" "emacs-plus-app" "path" (pick .path "usr")) }}
 
 source={{ joinPath .chezmoi.homeDir (index .path.tool "emacs-site-lisp") "subdirs.el" | quote }}
 target={{ joinPath .path.usr "share" "emacs" "site-lisp" "subdirs.el" | quote }}

@@ -14,7 +14,7 @@
        alias that is off, and the menu name still has to be the one that
        alias would have registered, because the updater skips a missing
        backend rather than dropping the candidate. */ -}}
-{{- $cfg := includeTemplate "llm/tool-config" (mergeOverwrite (deepCopy .) (dict "tool" "gptel")) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "gptel") .) | fromJson -}}
 {{- $toolCfg := index .llm.tools "gptel" -}}
 {{- $llmProviders := .llm.providers -}}
 {{- $modelAliases := default dict .llm.models -}}

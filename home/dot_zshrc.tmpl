@@ -1,6 +1,7 @@
 # chezmoi:template:line-endings=native
 
-{{- includeTemplate "shell/zshrc-hooks" (merge (dict "at" "before-omz") .) -}}
+{{- $zshrcHost := includeTemplate "when/inputs" . | fromJson -}}
+{{- includeTemplate "shell/zshrc-hooks" (merge (dict "at" "before-omz") $zshrcHost) -}}
 export ZSH="$HOME/.oh-my-zsh"
 # Login shells add completion directories in .zprofile. Sharing the dump
 # across different fpaths or zsh versions forces compinit to rebuild it.
@@ -87,7 +88,7 @@ fi
 
 zstyle ':omz:plugins:alias-finder' autoload yes
 
-{{- includeTemplate "shell/zshrc-hooks" (merge (dict "at" "after-compinit") .) }}
+{{- includeTemplate "shell/zshrc-hooks" (merge (dict "at" "after-compinit") $zshrcHost) }}
 
 # SDKMAN reuses compdef when loaded after Oh My Zsh.
 if (( ! $+functions[sdk] )); then
@@ -98,7 +99,7 @@ if (( ${+dotfiles_login_path} )); then
   unset dotfiles_login_path
 fi
 
-{{- includeTemplate "shell/zshrc-hooks" (merge (dict "at" "completion-ui") .) }}
+{{- includeTemplate "shell/zshrc-hooks" (merge (dict "at" "completion-ui") $zshrcHost) }}
 
 source_if $HOMEBREW_PREFIX/share/zsh-autosuggestions/zsh-autosuggestions.zsh
 source_if $HOMEBREW_PREFIX/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
@@ -118,6 +119,9 @@ fi
 
 export MANPATH="/usr/local/man:$MANPATH"
 export LANG=en_US.UTF-8
+
+# Freeze sane TTY flags so a TUI that exits without restoring termios cannot leave -opost behind.
+[[ -t 0 ]] && ttyctl -f
 
 if [[ -n $SSH_CONNECTION ]]; then
   unset SSH_ASKPASS
@@ -263,5 +267,5 @@ source $HOME/.config/op/plugins.sh
 {{- else if eq .host_env "iv" }}
 _register_lazy_completion glab completion -s zsh
 {{- end }}
-{{- includeTemplate "shell/zshrc-hooks" (merge (dict "at" "tail") .) }}
-{{- includeTemplate "shell/zshrc-hooks" (merge (dict "at" "last") .) }}
+{{- includeTemplate "shell/zshrc-hooks" (merge (dict "at" "tail") $zshrcHost) }}
+{{- includeTemplate "shell/zshrc-hooks" (merge (dict "at" "last") $zshrcHost) }}

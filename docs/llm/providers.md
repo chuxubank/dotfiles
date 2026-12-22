@@ -197,7 +197,7 @@ repo owns client rendering; Magpie serves requests behind the configured endpoin
 ## Validation
 
 Run `make verify` after changing provider data or renderers. Offline tests in
-`scripts/test-llm-providers.py` and `scripts/test-llm-client-providers.py` cover
+`scripts/tests/llm-providers.py` and `scripts/tests/llm-client-providers.py` cover
 inheritance, exclusions, protocol negotiation, model routing, native rendering,
 write failure/retry and cleanup. They do not invoke real auth helpers or gateways.
 

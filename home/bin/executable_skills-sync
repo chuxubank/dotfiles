@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import fnmatch
 import hashlib
 import io
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,6 +29,7 @@ WELL_KNOWN_PATHS = (".well-known/agent-skills", ".well-known/skills")
 HTTP_TIMEOUT = 30
 GIT_TIMEOUT = 120
 REX_TIMEOUT = 60
+MAX_FETCH_WORKERS = 8
 
 FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", re.DOTALL)
 NAME_LINE_RE = re.compile(r"^[ \t]*name[ \t]*:[ \t]*(.+?)[ \t]*$", re.MULTILINE)
@@ -238,7 +241,7 @@ def discover_skills(search_root: Path, full_depth: bool = False) -> dict[str, Pa
 
 def atomic_replace_dir(src_dir: Path, dst_dir: Path) -> None:
     dst_dir.parent.mkdir(parents=True, exist_ok=True)
-    backup = dst_dir.parent / f".{dst_dir.name}.old-{os.getpid()}"
+    backup = dst_dir.parent / f".{dst_dir.name}.old-{os.getpid()}-{threading.get_ident()}"
     if backup.exists():
         shutil.rmtree(backup)
     if dst_dir.exists():
@@ -465,6 +468,7 @@ def fetch_rex_snapshot(home: Path, store: Path) -> Path:
     dest = store / "snapshots" / "rex"
     project = home / ".cache" / "rex" / "skill-export"
     project.mkdir(parents=True, exist_ok=True)
+    print("snapshot rex://skill (exporting via OpenCode target)", flush=True)
     subprocess.run(
         ["rex", "--autostart=false", "skill", "setup", "--project", "--agent", "opencode"],
         cwd=str(project),
@@ -494,13 +498,29 @@ def match_patterns(
     return {name: path for name, path in matched.items() if name not in excluded}
 
 
-def cleanup_legacy_agents_dir(home: Path, external: set[str]) -> None:
+def remove_path(path: Path) -> None:
+    """Remove a file, symlink (never following it), or directory tree."""
+    if path.is_symlink() or not path.is_dir():
+        path.unlink(missing_ok=True)
+    else:
+        shutil.rmtree(path)
+
+
+def cleanup_shared_agents_dir(home: Path, external: set[str]) -> int:
+    removed = 0
+    agents_skills = home / ".agents" / "skills"
+    if agents_skills.is_dir():
+        for entry in sorted(agents_skills.iterdir(), key=lambda p: p.name):
+            if entry.name.startswith(".") or entry.name in external:
+                continue
+            remove_path(entry)
+            removed += 1
+
     state_home = Path(os.environ.get("XDG_STATE_HOME") or (home / ".local" / "state"))
     lock_candidates = [
         state_home / "skills" / ".skill-lock.json",
         home / ".agents" / ".skill-lock.json",
     ]
-    agents_skills = home / ".agents" / "skills"
     for lock_path in lock_candidates:
         if not lock_path.is_file():
             continue
@@ -511,22 +531,13 @@ def cleanup_legacy_agents_dir(home: Path, external: set[str]) -> None:
         skills_map = lock_data.get("skills")
         if not isinstance(skills_map, dict):
             continue
-        remaining = {}
-        for name, entry in skills_map.items():
-            if name in external:
-                remaining[name] = entry
-                continue
-            if is_safe_name(name):
-                legacy_entry = agents_skills / name
-                if legacy_entry.is_symlink():
-                    legacy_entry.unlink(missing_ok=True)
-                elif legacy_entry.is_dir():
-                    shutil.rmtree(legacy_entry, ignore_errors=True)
+        remaining = {name: entry for name, entry in skills_map.items() if name in external}
         if remaining:
             lock_data["skills"] = remaining
             lock_path.write_text(json.dumps(lock_data, indent=2) + "\n", encoding="utf-8")
         else:
             lock_path.unlink(missing_ok=True)
+    return removed
 
 
 def gc_store(
@@ -575,9 +586,11 @@ def reconcile_links(
     desired_by_agent: dict[str, dict[str, Path]],
     external: set[str],
     cleanup_enabled: bool,
-) -> bool:
+) -> tuple[bool, int, int, int]:
     had_errors = False
-    legacy_agents_skills = home / ".agents" / "skills"
+    linked = 0
+    relinked = 0
+    removed = 0
     for agent in agents:
         name = agent["name"]
         agent_dir = resolve_home_path(home, agent["dir"])
@@ -595,26 +608,31 @@ def reconcile_links(
                     current_target = None
                 if current_target == rel_target:
                     continue
-                if link_target_in(dst, store) or link_target_in(dst, legacy_agents_skills):
+                if skill_name in external:
+                    eprint(f"Skipping external symlink {dst} -> {current_target}")
+                else:
                     dst.unlink()
                     os.symlink(rel_target, dst)
-                else:
-                    eprint(f"Skipping unmanaged symlink {dst} -> {current_target}")
+                    relinked += 1
             elif dst.exists():
-                eprint(f"Skipping unmanaged path {dst}")
+                if skill_name in external:
+                    eprint(f"Skipping external path {dst}")
+                else:
+                    remove_path(dst)
+                    os.symlink(rel_target, dst)
+                    relinked += 1
             else:
                 os.symlink(rel_target, dst)
+                linked += 1
 
         if cleanup_enabled and agent_dir.is_dir():
             for entry in sorted(agent_dir.iterdir(), key=lambda p: p.name):
-                if entry.name in desired:
+                if entry.name.startswith(".") or entry.name in desired or entry.name in external:
                     continue
-                if link_target_in(entry, store):
-                    entry.unlink()
-                elif link_target_in(entry, legacy_agents_skills) and entry.name not in external:
-                    entry.unlink()
+                remove_path(entry)
+                removed += 1
 
-    return had_errors
+    return had_errors, linked, relinked, removed
 
 
 def provider_matches_filter(provider: dict, store: Path, names: set[str]) -> bool:
@@ -658,10 +676,111 @@ def cached_source_dir(store: Path, source: str) -> Path | None:
     return None
 
 
+def prefetch_remote_sources(
+    store: Path,
+    providers: list[dict],
+    update: bool,
+    filter_set: set[str],
+    workers: int = MAX_FETCH_WORKERS,
+) -> tuple[set[tuple[str, str]], set[str], dict[tuple, Exception]]:
+    tasks: dict[tuple, dict] = {}
+    for provider in providers:
+        if not (provider.get("agents") or []):
+            continue
+        source = provider["source"]
+        should_update = update
+        if filter_set and not provider_matches_filter(provider, store, filter_set):
+            should_update = False
+
+        if source.startswith(("http://", "https://")):
+            slug = url_slug(source)
+            key = ("url", slug)
+            exists = (store / "url" / slug).is_dir()
+            if not exists or should_update:
+                prev = tasks.get(key)
+                if prev is None:
+                    tasks[key] = {
+                        "kind": "url",
+                        "source": source,
+                        "slug": slug,
+                        "patterns": list(provider.get("patterns") or []),
+                        "update": should_update,
+                        "action": "update" if exists else "fetch",
+                        "label": source,
+                    }
+                else:
+                    prev["update"] = prev["update"] or should_update
+        else:
+            gh = parse_github_source(source)
+            if gh:
+                owner, repo, _subpath = gh
+                key = ("repo", owner, repo)
+                exists = (store / "repos" / owner / repo / ".git").exists()
+                if not exists or should_update:
+                    prev = tasks.get(key)
+                    if prev is None:
+                        tasks[key] = {
+                            "kind": "repo",
+                            "owner": owner,
+                            "repo": repo,
+                            "update": should_update,
+                            "action": "update" if exists else "clone",
+                            "label": f"{owner}/{repo}",
+                        }
+                    else:
+                        prev["update"] = prev["update"] or should_update
+
+    fetched_repos: set[tuple[str, str]] = set()
+    fetched_urls: set[str] = set()
+    fetch_errors: dict[tuple, Exception] = {}
+    total = len(tasks)
+    if total == 0:
+        return fetched_repos, fetched_urls, fetch_errors
+
+    lock = threading.Lock()
+    done = 0
+
+    def run_one(key: tuple, task: dict) -> None:
+        nonlocal done
+        err: Exception | None = None
+        try:
+            if task["kind"] == "repo":
+                fetch_github_repo(store, task["owner"], task["repo"], task["update"], set())
+            elif task["source"].lower().endswith("/skill.md"):
+                fetch_direct_skill_url(
+                    store, task["source"], task["patterns"], task["update"], set()
+                )
+            else:
+                fetch_well_known_url(store, task["source"], task["update"], set())
+        except Exception as exc:
+            err = exc
+
+        with lock:
+            done += 1
+            if err is None:
+                if task["kind"] == "repo":
+                    fetched_repos.add((task["owner"], task["repo"]))
+                else:
+                    fetched_urls.add(task["slug"])
+                print(f"[{done}/{total}] {task['action']} {task['label']}", flush=True)
+            else:
+                fetch_errors[key] = err
+                eprint(f"[{done}/{total}] failed {task['label']}: {err}")
+
+    max_workers = max(1, min(workers, total))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = [pool.submit(run_one, key, task) for key, task in tasks.items()]
+        for fut in futures:
+            fut.result()
+
+    return fetched_repos, fetched_urls, fetch_errors
+
+
 def run_sync(
     manifest: dict,
     update: bool = False,
     filter_names: list[str] | None = None,
+    jobs: int = MAX_FETCH_WORKERS,
 ) -> int:
     home = Path.home()
     store = resolve_home_path(home, manifest["store"])
@@ -675,13 +794,15 @@ def run_sync(
     active_repos: set[tuple[str, str]] = set()
     active_urls: set[str] = set()
     active_snapshots: set[str] = set()
-    fetched_repos: set[tuple[str, str]] = set()
-    fetched_urls: set[str] = set()
 
     filter_set = set(filter_names or [])
     matched_filter_skills: set[str] = set()
     cleanup_enabled = not filter_set
     had_errors = False
+
+    fetched_repos, fetched_urls, fetch_errors = prefetch_remote_sources(
+        store, providers, update=update, filter_set=filter_set, workers=jobs
+    )
 
     for provider in providers:
         source = provider["source"]
@@ -705,6 +826,7 @@ def run_sync(
                 if snap_src:
                     src_path = Path(snap_src)
                     if not filter_set or should_update or not snap_dir.is_dir():
+                        print(f"snapshot {source}", flush=True)
                         copy_snapshot_dir(src_path, snap_dir, full_depth=full_depth)
                 if snap_dir.is_dir():
                     available = discover_skills(snap_dir, full_depth=full_depth)
@@ -721,6 +843,8 @@ def run_sync(
             elif source.startswith(("http://", "https://")):
                 slug = url_slug(source)
                 active_urls.add(slug)
+                if ("url", slug) in fetch_errors:
+                    raise fetch_errors[("url", slug)]
                 if source.lower().endswith("/skill.md"):
                     root_dir = fetch_direct_skill_url(
                         store, source, patterns, should_update, fetched_urls
@@ -747,6 +871,8 @@ def run_sync(
                     raise ValueError(f"Unsupported skill source: {source}")
                 owner, repo, subpath = gh
                 active_repos.add((owner, repo))
+                if ("repo", owner, repo) in fetch_errors:
+                    raise fetch_errors[("repo", owner, repo)]
                 repo_dir = fetch_github_repo(store, owner, repo, should_update, fetched_repos)
                 search_root = repo_dir / subpath if subpath else repo_dir
                 if not search_root.is_dir() or not is_within(search_root, repo_dir):
@@ -773,12 +899,32 @@ def run_sync(
             eprint(f"Unknown declared skill(s): {', '.join(unknown)}")
             had_errors = True
 
-    if reconcile_links(home, store, agents, desired_by_agent, external, cleanup_enabled):
+    link_err, linked, relinked, removed = reconcile_links(
+        home, store, agents, desired_by_agent, external, cleanup_enabled
+    )
+    if link_err:
         had_errors = True
 
     if cleanup_enabled:
-        cleanup_legacy_agents_dir(home, external)
+        removed += cleanup_shared_agents_dir(home, external)
         gc_store(store, active_repos, active_urls, active_snapshots)
+
+    enabled_agents = [a["name"] for a in agents if a.get("enabled")]
+    unique_skills = {
+        skill for name in enabled_agents for skill in desired_by_agent.get(name, {})
+    }
+    changes = []
+    if linked:
+        changes.append(f"+{linked} linked")
+    if relinked:
+        changes.append(f"~{relinked} relinked")
+    if removed:
+        changes.append(f"-{removed} removed")
+    detail = ", ".join(changes) if changes else "up to date"
+    print(
+        f"Synced {len(unique_skills)} skills across {len(enabled_agents)} agents ({detail})",
+        flush=True,
+    )
 
     return 1 if had_errors else 0
 
@@ -830,10 +976,12 @@ def main(argv: list[str] | None = None) -> int:
     p_apply = sub.add_parser("apply", help="Reconcile skills from manifest")
     p_apply.add_argument("--manifest", type=Path, default=default_manifest_path())
     p_apply.add_argument("--update", action="store_true", help="Refresh remote sources")
+    p_apply.add_argument("--jobs", type=int, default=MAX_FETCH_WORKERS, help="Concurrent fetches")
 
     p_update = sub.add_parser("update", help="Update all or selected skills")
     p_update.add_argument("skills", nargs="*", help="Optional skill names to update")
     p_update.add_argument("--manifest", type=Path, default=default_manifest_path())
+    p_update.add_argument("--jobs", type=int, default=MAX_FETCH_WORKERS, help="Concurrent fetches")
 
     p_list = sub.add_parser("list", help="List managed skills per agent")
     p_list.add_argument("--agent", help="Filter to one agent")
@@ -848,9 +996,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if args.command == "apply":
-        return run_sync(manifest, update=args.update)
+        return run_sync(manifest, update=args.update, jobs=args.jobs)
     if args.command == "update":
-        return run_sync(manifest, update=True, filter_names=args.skills or None)
+        return run_sync(manifest, update=True, filter_names=args.skills or None, jobs=args.jobs)
     if args.command == "list":
         return run_list(manifest, agent_filter=args.agent, as_json=args.json)
     return 1

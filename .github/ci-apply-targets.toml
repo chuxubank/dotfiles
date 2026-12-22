@@ -1,0 +1,88 @@
+# Declarative OS apply-matrix rules for .github/workflows/ci.yaml.
+# Evaluated by scripts/ci/detect-changes.py on push events; pull_request,
+# schedule, and workflow_dispatch always run all targets.
+
+[targets.linux]
+name = "Linux"
+os = "ubuntu-latest"
+
+[targets.macos]
+name = "macOS"
+os = "macos-latest"
+
+[targets.windows]
+name = "Windows"
+os = "windows-latest"
+
+[rules]
+# Core workflow, init, ignore, and shared platform files affecting all targets.
+# Checked before `skip` so CI rule edits still exercise every target.
+all = [
+  ".github/workflows/ci.yaml",
+  ".github/ci-apply-targets.toml",
+  "scripts/ci/detect-changes.py",
+  "install.sh",
+  "home/.chezmoi.toml.tmpl",
+  "home/.chezmoiignore",
+  "home/.chezmoitemplates/host/**",
+  "home/.chezmoitemplates/path/**",
+  "home/.chezmoitemplates/environment/**",
+]
+
+# Paths validated elsewhere or excluded by apply (--exclude=encrypted,scripts,externals).
+skip = [
+  "docs/**",
+  "README.org",
+  "AGENTS.md",
+  "Makefile",
+  "scripts/**",
+  "schemas/**",
+  "**/*.md",
+  "home/.chezmoiscripts/**",
+  "home/.chezmoiexternals/**",
+  "home/**/.chezmoiexternal.toml.tmpl",
+]
+
+# Targets for other managed files under home/ not matched above.
+default_home = ["linux", "windows"]
+
+[rules.targets]
+macos = [
+  "home/Applications/**",
+  "home/private_Library/**",
+  "home/dot_cap/**",
+  "home/dot_sleep*",
+  "home/dot_wakeup*",
+  "home/dot_config/homebrew/**",
+  "home/dot_config/infat/**",
+  "home/dot_config/raycast/**",
+  "home/dot_config/immersive-translate/**",
+  "home/dot_config/private_karabiner/**",
+  "home/dot_config/emacs-plus/**",
+  "home/dot_codex/marketplaces/xcode/**",
+  "home/dot_claude/marketplaces/xcode/**",
+  "home/.chezmoidata/packages/brew/**",
+  "home/.chezmoidata/defaults.yaml",
+  "home/.chezmoitemplates/brew/**",
+  "home/.chezmoitemplates/Brewfile",
+  "home/.chezmoitemplates/raycast/**",
+  "home/.chezmoitemplates/xcode/**",
+  "home/.chezmoitemplates/service/brew",
+  "home/.chezmoitemplates/service/register-darwin",
+  "home/.chezmoitemplates/emacs/version",
+  "home/private_dot_gnupg/executable_pinentry-wrapper.tmpl",
+]
+
+windows = [
+  "home/AppData/**",
+  "home/Documents/PowerShell/**",
+  "home/Documents/WindowsPowerShell/**",
+  "home/dot_config/scoop/**",
+  "home/dot_wslconfig*",
+  "home/dot_local/bin/pass.cmd",
+  "home/.chezmoidata/packages/msys2.toml",
+  "home/.chezmoidata/packages/scoop.toml",
+  "home/.chezmoidata/packages/winget.toml",
+  "home/.chezmoitemplates/powershell_profile.ps1",
+  "home/.chezmoitemplates/script/windows-path",
+]

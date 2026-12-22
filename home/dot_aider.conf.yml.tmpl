@@ -1,4 +1,4 @@
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "aider") .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "aider" "withAuthKey" true) .) | fromJson -}}
 model: {{ $cfg.model }}
 
 api-key:

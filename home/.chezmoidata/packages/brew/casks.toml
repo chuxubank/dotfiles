@@ -18,7 +18,7 @@ casks = [
   { name = "cursor-cli", owner = "cursor" },
   "d12frosted/emacs-plus/emacs-plus-app",
   { name = "diygod/tap/pinky", owner = "pinky" },
-  "dorso",
+  { name = "dorso", when.enabled = false },
   "font-cascadia-code",
   "font-dejavu",
   "font-eb-garamond",

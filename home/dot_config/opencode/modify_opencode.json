@@ -62,7 +62,7 @@
     {{- /* Metadata carries reasoning_options. small_model cannot include a
            #variant: OpenCode drops that string. The title agent then uses the
            first of none, minimal, and low from the variants written below. */ -}}
-    {{- $detailed := includeTemplate "llm/fetch-models" (merge (dict "metadata" true) $ep) | fromJson -}}
+    {{- $detailed := includeTemplate "llm/fetch-models" (merge (dict "metadata" true "host_env" $.host_env) $ep) | fromJson -}}
     {{- if gt (len $detailed) 0 -}}
       {{- $reasoningMeta = $detailed -}}
       {{- $named := dict -}}
@@ -75,7 +75,7 @@
       {{- end -}}
       {{- $source = $named -}}
     {{- else -}}
-      {{- $source = includeTemplate "llm/fetch-models" $ep | fromJson -}}
+      {{- $source = includeTemplate "llm/fetch-models" (merge (dict "host_env" $.host_env) $ep) | fromJson -}}
     {{- end -}}
   {{- end -}}
   {{- /* Declared models are an id list. fetch-models returns id → name.
