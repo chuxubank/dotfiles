@@ -106,7 +106,8 @@ retry units—one for the HuggingFace cache shared by MLX and `llama.cpp`
 backends, and one for Ollama—and is skipped on CI or hosts that do not satisfy
 any backend's host condition. Both units pull missing declared models before
 pruning undeclared entries so a failed download does not remove an existing
-model before its replacement is cached.
+model before its replacement is cached. `hf_external` protects HuggingFace
+repos owned by another enabled tool from cache pruning without pulling them.
 
 ## Client adapters
 

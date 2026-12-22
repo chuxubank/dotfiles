@@ -157,6 +157,13 @@
   {{- end -}}
 {{- end -}}
 
+{{- range $ext := dig "local" "hf_external" (list) (default dict .llm) -}}
+  {{- $owner := dig "owner" "" $ext -}}
+  {{- if and $owner (not (hasKey $declared $owner)) -}}
+    {{- fail (printf "llm.local.hf_external %s: unknown owner %q" (dig "repo" "?" $ext) $owner) -}}
+  {{- end -}}
+{{- end -}}
+
 {{- range $bName := keys $localBackends | sortAlpha -}}
   {{- $bSpec := index $localBackends $bName -}}
   {{- $declaredIds := dict -}}

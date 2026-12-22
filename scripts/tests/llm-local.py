@@ -54,9 +54,16 @@ def eval_template(expr, **host_kwargs):
 resolved_llm = eval_template('{{ includeTemplate "llm/local-resolve" $ctx }}')
 assert resolved_llm["backends"]["rapid-mlx"]["enabled"] is True
 assert resolved_llm["backends"]["rapid-mlx"]["serve"]["model"] == "LiquidAI/LFM3-1.7B-MLX-4bit"
+assert "handy-computer/*" in resolved_llm["hf_external"]
 for inactive in ("mlx-lm", "mlx-vlm", "ollama", "llama-cpp"):
     assert resolved_llm["backends"][inactive]["enabled"] is False, inactive
     assert resolved_llm["backends"][inactive]["host_enabled"] is True, inactive
+
+# On linux, handy is disabled so handy-computer/* is no longer protected.
+resolved_linux = eval_template(
+    '{{ includeTemplate "llm/local-resolve" $ctx }}', os_name="linux"
+)
+assert "handy-computer/*" not in resolved_linux["hf_external"]
 
 # Non-llm host: every local backend is off (including host_enabled).
 resolved_work = eval_template(
@@ -263,10 +270,18 @@ with tempfile.TemporaryDirectory() as tmp:
             check=False,
         )
 
-    # HF: pull missing models, skip cached whole-repo model, prune undeclared model.
+    # HF: pull missing models, skip cached whole-repo model, keep hf_external, prune undeclared.
+    custom_local_with_ext = {
+        **custom_local,
+        "hf_external": [{"repo": "handy-computer/*", "owner": "handy"}],
+    }
+    hf_script.write_text(render_script(hf_template, local=custom_local_with_ext))
+    ast.parse(hf_script.read_text())
+
     installed_json = json.dumps([
         {"id": "model/org/lm-model", "repo_id": "org/lm-model", "repo_type": "model"},
         {"id": "model/org/stale-model", "repo_id": "org/stale-model", "repo_type": "model"},
+        {"id": "model/handy-computer/cohere-transcribe-2.0-gguf", "repo_id": "handy-computer/cohere-transcribe-2.0-gguf", "repo_type": "model"},
         {"id": "dataset/org/keep-dataset", "repo_id": "org/keep-dataset", "repo_type": "dataset"},
     ])
     res = run_py(hf_script, {"MOCK_HF_INSTALLED": installed_json})
@@ -291,7 +306,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert res.returncode == 1
     assert not any("cache rm" in line for line in log.read_text().splitlines())
 
-    # HF: empty declared models on llm host still prunes all cached HF models.
+    # HF: empty declared models on llm host still prunes all cached HF models (including unowned handy).
     empty_local = {
         "backends": {
             "rapid-mlx": {"when": {"enabled": {"roles": ["llm"]}}, "models": []},
@@ -307,6 +322,7 @@ with tempfile.TemporaryDirectory() as tmp:
     res = run_py(hf_empty, {"MOCK_HF_INSTALLED": installed_json})
     assert res.returncode == 0, res.stderr
     assert log.read_text().splitlines() == [
+        "hf cache rm model/handy-computer/cohere-transcribe-2.0-gguf --yes",
         "hf cache rm model/org/lm-model --yes",
         "hf cache rm model/org/stale-model --yes",
     ]

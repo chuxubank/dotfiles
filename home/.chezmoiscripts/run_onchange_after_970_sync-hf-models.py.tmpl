@@ -4,6 +4,7 @@
 #!/usr/bin/env python3
 """Synchronize declared HuggingFace-cached local LLM models and prune undeclared ones."""
 
+import fnmatch
 import json
 import os
 import shutil
@@ -12,6 +13,7 @@ import sys
 from pathlib import Path
 
 MODELS = json.loads({{ $resolved.hf_models | toJson | toJson }})
+EXTERNAL_PATTERNS = json.loads({{ $resolved.hf_external | toJson | toJson }})
 
 
 def build_path():
@@ -118,6 +120,8 @@ def main():
         declared_repos = {entry["repo"] for entry in MODELS}
         for repo_id in sorted(installed):
             if repo_id in declared_repos:
+                continue
+            if any(fnmatch.fnmatchcase(repo_id, pat) for pat in EXTERNAL_PATTERNS):
                 continue
             print(f"Removing undeclared HuggingFace model: {repo_id}")
             result = subprocess.run([hf_bin, "cache", "rm", installed[repo_id], "--yes"], check=False)

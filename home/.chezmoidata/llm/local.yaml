@@ -5,6 +5,12 @@
 # A backend with no enabled models is neither installed nor served.
 llm:
   local:
+    # HuggingFace repos owned by another tool. Protected from HF cache cleanup
+    # while that owner is enabled; never downloaded by local-model sync.
+    hf_external:
+      - repo: handy-computer/*
+        owner: handy
+
     backends:
       rapid-mlx:
         when:
@@ -19,9 +25,6 @@ llm:
           args:
             - "--gpu-memory-utilization"
             - "0.82"
-            - "--kv-cache-quantization"
-            - "--kv-cache-quantization-bits"
-            - "4"
             - "--max-num-seqs"
             - "2"
             - "--prefill-batch-size"

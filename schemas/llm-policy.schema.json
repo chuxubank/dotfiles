@@ -149,6 +149,19 @@
       "additionalProperties": false,
       "required": ["backends"],
       "properties": {
+        "hf_external": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["repo"],
+            "properties": {
+              "repo": { "type": "string", "pattern": "^[^/\\s:]+/[^/\\s:]+$" },
+              "owner": { "type": "string", "minLength": 1 },
+              "when": { "$ref": "tools.schema.json#/$defs/when" }
+            }
+          }
+        },
         "backends": {
           "type": "object",
           "additionalProperties": false,

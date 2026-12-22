@@ -7,6 +7,7 @@
          hf_host_enabled: bool (any HF-backed backend passes host condition)
          ollama_host_enabled: bool (ollama passes host condition)
          hf_models: list of { backend, id, repo, include? }
+         hf_external: list of repo patterns protected from HF cache pruning
          ollama_models: list of { id } */ -}}
 {{- $local := dict -}}
 {{- if hasKey . "local" -}}
@@ -22,6 +23,16 @@
 {{- $ollamaModels := list -}}
 {{- $hfHostEnabled := false -}}
 {{- $ollamaHostEnabled := false -}}
+{{- $hfExternal := list -}}
+{{- range $ext := dig "hf_external" (list) $local -}}
+  {{- $extEnabled := includeTemplate "tool/item-enabled" (merge (dict "item" $ext) $host) | fromJson -}}
+  {{- if and $extEnabled (hasKey $ext "when") -}}
+    {{- $extEnabled = includeTemplate "when/context" (merge (dict "item" $ext) $host) | fromJson -}}
+  {{- end -}}
+  {{- if $extEnabled -}}
+    {{- $hfExternal = append $hfExternal $ext.repo -}}
+  {{- end -}}
+{{- end -}}
 
 {{- range $name := keys $backendsCfg | sortAlpha -}}
   {{- $spec := index $backendsCfg $name -}}
@@ -104,4 +115,5 @@
       "hf_host_enabled" $hfHostEnabled
       "ollama_host_enabled" $ollamaHostEnabled
       "hf_models" $hfModels
+      "hf_external" ($hfExternal | uniq | sortAlpha)
       "ollama_models" $ollamaModels) -}}
