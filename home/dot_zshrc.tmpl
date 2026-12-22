@@ -114,6 +114,9 @@ fi
 export MANPATH="/usr/local/man:$MANPATH"
 export LANG=en_US.UTF-8
 
+# Freeze sane TTY flags so a TUI that exits without restoring termios cannot leave -opost behind.
+[[ -t 0 ]] && ttyctl -f
+
 if [[ -n $SSH_CONNECTION ]]; then
   unset SSH_ASKPASS
   unset SUDO_ASKPASS
