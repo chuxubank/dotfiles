@@ -27,6 +27,7 @@ llm:
           - iv-codex/${gpt.luna}:medium
           - magpie/cursor/composer-2.5
         tiny:
+          - mlx/LiquidAI/LFM3-1.7B-MLX-4bit
           - iv/${qwen}
           - iv-codex/${gpt.luna}:low
           - magpie/grok/${grok}:low
@@ -81,3 +82,5 @@ llm:
         cursor:
           provider: cursor
           models: false
+        mlx:
+          provider: mlx

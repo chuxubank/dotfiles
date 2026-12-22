@@ -61,6 +61,10 @@ services:
       - "120"
       - "-R"
       - "-M"
+      - "-c"
+      - home:
+          - bin
+          - llm-commit-msg
       - homePath:
           - personal
           - org
@@ -117,6 +121,8 @@ services:
   - tool: uv
     target: rapid-mlx
     llm_backend: rapid-mlx
+    keepAlive: true
+    runAtLoad: true
     programArguments:
       - home:
           - .local

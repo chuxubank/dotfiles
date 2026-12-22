@@ -378,4 +378,165 @@ with tempfile.TemporaryDirectory() as tmp:
     res = run_py(ollama_script, {"PATH": "/usr/bin:/bin"})
     assert res.returncode == 1
 
-print("ok llm-local: backend gating, serve resolution, and HF/Ollama sync")
+# 6. Consumer integrations: omp, pi, gptel, handy, gitwatch, and llm-commit-msg.
+omp_llm = eval_template('{{ includeTemplate "llm/tool-config" (merge (dict "tool" "omp") $ctx) }}')
+assert "mlx" in omp_llm["providers"]
+assert omp_llm["providers"]["mlx"]["models"] == ["LiquidAI/LFM3-1.7B-MLX-4bit"]
+assert omp_llm["default_models"]["tiny"] == "mlx/LiquidAI/LFM3-1.7B-MLX-4bit"
+assert "mlx/LiquidAI/LFM3-1.7B-MLX-4bit" in omp_llm["enabled_models"]
+
+# Non-llm hosts must drop mlx and fall back to cloud tiers (both iv and personal).
+omp_work_iv = eval_template(
+    '{{ includeTemplate "llm/tool-config" (merge (dict "tool" "omp") $ctx) }}',
+    host_env="iv",
+    roles=("work",),
+)
+assert "mlx" not in omp_work_iv["providers"]
+assert not omp_work_iv["default_models"]["tiny"].startswith("mlx/")
+assert not any(p.startswith("mlx/") for p in omp_work_iv["enabled_models"])
+
+omp_personal_no_llm = eval_template(
+    '{{ includeTemplate "llm/tool-config" (merge (dict "tool" "omp") $ctx) }}',
+    host_env="personal",
+    roles=("daily",),
+)
+assert "mlx" not in omp_personal_no_llm["providers"]
+assert omp_personal_no_llm["default_models"]["tiny"].startswith("magpie/")
+
+# Pi: mlx provider, enabledModels, and session_title_model.
+pi_settings_tmpl = (root / "home/dot_pi/private_agent/modify_settings.json").read_text()
+pi_prefix_llm = (
+    '{{- $_ := set .chezmoi "stdin" "" -}}'
+    '{{- $_ := set . "host_env" "personal" -}}'
+    '{{- $_ := set . "roles" (list "llm") -}}'
+    '{{- $_ := set .chezmoi "os" "darwin" -}}'
+    '{{- $_ := set .chezmoi "arch" "arm64" -}}'
+)
+pi_settings_llm = json.loads(render(root, pi_settings_tmpl, prefix=pi_prefix_llm, env=offline))
+assert pi_settings_llm["session"]["titleGeneration"]["model"] == "mlx/LiquidAI/LFM3-1.7B-MLX-4bit"
+assert "mlx/LiquidAI/LFM3-1.7B-MLX-4bit" in pi_settings_llm["enabledModels"]
+
+pi_prefix_work = (
+    '{{- $_ := set .chezmoi "stdin" "" -}}'
+    '{{- $_ := set . "host_env" "iv" -}}'
+    '{{- $_ := set . "roles" (list "work") -}}'
+    '{{- $_ := set .chezmoi "os" "darwin" -}}'
+    '{{- $_ := set .chezmoi "arch" "arm64" -}}'
+)
+pi_settings_work = json.loads(render(root, pi_settings_tmpl, prefix=pi_prefix_work, env=offline))
+assert not pi_settings_work["session"]["titleGeneration"]["model"].startswith("mlx/")
+assert not any(p.startswith("mlx/") for p in pi_settings_work["enabledModels"])
+
+# GPTel (Magit & Forge): small_models prefers MLX, and backend is registered on llm hosts.
+gptel_backends_llm = eval_template('{{ includeTemplate "llm/gptel-backends" $ctx }}')
+assert gptel_backends_llm["small_models"][0] == "MLX:LiquidAI/LFM3-1.7B-MLX-4bit"
+assert any(b["alias"] == "mlx" for b in gptel_backends_llm["backends"])
+
+# Handy: uses local mlx on llm hosts without needing pass secrets.
+handy_tmpl = (
+    root / "home/private_Library/Application Support/com.pais.handy/modify_private_settings_store.json"
+).read_text()
+handy_llm = json.loads(render(root, handy_tmpl, prefix=pi_prefix_llm, env={"CI": "true"}))
+handy_settings = handy_llm["settings"]
+assert handy_settings["post_process_models"]["custom"] == "LiquidAI/LFM3-1.7B-MLX-4bit"
+assert handy_settings["post_process_api_keys"]["custom"] == "local"
+custom_prov = next(p for p in handy_settings["post_process_providers"] if p["id"] == "custom")
+assert custom_prov["base_url"] == "http://localhost:8000/v1"
+
+# Handy on non-llm host with CI=true (no pass secret) skips cleanly without writing mlx.
+assert render(root, handy_tmpl, prefix=pi_prefix_work, env={"CI": "true"}) == ""
+
+# llm-commit-msg: test both --stdin (Worktrunk) and gitwatch modes via mock pi & fallbacks.
+commit_tmpl = (root / "home/bin/executable_llm-commit-msg.tmpl").read_text()
+commit_src_llm = render_script(commit_tmpl)
+commit_src_work = render_script(commit_tmpl, roles=("work",))
+ast.parse(commit_src_llm)
+ast.parse(commit_src_work)
+assert 'LOCAL_MODEL = "mlx/LiquidAI/LFM3-1.7B-MLX-4bit"' in commit_src_llm
+assert 'LOCAL_MODEL = ""' in commit_src_work
+
+with tempfile.TemporaryDirectory() as tmp2:
+    tdir = Path(tmp2)
+    helper = tdir / "llm-commit-msg"
+    helper.write_text(commit_src_llm)
+    helper.chmod(0o755)
+
+    # Mock pi: handles both --model mlx/... and default fallback without --model.
+    pi_mock = tdir / "pi"
+    pi_mock.write_text(
+        "#!/bin/sh\n"
+        "has_local=0\n"
+        'for arg in "$@"; do\n'
+        '  if [ "$arg" = "mlx/LiquidAI/LFM3-1.7B-MLX-4bit" ]; then has_local=1; fi\n'
+        "done\n"
+        'if [ "$has_local" = 1 ]; then\n'
+        '  [ "${MOCK_LOCAL_FAIL:-0}" = 0 ] || exit 1\n'
+        "  printf '<think>plan</think>\\n```text\\nSubject: docs(org): update daily notes\\n```\\n'\n"
+        "  exit 0\n"
+        "fi\n"
+        'echo "fallback-pi-commit"\n'
+    )
+    pi_mock.chmod(0o755)
+
+    # --stdin mode prefers pi --model mlx/... and strips <think> + code fences.
+    r_stdin = subprocess.run(
+        [sys.executable, str(helper), "--stdin"],
+        input="Write a commit message for diff",
+        env={"HOME": str(tdir), "PATH": f"{tdir}:/usr/bin:/bin"},
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert r_stdin.returncode == 0, r_stdin.stderr
+    assert "docs(org): update daily notes" in r_stdin.stdout
+    assert "<think>" not in r_stdin.stdout
+    assert "```" not in r_stdin.stdout
+
+    # --stdin mode falls back to default pi -p when local model fails.
+    r_fb = subprocess.run(
+        [sys.executable, str(helper), "--stdin"],
+        input="Write a commit message for diff",
+        env={"HOME": str(tdir), "PATH": f"{tdir}:/usr/bin:/bin", "MOCK_LOCAL_FAIL": "1"},
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert r_fb.returncode == 0, r_fb.stderr
+    assert r_fb.stdout.strip() == "fallback-pi-commit"
+
+    # gitwatch mode generates a single clean subject line via pi --model mlx/...
+    repo = tdir / "org"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=repo, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True)
+    note = repo / "inbox.org"
+    note.write_text("* TODO initial\n")
+    subprocess.run(["git", "add", "inbox.org"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True)
+    note.write_text("* TODO initial\n* TODO buy milk\n")
+
+    r_gw = subprocess.run(
+        [sys.executable, str(helper)],
+        cwd=repo,
+        env={"HOME": str(tdir), "PATH": f"{tdir}:/usr/bin:/bin:/opt/homebrew/bin"},
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert r_gw.returncode == 0, r_gw.stderr
+    assert r_gw.stdout.strip() == "docs(org): update daily notes"
+
+    # gitwatch mode falls back to timestamp message when local pi call fails.
+    r_gw_fb = subprocess.run(
+        [sys.executable, str(helper)],
+        cwd=repo,
+        env={"HOME": str(tdir), "PATH": f"{tdir}:/usr/bin:/bin:/opt/homebrew/bin", "MOCK_LOCAL_FAIL": "1"},
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert r_gw_fb.returncode == 0, r_gw_fb.stderr
+    assert r_gw_fb.stdout.startswith("Scripted auto-commit on change (")
+
+print("ok llm-local: backend gating, serve resolution, consumers, and HF/Ollama sync")

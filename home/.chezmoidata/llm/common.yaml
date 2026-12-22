@@ -263,10 +263,13 @@ llm:
     llama:
       name: llama.cpp
       base_url: "http://localhost:8080"
+      api_key: local
       llm_backend: llama-cpp
 
     mlx:
+      name: MLX
       base_url: "http://localhost:8000"
+      api_key: local
       llm_backend: rapid-mlx
 
     ollama:

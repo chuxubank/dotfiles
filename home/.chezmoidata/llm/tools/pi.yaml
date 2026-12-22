@@ -31,6 +31,7 @@ llm:
         - iv/kimi/kimi-k*
         # cursor/* globs come from llm.providers.cursor.
       session_title_model:
+        - mlx/LiquidAI/LFM3-1.7B-MLX-4bit
         - iv/${qwen}
         - xai/${grok}:low
       # One string in web-search.json. pi-web-access does not try the next
@@ -46,6 +47,8 @@ llm:
               reasoning: false
         ollama:
           provider: ollama
+        mlx:
+          provider: mlx
         # Keep native catalogs; provider conditions control availability.
         xai:
           provider: xai

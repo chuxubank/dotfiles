@@ -419,6 +419,21 @@
     {{- else -}}
       {{- $_ := set $resolved "models" $declaredModels -}}
     {{- end -}}
+  {{- else if hasKey $prov "llm_backend" -}}
+    {{- /* Local backends own their enabled model list in llm/local.yaml. */ -}}
+    {{- $backend := index (dig "backends" dict $localResolved) (index $prov "llm_backend") -}}
+    {{- $localModels := list -}}
+    {{- if and $backend (hasKey $backend "serve") -}}
+      {{- $localModels = append $localModels $backend.serve.model -}}
+    {{- end -}}
+    {{- range $m := dig "models" (list) $backend -}}
+      {{- if not (has $m.id $localModels) -}}
+        {{- $localModels = append $localModels $m.id -}}
+      {{- end -}}
+    {{- end -}}
+    {{- if gt (len $localModels) 0 -}}
+      {{- $_ := set $resolved "models" $localModels -}}
+    {{- end -}}
   {{- end -}}
 
   {{- $_ := set $providers $alias $resolved -}}
@@ -521,8 +536,18 @@
   {{- range $alias, $ref := $refs -}}
     {{- $prov := index $llmProviders $ref.provider -}}
     {{- if hasKey $providers $alias -}}
-      {{- range $glob := default (list) (index $prov "enabled_models") -}}
-        {{- $patterns = append $patterns (printf "%s/%s" $alias $glob) -}}
+      {{- $provGlobs := default (list) (index $prov "enabled_models") -}}
+      {{- if gt (len $provGlobs) 0 -}}
+        {{- range $glob := $provGlobs -}}
+          {{- $patterns = append $patterns (printf "%s/%s" $alias $glob) -}}
+        {{- end -}}
+      {{- else if hasKey $prov "llm_backend" -}}
+        {{- $resolvedProv := index $providers $alias -}}
+        {{- if eq (kindOf (index $resolvedProv "models")) "slice" -}}
+          {{- range $id := $resolvedProv.models -}}
+            {{- $patterns = append $patterns (printf "%s/%s" $alias $id) -}}
+          {{- end -}}
+        {{- end -}}
       {{- end -}}
     {{- end -}}
   {{- end -}}

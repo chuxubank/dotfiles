@@ -11,22 +11,59 @@
 {{- $handy := index .llm.tools "handy" -}}
 {{- $post := index $handy "post_process" -}}
 {{- $activation := index $handy "shortcut_activation" -}}
-{{- if or (not $post) (not (index $post "provider")) (not (index $post "model")) -}}
-  {{- fail "handy: llm.tools.handy needs post_process.provider and post_process.model" -}}
-{{- end -}}
 {{- if not (has $activation (list "toggle" "push_to_talk" "hold_or_toggle")) -}}
   {{- fail (printf "handy: shortcut_activation %q is not toggle, push_to_talk, or hold_or_toggle" $activation) -}}
 {{- end -}}
 {{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "handy" "withAuthKey" true) .) | fromJson -}}
-{{- $resolved := index (default dict $cfg.providers) (index $post "provider") -}}
+{{- $providerAlias := "" -}}
+{{- $polishModel := "" -}}
+{{- if eq (kindOf $post) "slice" -}}
+  {{- if eq (len $post) 0 -}}
+    {{- fail "handy: llm.tools.handy post_process list must not be empty" -}}
+  {{- end -}}
+  {{- $aliases := default dict .llm.models -}}
+  {{- $candidates := list -}}
+  {{- range $c := $post -}}
+    {{- $candidates = append $candidates (includeTemplate "llm/resolve-model-alias" (dict "model" (toString $c) "aliases" $aliases)) -}}
+  {{- end -}}
+  {{- $aliasSet := dict -}}
+  {{- $catalogs := dict -}}
+  {{- range $alias, $ep := default dict $cfg.providers -}}
+    {{- $_ := set $aliasSet $alias true -}}
+    {{- $declared := index $ep "models" -}}
+    {{- if kindIs "slice" $declared -}}
+      {{- $ids := dict -}}
+      {{- range $id := $declared -}}{{- $_ := set $ids (toString $id) true -}}{{- end -}}
+      {{- $_ := set $catalogs $alias $ids -}}
+    {{- else if kindIs "map" $declared -}}
+      {{- $ids := dict -}}
+      {{- range $id, $_ := $declared -}}{{- $_ := set $ids $id true -}}{{- end -}}
+      {{- $_ := set $catalogs $alias $ids -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $picked := includeTemplate "llm/pick-model" (dict "models" $candidates "providers" $aliasSet "catalogs" $catalogs "strict" true) -}}
+  {{- if $picked -}}
+    {{- $sel := includeTemplate "llm/split-model" (dict "model" $picked "providers" $aliasSet) | fromJson -}}
+    {{- $providerAlias = $sel.provider -}}
+    {{- $polishModel = $sel.model -}}
+  {{- end -}}
+{{- else if and (eq (kindOf $post) "map") (index $post "provider") (index $post "model") -}}
+  {{- $providerAlias = index $post "provider" -}}
+  {{- $polishModel = index $post "model" -}}
+{{- else -}}
+  {{- fail "handy: llm.tools.handy needs post_process candidate list or {provider, model}" -}}
+{{- end -}}
+{{- $resolved := dict -}}
+{{- if $providerAlias -}}
+  {{- $resolved = default dict (index (default dict $cfg.providers) $providerAlias) -}}
+{{- end -}}
 {{- $key := "" -}}
 {{- $baseURL := "" -}}
-{{- if and $resolved $resolved.base_url -}}
-  {{- $key = trim (default "" $resolved.auth_key) -}}
+{{- if and $resolved (index $resolved "base_url") -}}
+  {{- $key = trim (default "" (index $resolved "auth_key")) -}}
   {{- $baseURL = index (includeTemplate "llm/model-endpoint" (dict "type" $resolved.type "base_url" $resolved.base_url) | fromJson) "api_base_url" -}}
 {{- end -}}
-{{- $polishModel := index $post "model" -}}
-{{- if or (eq $key "") (eq $baseURL "") -}}
+{{- if or (eq $key "") (eq $baseURL "") (eq $polishModel "") -}}
 {{- $stdin -}}
 {{- else -}}
 {{- /* Re-encoding the whole store rewrites numbers and escapes Handy owns. */ -}}

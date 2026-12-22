@@ -47,6 +47,7 @@ llm:
         - openrouter/auto
       # magit and forge. The OpenRouter id itself contains a slash.
       small_model:
+        - mlx/LiquidAI/LFM3-1.7B-MLX-4bit
         - iv/${qwen}
         - magpie/cursor/composer-2.5
         - openrouter/openrouter/free
