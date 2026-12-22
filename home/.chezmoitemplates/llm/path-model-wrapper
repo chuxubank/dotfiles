@@ -35,7 +35,7 @@
 {{- else -}}
   {{- $bin = joinPath .path.usr "bin" $binName -}}
 {{- end -}}
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "withPathModels" true "skipAuthKey" true) .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "withPathModels" true) .) | fromJson -}}
 {{- $rules := list -}}
 {{- $seen := dict -}}
 {{- range $rule := default (list) $.llm.path_models -}}

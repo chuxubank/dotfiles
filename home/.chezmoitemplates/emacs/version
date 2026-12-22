@@ -1,19 +1,8 @@
-{{- $ver := "" -}}
-{{- if eq .chezmoi.os "darwin" -}}
-  {{- $bin := lookPath "emacs" -}}
-  {{- $appBin := "/Applications/Emacs.app/Contents/MacOS/bin/emacs" -}}
-  {{- $plist := "/Applications/Emacs.app/Contents/Info.plist" -}}
-  {{- $binStat := false -}}
-  {{- if $bin -}}{{- $binStat = stat $bin -}}{{- end -}}
-  {{- $appStat := stat $appBin -}}
-  {{- if and $binStat $appStat (eq $binStat.size $appStat.size) (eq $binStat.modTime $appStat.modTime) (stat $plist) -}}
-    {{- $m := include $plist | regexFind "<key>CFBundleShortVersionString</key>\\s*<string>[0-9.]+</string>" -}}
-    {{- if $m -}}
-      {{- $ver = printf "GNU Emacs %s" (regexFind "[0-9.]+" $m) -}}
-    {{- end -}}
-  {{- end -}}
-{{- end -}}
-{{- if not $ver -}}
-  {{- $ver = output "emacs" "--version" | regexFind "GNU Emacs [0-9.]+" -}}
-{{- end -}}
-{{- $ver -}}
+{{- $app := "/Applications/Emacs.app/Contents" -}}
+{{- $bin := lookPath "emacs" -}}
+{{- $a := and (eq .chezmoi.os "darwin") $bin (stat $bin) -}}
+{{- $b := and $a (stat (joinPath $app "MacOS/bin/emacs")) -}}
+{{- $p := and $b (eq $a.size $b.size) (eq $a.modTime $b.modTime) (stat (joinPath $app "Info.plist")) -}}
+{{- $m := and $p (include (joinPath $app "Info.plist") | regexFind "<key>CFBundleShortVersionString</key>\\s*<string>[0-9.]+</string>") -}}
+{{- if $m -}}GNU Emacs {{ regexFind "[0-9.]+" $m }}
+{{- else -}}{{ output "emacs" "--version" | regexFind "GNU Emacs [0-9.]+" }}{{- end -}}

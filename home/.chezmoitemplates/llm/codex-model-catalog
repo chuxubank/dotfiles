@@ -45,7 +45,7 @@
 {{- $effortAlias := dict "light" "low" "extra_high" "xhigh" -}}
 
 {{- $models := list -}}
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "codex" "withPathModels" true "skipAuthKey" true) .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "codex" "withPathModels" true) .) | fromJson -}}
 {{- $sessionEffort := "" -}}
 {{- if hasKey $cfg "reasoning_effort" -}}
   {{- $sessionEffort = trim (toString $cfg.reasoning_effort) -}}
@@ -80,13 +80,9 @@
   {{- $ollamaModels := dict -}}
   {{- $loadedCache := false -}}
   {{- if hasKey $ep "cache_file" -}}
-    {{- $cacheFile := $ep.cache_file -}}
-    {{- $fileStat := stat $cacheFile -}}
-    {{- if and $fileStat (gt (int $fileStat.size) 0) (or
-          (ge (mod (div $fileStat.mode 64) 8) 4)
-          (ge (mod (div $fileStat.mode 8) 8) 4)
-          (ge (mod $fileStat.mode 8) 4)) -}}
-      {{- $raw := include $cacheFile | fromJson -}}
+    {{- $s := stat $ep.cache_file -}}
+    {{- if and $s (gt (int $s.size) 0) (or (ge (mod (div $s.mode 64) 8) 4) (ge (mod (div $s.mode 8) 8) 4) (ge (mod $s.mode 8) 4)) -}}
+      {{- $raw := include $ep.cache_file | fromJson -}}
       {{- if and (eq (kindOf $raw) "map") (hasKey $raw "data") (eq (kindOf $raw.data) "slice") -}}
         {{- $loadedCache = true -}}
         {{- range $model := $raw.data -}}

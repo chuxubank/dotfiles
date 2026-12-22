@@ -1,26 +1,8 @@
 {{ if eq .chezmoi.os "darwin" -}}
-{{- $caskVersion := "not-installed" -}}
-{{- if lookPath "brew" -}}
-  {{- $caskroom := joinPath .path.usr "Caskroom" -}}
-  {{- if stat $caskroom -}}
-    {{- $versions := list -}}
-    {{- range $entry := glob (joinPath $caskroom "kotlin-lsp" "*") -}}
-      {{- $name := base $entry -}}
-      {{- if not (hasPrefix "." $name) -}}{{- $versions = append $versions $name -}}{{- end -}}
-    {{- end -}}
-    {{- if gt (len $versions) 0 -}}
-      {{- $caskVersion = printf "kotlin-lsp %s" (join " " ($versions | sortAlpha)) -}}
-    {{- else -}}
-      {{- $caskVersion = "" -}}
-    {{- end -}}
-  {{- else -}}
-    {{- $caskVersion = output "sh" "-c" "brew list --cask --versions kotlin-lsp 2>/dev/null || true" | trim -}}
-  {{- end -}}
-{{- end -}}
 #!/bin/sh
 set -eu
 
-# Re-render when the installed Cask version changes: {{ $caskVersion }}
+# Re-render when the installed Cask version changes: {{ includeTemplate "brew/cask-version" (dict "cask" "kotlin-lsp" "path" (pick .path "usr")) }}
 command -v brew >/dev/null 2>&1 || exit 0
 
 link="$(brew --prefix)/bin/kotlin-lsp"

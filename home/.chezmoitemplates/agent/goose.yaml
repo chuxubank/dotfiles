@@ -94,7 +94,7 @@ extensions:
   {{- $_ := set $extensions $s.name $ext -}}
 {{- end -}}
 {{ toYaml $extensions | indent 2}}
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "goose" "skipAuthKey" true) .) | fromJson }}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "goose") .) | fromJson }}
 GOOSE_MODEL: {{ $cfg.model_id | quote }}
 {{- if $cfg.model_provider }}
   {{- $provider := $cfg.model_provider -}}

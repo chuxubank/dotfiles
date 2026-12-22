@@ -1,6 +1,6 @@
 {{- /* chezmoi:modify-template */ -}}
 
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "claude-code") .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "claude-code" "withAuthKey" true) .) | fromJson -}}
 
 {{- $env := dict
   "CLAUDE_CODE_ATTRIBUTION_HEADER" "0"

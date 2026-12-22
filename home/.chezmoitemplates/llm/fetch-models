@@ -18,15 +18,9 @@
 {{- $details := dict -}}
 {{- if .base_url }}
   {{- $raw := "" -}}
-  {{- $cacheFile := default "" (index . "cache_file") -}}
-  {{- if $cacheFile -}}
-    {{- $fileStat := stat $cacheFile -}}
-    {{- if and $fileStat (gt (int $fileStat.size) 0) (or
-          (ge (mod (div $fileStat.mode 64) 8) 4)
-          (ge (mod (div $fileStat.mode 8) 8) 4)
-          (ge (mod $fileStat.mode 8) 4)) -}}
-      {{- $raw = include $cacheFile | trim -}}
-    {{- end -}}
+  {{- $s := and (index . "cache_file") (stat .cache_file) -}}
+  {{- if and $s (gt (int $s.size) 0) (or (ge (mod (div $s.mode 64) 8) 4) (ge (mod (div $s.mode 8) 8) 4) (ge (mod $s.mode 8) 4)) -}}
+    {{- $raw = include .cache_file | trim -}}
   {{- end -}}
   {{- /* A missing first-run cache must not suppress the provider catalog. The
          refresh script persists the same response for subsequent renders. */ -}}

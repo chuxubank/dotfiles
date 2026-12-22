@@ -5,7 +5,7 @@
        !command. Pen's schema rejects keys other than providers, and saving
        a custom provider rewrites this file — the next apply puts the
        generated map back. */ -}}
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "pen" "skipAuthKey" true) .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "pen") .) | fromJson -}}
 {{- $providers := includeTemplate "llm/custom-providers" (dict "tool" "pen" "cfg" $cfg "chezmoi" (pick .chezmoi "homeDir") "llm" (pick .llm "models") "host_env" .host_env) | fromJson -}}
 {{- $providers = includeTemplate "llm/apply-model-compat" (dict "providers" $providers "endpoints" $cfg.providers "adaptive" (index .llm "adaptive_thinking")) | fromJson -}}
 {{ dict "providers" $providers | toPrettyJson }}

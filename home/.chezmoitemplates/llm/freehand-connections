@@ -9,7 +9,7 @@
        is the selected candidate when that alias was emitted. */ -}}
 {{- $cfg := default nil (index . "cfg") -}}
 {{- if not $cfg -}}
-  {{- $cfg = includeTemplate "llm/tool-config" (merge (dict "tool" "freehand" "skipAuthKey" true) .) | fromJson -}}
+  {{- $cfg = includeTemplate "llm/tool-config" (merge (dict "tool" "freehand") .) | fromJson -}}
 {{- end -}}
 {{- $effort := default "high" (index $cfg "reasoning_effort") -}}
 {{- $connections := dict -}}

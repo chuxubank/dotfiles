@@ -31,7 +31,7 @@
   {{- end -}}
   {{- $_ := set $mcpServers $s.name_snake $server -}}
 {{- end -}}
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "opencode" "skipAuthKey" true) .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "opencode") .) | fromJson -}}
 
 {{- $provider := dict -}}
 {{- $metadataMemo := dict -}}

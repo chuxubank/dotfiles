@@ -1,6 +1,0 @@
-{{- /* llm/model-below — true when id is older than its llm.models line.
-       Input: id, models (llm.models). Delegates to llm/filter-below.
-       Output: true or false. */ -}}
-{{- $id := toString .id -}}
-{{- $below := includeTemplate "llm/filter-below" (dict "ids" (list $id) "models" (default dict .models)) | fromJson -}}
-{{- if hasKey $below $id -}}true{{- else -}}false{{- end -}}

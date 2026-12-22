@@ -1,7 +1,7 @@
 {{- /* chezmoi:modify-template */ -}}
 
 {{- /* https://agents.craft.do/docs/reference/config/config-file */ -}}
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "craft-agents" "skipAuthKey" true) .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "craft-agents") .) | fromJson -}}
 {{- $input := trim (dig "stdin" "" .chezmoi) -}}
 {{- $existing := dict -}}
 {{- if gt (len $input) 0 -}}

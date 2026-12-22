@@ -1,29 +1,11 @@
 {{- if eq .chezmoi.os "darwin" -}}
-{{- $caskVersion := "not-installed" -}}
-{{- if lookPath "brew" -}}
-  {{- $caskroom := joinPath .path.usr "Caskroom" -}}
-  {{- if stat $caskroom -}}
-    {{- $versions := list -}}
-    {{- range $entry := glob (joinPath $caskroom "emacs-plus-app" "*") -}}
-      {{- $name := base $entry -}}
-      {{- if not (hasPrefix "." $name) -}}{{- $versions = append $versions $name -}}{{- end -}}
-    {{- end -}}
-    {{- if gt (len $versions) 0 -}}
-      {{- $caskVersion = printf "emacs-plus-app %s" (join " " ($versions | sortAlpha)) -}}
-    {{- else -}}
-      {{- $caskVersion = "" -}}
-    {{- end -}}
-  {{- else -}}
-    {{- $caskVersion = output "sh" "-c" "brew list --cask --versions emacs-plus-app 2>/dev/null || true" | trim -}}
-  {{- end -}}
-{{- end -}}
 #!/bin/sh
 set -eu
 
 # Re-point Homebrew's site-lisp entry after an Emacs.app upgrade. The
 # emacs-plus setup links it at the app bundle, whose subdirs.el has no
 # lexical-binding cookie; upgrades restore that file.
-# emacs-plus-app: {{ $caskVersion }}
+# emacs-plus-app: {{ includeTemplate "brew/cask-version" (dict "cask" "emacs-plus-app" "path" (pick .path "usr")) }}
 
 source={{ joinPath .chezmoi.homeDir (index .path.tool "emacs-site-lisp") "subdirs.el" | quote }}
 target={{ joinPath .path.usr "share" "emacs" "site-lisp" "subdirs.el" | quote }}

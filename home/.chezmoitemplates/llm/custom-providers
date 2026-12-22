@@ -29,7 +29,7 @@
        the tool's own default. */ -}}
 {{- $cfg := default nil (index . "cfg") -}}
 {{- if not $cfg -}}
-  {{- $cfg = includeTemplate "llm/tool-config" (merge (dict "skipAuthKey" true) .) | fromJson -}}
+  {{- $cfg = includeTemplate "llm/tool-config" . | fromJson -}}
 {{- end -}}
 {{- $tool := .tool -}}
 {{- /* Pen bundles Pi's ModelRuntime, so it keeps Pi's per-model projection. */ -}}
@@ -38,7 +38,6 @@
 
 {{- $providers := dict -}}
 {{- $metadataMemo := dict -}}
-{{- $rawFileMemo := dict -}}
 {{- range $alias, $ep := $cfg.providers -}}
   {{- $endpoint := includeTemplate "llm/model-endpoint" $ep | fromJson -}}
   {{- $api := $endpoint.api -}}
@@ -53,48 +52,7 @@
     {{- if hasKey $metadataMemo $metadataArgs -}}
       {{- $metadata = index $metadataMemo $metadataArgs -}}
     {{- else -}}
-      {{- $dsArgs := $metadataArgs | fromJson -}}
-      {{- /* Several aliases read different provider slices from the same
-             multi-MB models.dev JSON file; parse that file once per render. */ -}}
-      {{- if and (eq (default "" (index $dsArgs "type")) "models-dev") (index $dsArgs "file") (not (index $dsArgs "map_api")) -}}
-        {{- $dsFile := $dsArgs.file -}}
-        {{- if not (hasKey $rawFileMemo $dsFile) -}}
-          {{- $rawData := dict -}}
-          {{- $fileStat := stat $dsFile -}}
-          {{- if and $fileStat (or
-                (ge (mod (div $fileStat.mode 64) 8) 4)
-                (ge (mod (div $fileStat.mode 8) 8) 4)
-                (ge (mod $fileStat.mode 8) 4)) -}}
-            {{- $rawData = include $dsFile | trim | fromJson -}}
-          {{- end -}}
-          {{- $_ := set $rawFileMemo $dsFile $rawData -}}
-        {{- end -}}
-        {{- $rawData := index $rawFileMemo $dsFile -}}
-        {{- $targetProvs := list -}}
-        {{- if hasKey $dsArgs "providers" -}}{{- $targetProvs = $dsArgs.providers -}}
-        {{- else if hasKey $dsArgs "provider" -}}{{- $targetProvs = list $dsArgs.provider -}}
-        {{- end -}}
-        {{- if gt (len $targetProvs) 0 -}}
-          {{- range $pid := $targetProvs -}}
-            {{- if hasKey $rawData $pid -}}
-              {{- $p := index $rawData $pid -}}
-              {{- if hasKey $p "models" -}}
-                {{- range $mid, $m := $p.models -}}
-                  {{- if not (hasKey $metadata $mid) -}}{{- $_ := set $metadata $mid $m -}}{{- end -}}
-                {{- end -}}
-              {{- end -}}
-            {{- end -}}
-          {{- end -}}
-        {{- else -}}
-          {{- range $_, $p := $rawData -}}
-            {{- if hasKey $p "models" -}}
-              {{- range $mid, $m := $p.models -}}{{- $_ := set $metadata $mid $m -}}{{- end -}}
-            {{- end -}}
-          {{- end -}}
-        {{- end -}}
-      {{- else -}}
-        {{- $metadata = includeTemplate "llm/fetch-data-set" $dsArgs | fromJson -}}
-      {{- end -}}
+      {{- $metadata = includeTemplate "llm/fetch-data-set" ($metadataArgs | fromJson) | fromJson -}}
       {{- $_ := set $metadataMemo $metadataArgs $metadata -}}
     {{- end -}}
   {{- end -}}

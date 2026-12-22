@@ -3,7 +3,7 @@
        stays on its Google account subscription and
        ~/.gemini/antigravity-cli/settings.json is never rewritten.
        Input: full chezmoi context plus settingsProvider (alias name). */ -}}
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "agy-api" "skipAuthKey" true) .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "agy-api") .) | fromJson -}}
 {{- $alias := index . "settingsProvider" -}}
 {{- $out := dict -}}
 {{- $ep := index $cfg.providers $alias -}}

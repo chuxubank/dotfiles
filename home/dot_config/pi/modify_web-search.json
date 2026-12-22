@@ -7,7 +7,7 @@
        summaryModel comes from llm/pi.yaml search_summary_model. The
        extension keeps that one string and does not fail over at request
        time. */ -}}
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "pi" "skipAuthKey" true) .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "pi") .) | fromJson -}}
 {{- $aliases := default dict .llm.models -}}
 {{- $aliasSet := dict -}}
 {{- range $alias, $_ := $cfg.providers -}}{{- $_ := set $aliasSet $alias true -}}{{- end -}}

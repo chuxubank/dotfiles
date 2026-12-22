@@ -8,7 +8,7 @@
        `iv-codex` and `iv-cc` are not bundled names, so those providers are
        only the enumerated IV list. The bundled `openai` and `anthropic`
        names stay free for /login. */ -}}
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "pi" "skipAuthKey" true) .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "pi") .) | fromJson -}}
 {{- $providers := includeTemplate "llm/custom-providers" (dict "tool" "pi" "cfg" $cfg "chezmoi" (pick .chezmoi "homeDir") "llm" (pick .llm "models") "host_env" .host_env) | fromJson -}}
 {{- $providers = includeTemplate "llm/apply-model-compat" (dict "providers" $providers "endpoints" $cfg.providers "adaptive" (index .llm "adaptive_thinking")) | fromJson -}}
 {{ dict "providers" $providers | toPrettyJson }}

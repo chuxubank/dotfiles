@@ -4,7 +4,7 @@
        A modify-template, not a plain template, so keys pi owns at runtime
        (lastChangelogVersion, whatever /settings writes) survive an apply. */ -}}
 
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "pi" "skipAuthKey" true) .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "pi") .) | fromJson -}}
 {{- $packages := includeTemplate "plugins/pi" . | fromJson -}}
 
 {{- /* "<light>/<dark>" is pi's auto form: exactly one slash, light theme first.

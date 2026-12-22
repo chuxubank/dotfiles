@@ -4,7 +4,7 @@
        Preserve settings written by `omp config` and `/settings` while managing
        model roles and the subagent execution policy declaratively. */ -}}
 
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "omp" "skipAuthKey" true) .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "omp") .) | fromJson -}}
 {{- $effort := default "high" (index $cfg "reasoning_effort") -}}
 {{- $roles := dict "default" (printf "%s:%s" $cfg.model $effort) -}}
 {{- /* A path wrapper passes --model with no suffix, so this role's effort is
