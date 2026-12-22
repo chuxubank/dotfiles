@@ -68,7 +68,7 @@ def start_http_fixture(web_root: Path):
         def log_message(self, format, *args):  # noqa: A002
             pass
 
-    server = socketserver.TCPServer(("127.0.0.1", 0), QuietHandler)
+    server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), QuietHandler)
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -224,6 +224,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
         res = run_sync("apply", "--update", manifest_obj=base_manifest)
         assert res.returncode == 0, res.stderr
+        assert "[1/2]" in res.stdout and "[2/2]" in res.stdout, res.stdout
+        assert "Synced 7 skills across 2 agents" in res.stdout, res.stdout
 
         # Per-agent isolation: agent-a does NOT get alpha; agent-b gets ONLY direct + alpha.
         assert (dir_a / "direct").is_symlink()
@@ -294,6 +296,23 @@ with tempfile.TemporaryDirectory() as tmp:
         res = run_sync("apply", manifest_obj=broken)
         assert res.returncode != 0
         assert (dir_a / "direct").is_symlink(), "cleanup must not run on provider failure"
+
+        # Remote prefetch failure in thread pool must also disable cleanup and return nonzero.
+        broken_url = json.loads(json.dumps(base_manifest))
+        broken_url["providers"].append(
+            {
+                "source": f"{base_url}/missing/SKILL.md",
+                "patterns": ["missing-url"],
+                "except": [],
+                "full_depth": False,
+                "agents": ["agent-a"],
+            }
+        )
+        broken_url["providers"][0]["agents"] = []
+        res = run_sync("apply", "--update", manifest_obj=broken_url)
+        assert res.returncode != 0
+        assert "failed" in res.stderr, res.stderr
+        assert (dir_a / "direct").is_symlink(), "cleanup must not run on prefetch failure"
 
         # Selective update (`ups <skill>`): updates only matching skill, rejects unknown name.
         (web_root / "direct" / "SKILL.md").write_text(
