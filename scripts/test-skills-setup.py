@@ -149,16 +149,14 @@ with tempfile.TemporaryDirectory() as tmp:
                 check=False,
             )
 
-        # Seed legacy vercel-labs/skills state and unmanaged paths to test migration safety.
+        # Seed legacy/undeclared entries, dot-prefixed built-in dir, external skill,
+        # and an external symlink target to test strict declarative cleanup safety.
         legacy_agents_skills = home / ".agents" / "skills"
         make_skill(legacy_agents_skills, "legacy-old")
+        make_skill(legacy_agents_skills, "untracked-global")
         make_skill(legacy_agents_skills, "external-keep")
-        legacy_lock = home / ".local" / "state" / "skills" / ".skill-lock.json"
-        legacy_lock.parent.mkdir(parents=True, exist_ok=True)
-        legacy_lock.write_text(
-            json.dumps({"skills": {"legacy-old": {}, "external-keep": {}}}),
-            encoding="utf-8",
-        )
+        external_target = sandbox / "external-symlink-target"
+        make_skill(external_target, "payload")
         dir_a = home / ".agent-a" / "skills"
         dir_b = home / ".agent-b" / "skills"
         dir_off = home / ".agent-off" / "skills"
@@ -166,7 +164,9 @@ with tempfile.TemporaryDirectory() as tmp:
         dir_off.mkdir(parents=True)
         os.symlink(os.path.relpath(legacy_agents_skills / "legacy-old", dir_a), dir_a / "legacy-old")
         os.symlink(os.path.relpath(legacy_agents_skills / "external-keep", dir_a), dir_a / "external-keep")
-        make_skill(dir_a, "user-local-dir")
+        os.symlink(str(external_target), dir_a / "stray-link")
+        make_skill(dir_a, "undeclared-dir")
+        make_skill(dir_a, ".system")
 
         base_manifest = {
             "store": ".local/share/skills-store",
@@ -242,15 +242,28 @@ with tempfile.TemporaryDirectory() as tmp:
         assert not (dir_b / "tdd").exists()
         assert not (dir_b / "nested").exists()
 
-        # Legacy vercel-labs/skills entries cleaned; external and user-local dirs preserved.
+        # Strict declarative cleanup: undeclared dirs/symlinks removed (never following
+        # external symlinks); external-protected and dot-prefixed built-in dirs preserved.
         assert not (dir_a / "legacy-old").exists() and not (dir_a / "legacy-old").is_symlink()
+        assert not (dir_a / "undeclared-dir").exists()
+        assert not (dir_a / "stray-link").exists() and not (dir_a / "stray-link").is_symlink()
+        assert (external_target / "payload" / "SKILL.md").is_file(), "must not follow deleted symlinks"
         assert not (legacy_agents_skills / "legacy-old").exists()
+        assert not (legacy_agents_skills / "untracked-global").exists()
+        assert (dir_a / ".system").is_dir() and not (dir_a / ".system").is_symlink()
         assert (dir_a / "external-keep").is_symlink()
         assert (legacy_agents_skills / "external-keep").is_dir()
-        assert (dir_a / "user-local-dir").is_dir() and not (dir_a / "user-local-dir").is_symlink()
         # No managed skills leaked into ~/.agents/skills.
         assert not (legacy_agents_skills / "alpha").exists()
         assert not (legacy_agents_skills / "direct").exists()
+
+        # Dropping an external skill (disabled owner) reaps it from both shared and agent dirs.
+        drop_ext = json.loads(json.dumps(base_manifest))
+        drop_ext["external"] = []
+        res = run_sync("apply", manifest_obj=drop_ext)
+        assert res.returncode == 0, res.stderr
+        assert not (dir_a / "external-keep").exists() and not (dir_a / "external-keep").is_symlink()
+        assert not (legacy_agents_skills / "external-keep").exists()
 
         # Disabling a skill for one agent removes ONLY that agent's symlink.
         narrowed = json.loads(json.dumps(base_manifest))

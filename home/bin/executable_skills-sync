@@ -497,13 +497,29 @@ def match_patterns(
     return {name: path for name, path in matched.items() if name not in excluded}
 
 
-def cleanup_legacy_agents_dir(home: Path, external: set[str]) -> None:
+def remove_path(path: Path) -> None:
+    """Remove a file, symlink (never following it), or directory tree."""
+    if path.is_symlink() or not path.is_dir():
+        path.unlink(missing_ok=True)
+    else:
+        shutil.rmtree(path)
+
+
+def cleanup_shared_agents_dir(home: Path, external: set[str]) -> int:
+    removed = 0
+    agents_skills = home / ".agents" / "skills"
+    if agents_skills.is_dir():
+        for entry in sorted(agents_skills.iterdir(), key=lambda p: p.name):
+            if entry.name.startswith(".") or entry.name in external:
+                continue
+            remove_path(entry)
+            removed += 1
+
     state_home = Path(os.environ.get("XDG_STATE_HOME") or (home / ".local" / "state"))
     lock_candidates = [
         state_home / "skills" / ".skill-lock.json",
         home / ".agents" / ".skill-lock.json",
     ]
-    agents_skills = home / ".agents" / "skills"
     for lock_path in lock_candidates:
         if not lock_path.is_file():
             continue
@@ -514,22 +530,13 @@ def cleanup_legacy_agents_dir(home: Path, external: set[str]) -> None:
         skills_map = lock_data.get("skills")
         if not isinstance(skills_map, dict):
             continue
-        remaining = {}
-        for name, entry in skills_map.items():
-            if name in external:
-                remaining[name] = entry
-                continue
-            if is_safe_name(name):
-                legacy_entry = agents_skills / name
-                if legacy_entry.is_symlink():
-                    legacy_entry.unlink(missing_ok=True)
-                elif legacy_entry.is_dir():
-                    shutil.rmtree(legacy_entry, ignore_errors=True)
+        remaining = {name: entry for name, entry in skills_map.items() if name in external}
         if remaining:
             lock_data["skills"] = remaining
             lock_path.write_text(json.dumps(lock_data, indent=2) + "\n", encoding="utf-8")
         else:
             lock_path.unlink(missing_ok=True)
+    return removed
 
 
 def gc_store(
@@ -583,7 +590,6 @@ def reconcile_links(
     linked = 0
     relinked = 0
     removed = 0
-    legacy_agents_skills = home / ".agents" / "skills"
     for agent in agents:
         name = agent["name"]
         agent_dir = resolve_home_path(home, agent["dir"])
@@ -601,28 +607,29 @@ def reconcile_links(
                     current_target = None
                 if current_target == rel_target:
                     continue
-                if link_target_in(dst, store) or link_target_in(dst, legacy_agents_skills):
+                if skill_name in external:
+                    eprint(f"Skipping external symlink {dst} -> {current_target}")
+                else:
                     dst.unlink()
                     os.symlink(rel_target, dst)
                     relinked += 1
-                else:
-                    eprint(f"Skipping unmanaged symlink {dst} -> {current_target}")
             elif dst.exists():
-                eprint(f"Skipping unmanaged path {dst}")
+                if skill_name in external:
+                    eprint(f"Skipping external path {dst}")
+                else:
+                    remove_path(dst)
+                    os.symlink(rel_target, dst)
+                    relinked += 1
             else:
                 os.symlink(rel_target, dst)
                 linked += 1
 
         if cleanup_enabled and agent_dir.is_dir():
             for entry in sorted(agent_dir.iterdir(), key=lambda p: p.name):
-                if entry.name in desired:
+                if entry.name.startswith(".") or entry.name in desired or entry.name in external:
                     continue
-                if link_target_in(entry, store):
-                    entry.unlink()
-                    removed += 1
-                elif link_target_in(entry, legacy_agents_skills) and entry.name not in external:
-                    entry.unlink()
-                    removed += 1
+                remove_path(entry)
+                removed += 1
 
     return had_errors, linked, relinked, removed
 
@@ -897,7 +904,7 @@ def run_sync(
         had_errors = True
 
     if cleanup_enabled:
-        cleanup_legacy_agents_dir(home, external)
+        removed += cleanup_shared_agents_dir(home, external)
         gc_store(store, active_repos, active_urls, active_snapshots)
 
     enabled_agents = [a["name"] for a in agents if a.get("enabled")]
