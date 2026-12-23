@@ -26,20 +26,52 @@ brew services restart {{ .tool }} --file=/dev/stdin <<'PLIST'
 {{- $plistPath := joinPath $launchagentsDir (printf "%s.plist" $label) -}}
 {{- $stdoutDir := dir $stdout -}}
 {{- $stderrDir := dir $stderr -}}
+{{- $domain := printf "gui/%v" .chezmoi.uid -}}
+{{- $target := printf "%s/%s" $domain $label -}}
 mkdir -p {{ $launchagentsDir | quote }} {{ $stdoutDir | quote }}{{ if ne $stderrDir $stdoutDir }} {{ $stderrDir | quote }}{{ end }}
-cat > {{ $plistPath | quote }} <<'PLIST'
+_plist={{ $plistPath | quote }}
+_tmp=$(mktemp "${_plist}.XXXXXX")
+cat > "$_tmp" <<'PLIST'
 {{ $plist }}PLIST
-if launchctl print "gui/{{ .chezmoi.uid }}" >/dev/null 2>&1; then
+chmod 644 "$_tmp"
+if [ -f "$_plist" ] && cmp -s "$_tmp" "$_plist"; then
+  _changed=0
+  rm -f "$_tmp"
+else
+  mv "$_tmp" "$_plist"
+  _changed=1
+fi
+if launchctl print {{ $domain | quote }} >/dev/null 2>&1; then
+  _loaded=0
+  if launchctl print {{ $target | quote }} >/dev/null 2>&1; then
+    _loaded=1
+  fi
   {{- if or (dig "runAtLoad" false .) (dig "keepAlive" false .) }}
-  if launchctl print "gui/{{ .chezmoi.uid }}/{{ $label }}" >/dev/null 2>&1; then
-    launchctl bootout "gui/{{ .chezmoi.uid }}/{{ $label }}"
-  fi
-  launchctl bootstrap "gui/{{ .chezmoi.uid }}" {{ $plistPath | quote }}
+  if [ "$_changed" -eq 1 ] || [ "$_loaded" -eq 0 ]; then
   {{- else }}
-  if launchctl print "gui/{{ .chezmoi.uid }}/{{ $label }}" >/dev/null 2>&1; then
-    launchctl bootout "gui/{{ .chezmoi.uid }}/{{ $label }}"
-    launchctl bootstrap "gui/{{ .chezmoi.uid }}" {{ $plistPath | quote }}
-  fi
+  if [ "$_changed" -eq 1 ] && [ "$_loaded" -eq 1 ]; then
   {{- end }}
+    if [ "$_loaded" -eq 1 ]; then
+      launchctl bootout {{ $target | quote }} || true
+      _i=0
+      while [ "$_i" -lt 20 ] && launchctl print {{ $target | quote }} >/dev/null 2>&1; do
+        sleep 0.25
+        _i=$((_i + 1))
+      done
+    fi
+    _ok=0
+    _try=0
+    while [ "$_try" -lt 10 ]; do
+      if launchctl bootstrap {{ $domain | quote }} "$_plist" >/dev/null 2>&1; then
+        _ok=1
+        break
+      fi
+      sleep 0.5
+      _try=$((_try + 1))
+    done
+    if [ "$_ok" -eq 0 ]; then
+      launchctl bootstrap {{ $domain | quote }} "$_plist"
+    fi
+  fi
 fi
 {{- end -}}
