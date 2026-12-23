@@ -72,9 +72,10 @@
 {{- if $provider -}}
   {{- $_ := set $managed "defaultProvider" $provider -}}
 {{- end -}}
-{{- $aliasSet := dict -}}
+{{- $aliasSet := default dict (index $cfg "default_aliases") -}}
 {{- $catalogs := dict -}}
 {{- range $alias, $ep := default dict $cfg.providers -}}
+  {{- if not (hasKey $aliasSet $alias) }}{{- continue }}{{- end }}
   {{- $_ := set $aliasSet $alias true -}}
   {{- $declared := index $ep "models" -}}
   {{- if kindIs "slice" $declared -}}

@@ -12,7 +12,9 @@
        model selects it. A bare model uses iv-cc when that alias resolved,
        and native login otherwise. Never choose an endpoint by map order. */ -}}
 {{- $provider := $cfg.model_provider -}}
-{{- if and (not $provider) (hasKey $cfg.providers "iv-cc") -}}
+{{- /* Personal hosts keep IV registered for explicit use, but must not
+       silently select it when the personal endpoint is unavailable. */ -}}
+{{- if and (not $provider) (hasKey $cfg.providers "iv-cc") (hasKey (default dict (index $cfg "default_aliases")) "iv-cc") -}}
   {{- $provider = "iv-cc" -}}
 {{- end -}}
 {{- if $provider -}}

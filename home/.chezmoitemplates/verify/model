@@ -251,4 +251,31 @@
   {{- fail "pi: xai must not be emitted as a custom provider" -}}
 {{- end -}}
 
+{{- /* Personal hosts may use IV-backed tools. Keep this assertion separate
+       from OMP's personal overlay: ordinary directory selection must still
+       be handled by the path wrappers, while provider resolution remains
+       available to explicit tool consumers. */ -}}
+{{- $ivRequirements := dict
+      "pi" "iv-codex"
+      "gptel" "iv-codex"
+      "lispm" "iv-codex"
+      "claude-code" "iv-cc"
+      "codex" "iv-codex"
+      "codex-api" "iv-codex"
+      "copilot" "iv-codex"
+      "craft-agents" "iv-codex"
+      "freehand" "iv-codex"
+      "grok-api" "iv-codex"
+      "hermes" "iv-codex"
+      "opencode" "iv-codex"
+      "pen" "iv-codex"
+}}
+{{- $verifyRoot := . -}}
+{{- range $tool, $alias := $ivRequirements -}}
+  {{- $cfg := includeTemplate "llm/tool-config" (mergeOverwrite (deepCopy $verifyRoot) (dict "tool" $tool "host_env" "personal")) | fromJson -}}
+  {{- if not (hasKey $cfg.providers $alias) -}}
+    {{- fail (printf "%s: required IV provider %s unavailable on personal host" $tool $alias) -}}
+  {{- end -}}
+{{- end -}}
+
 ok
