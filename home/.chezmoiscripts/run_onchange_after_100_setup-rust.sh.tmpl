@@ -99,7 +99,7 @@ install_cargo_crate() {
 {{- if eq (kindOf $tool) "map" }}
 if ! cargo_source_current {{ $tool.name | quote }} {{ with index $tool "git" }}{{ . | quote }}{{ else }}""{{ end }} {{ with index $tool "branch" }}{{ . | quote }}{{ else }}""{{ end }}; then
 echo "Install cargo crate: {{ $tool.name }}"
-if ! install_cargo_crate {{ $tool.name | quote }}{{- if (and (index $tool "force") true) }} --force{{- end }}{{- if (and (index $tool "locked") true) }} --locked{{- end }}{{- with index $tool "version" }} --version {{ . }}{{ end }}{{- with index $tool "git" }} --git {{.}}{{ end }} {{- with index $tool "branch" }} --branch {{.}}{{ end }} {{- with index $tool "rev" }} --rev {{.}}{{ end }}{{- with index $tool "example" }} --example {{.}}{{ end }}{{- with index $tool "features" }} --features {{.}}{{ end }}; then
+if ! install_cargo_crate {{ $tool.name | quote }}{{- if (and (index $tool "force") true) }} --force{{- end }}{{- if (and (index $tool "locked") true) }} --locked{{- end }}{{- with index $tool "version" }} --version {{ . | quote }}{{ end }}{{- with index $tool "git" }} --git {{ . | quote }}{{ end }} {{- with index $tool "branch" }} --branch {{ . | quote }}{{ end }} {{- with index $tool "rev" }} --rev {{ . | quote }}{{ end }}{{- with index $tool "example" }} --example {{ . | quote }}{{ end }}{{- with index $tool "features" }} --features {{ . | quote }}{{ end }}; then
   had_errors=true
 fi
 fi

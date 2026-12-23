@@ -1,6 +1,5 @@
-{{- cat "󰨳" " " }}
-{{- if eq .chezmoi.os "windows" }}
-{{- output "powershell.exe" "-NoProfile" "-Command" "Get-Date -UFormat '%Y W%V'" | trim }}
-{{- else }}
-{{- output "date" "+%Y W%V" | trim }}
-{{- end }}
+{{- $t := now -}}
+{{- $wd := int $t.Weekday -}}
+{{- if eq $wd 0 -}}{{- $wd = 7 -}}{{- end -}}
+{{- $thu := $t.AddDate 0 0 (int (sub 4 $wd)) -}}
+{{- printf "󰨳 %d W%02d" $thu.Year (add (div (sub $thu.YearDay 1) 7) 1) -}}

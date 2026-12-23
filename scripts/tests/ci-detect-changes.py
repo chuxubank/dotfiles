@@ -44,7 +44,7 @@ assert classify(
 ) == ["linux", "windows"]
 assert classify(["home/dot_config/raycast/scripts/executable_phoneshot.tmpl"]) == ["macos"]
 assert classify(["home/.chezmoidata/packages/brew/casks.toml"]) == ["macos"]
-assert classify(["home/dot_sleep"]) == ["macos"]
+assert classify(["home/executable_dot_sleep.tmpl"]) == ["macos"]
 assert classify(["home/AppData/Local/clink/init.lua"]) == ["windows"]
 assert classify(["home/Documents/PowerShell/Microsoft.PowerShell_profile.ps1.tmpl"]) == ["windows"]
 assert classify(["home/dot_config/raycast/x", "home/AppData/y"]) == ["macos", "windows"]
@@ -56,6 +56,8 @@ for shared in (
     "install.sh",
     "home/.chezmoi.toml.tmpl",
     "home/.chezmoiignore",
+    "home/.chezmoiremove",
+    "home/.chezmoidata/llm/common.yaml",
     "home/.chezmoitemplates/host/facts",
 ):
     assert classify([shared]) == ["linux", "macos", "windows"], shared

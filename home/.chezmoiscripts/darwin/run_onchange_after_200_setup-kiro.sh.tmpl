@@ -9,7 +9,7 @@ fi
 {{ else -}}
 # Shared-tree leftovers brew uninstall does not remove. Exclusive trees
 # are in tools.yaml purge.
-if ! rm -f "${HOME}/Library/Input Methods/CodeWhispererInputMethod.app"; then
+if ! rm -rf "${HOME}/Library/Input Methods/CodeWhispererInputMethod.app"; then
     print -u2 -- "Could not remove CodeWhisperer input method"
     exit 1
 fi

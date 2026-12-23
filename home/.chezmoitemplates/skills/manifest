@@ -35,7 +35,7 @@
     {{- $skillsDir := "" -}}
     {{- if $plugin -}}
       {{- $candidate := joinPath $plugin "skills" -}}
-      {{- if output "find" $candidate "-name" "SKILL.md" "-print" "-quit" | trim -}}
+      {{- if and (stat $candidate) (output "find" $candidate "-name" "SKILL.md" "-print" "-quit" | trim) -}}
         {{- $skillsDir = $candidate -}}
       {{- end -}}
     {{- end -}}

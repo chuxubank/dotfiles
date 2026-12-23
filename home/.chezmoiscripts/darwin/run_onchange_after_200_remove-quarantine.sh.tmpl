@@ -1,0 +1,18 @@
+{{ if eq .chezmoi.os "darwin" -}}
+#!/bin/zsh
+set -eu
+
+# Re-render when an installed Cask version changes:
+# rayburst: {{ includeTemplate "brew/cask-version" (dict "cask" "rayburst" "path" (pick .path "usr")) }}
+# openusage: {{ includeTemplate "brew/cask-version" (dict "cask" "openusage" "path" (pick .path "usr")) }}
+# sidescreen: {{ includeTemplate "brew/cask-version" (dict "cask" "sidescreen" "path" (pick .path "usr")) }}
+
+for app in \
+  /Applications/Rayburst.app \
+  /Applications/OpenUsage.app \
+  /Applications/SideScreen.app; do
+  if [[ -e $app ]] && xattr -p com.apple.quarantine "$app" >/dev/null 2>&1; then
+    xattr -dr com.apple.quarantine "$app"
+  fi
+done
+{{ end -}}

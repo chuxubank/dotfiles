@@ -1,5 +1,5 @@
 {{ if not (eq .host_env "ci") -}}
-#!/bin/zsh
+#!/usr/bin/env zsh
 echo "{{ template "time/floor-time" 14400 }} 󰯁 Pull password"
 if [[ ! -d ${PASSWORD_STORE_DIR:-$HOME/.password-store} ]]; then
     echo "Password store is absent; skipping pull."

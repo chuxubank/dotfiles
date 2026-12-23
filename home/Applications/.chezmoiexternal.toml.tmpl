@@ -13,11 +13,14 @@
 {{- end }}
 {{- end }}
 
+{{- $iloaderURL := includeTemplate "github/release-asset-url" (dict "repo" "nab138/iloader" "pattern" "iloader-darwin-universal.app.tar.gz") | trim -}}
+{{- if $iloaderURL }}
 ["iloader.app"]
     type = "archive"
-    url = "{{ (gitHubLatestReleaseAssetURL "nab138/iloader" "iloader-darwin-universal.app.tar.gz") }}"
+    url = {{ $iloaderURL | quote }}
     stripComponents = 1
     refreshPeriod = "168h"
+{{- end }}
 
 {{- $tuxArch := "x86_64" -}}
 {{- if eq .chezmoi.arch "arm64" }}{{ $tuxArch = "aarch64" }}{{ end -}}
@@ -47,6 +50,7 @@
     type = "archive"
     format = "tar"
     url = {{ $bettercastURL | quote }}
+    exact = true
     stripComponents = 1
     refreshPeriod = "168h"
     filter.command = "/bin/zsh"

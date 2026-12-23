@@ -3,30 +3,36 @@
      Output: raw JSON text. Returns fallback (default "{}") on curl failure or empty response,
      and prints diagnostics to stderr.
 */ -}}
-{{- $url := .url -}}
-{{- $label := default $url (index . "label") -}}
-{{- $timeout := default 3 (index . "timeout") -}}
-{{- $fallback := default "{}" (index . "fallback") -}}
-{{- $headerArgs := "" -}}
-{{- if hasKey . "headers" -}}
-  {{- range $header := .headers -}}
-    {{- $headerArgs = printf "%s -H %q" $headerArgs $header -}}
-  {{- end -}}
-{{- end -}}
-{{- $script := printf `
-if body=$(curl -sSfL --max-time %v %s %q 2>&1); then
+{{- $url := toString .url -}}
+{{- $label := toString (default $url (index . "label")) -}}
+{{- $timeout := toString (default 3 (index . "timeout")) -}}
+{{- $fallback := toString (default "{}" (index . "fallback")) -}}
+{{- $script := `
+timeout=$1
+url=$2
+label=$3
+fallback=$4
+shift 4
+if body=$(curl -sSfL --max-time "$timeout" "$@" "$url" 2>&1); then
   if [ -n "$body" ]; then
-    printf '%%s\n' "$body"
+    printf '%s\n' "$body"
   else
-    printf 'http/get-json: empty response from %%s (%%s)\n' %q %q >&2
-    printf '%%s\n' %q
+    printf 'http/get-json: empty response from %s (%s)\n' "$label" "$url" >&2
+    printf '%s\n' "$fallback"
   fi
 else
   status=$?
-  printf 'http/get-json: curl failed for %%s (%%s), exit %%s: ' %q %q "$status" >&2
-  printf '%%s' "$body" | head -c 200 >&2
+  printf 'http/get-json: curl failed for %s (%s), exit %s: ' "$label" "$url" "$status" >&2
+  printf '%s' "$body" | head -c 200 >&2
   printf '\n' >&2
-  printf '%%s\n' %q
+  printf '%s\n' "$fallback"
 fi
-` $timeout $headerArgs $url $label $url $fallback $label $url $fallback -}}
-{{- output "sh" "-c" $script | trim -}}
+` -}}
+{{- $args := list "-c" $script "_" $timeout $url $label $fallback -}}
+{{- if hasKey . "headers" -}}
+  {{- range $header := .headers -}}
+    {{- $args = append $args "-H" -}}
+    {{- $args = append $args (toString $header) -}}
+  {{- end -}}
+{{- end -}}
+{{- outputList "sh" $args | trim -}}

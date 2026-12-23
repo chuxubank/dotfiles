@@ -283,43 +283,35 @@
   {{- fail "package/items: expected black" -}}
 {{- end -}}
 
-{{- /* skills/when: owner gates; a top-level tool field is not an owner alias */ -}}
+{{- /* skills/resolved: owner gates; a top-level tool field is not an owner alias */ -}}
+{{- $skillInputs := includeTemplate "when/inputs" (merge (dict "host_env" "personal") $base) | fromJson -}}
 {{- $skillOn := dict "name" "herdr" "owner" "codex" -}}
-{{- $skillCtx := merge (dict) $base (dict
-      "host_env" "personal"
-      "skill" $skillOn
-      "skills" (dict "agents" (list "codex" "amp"))) -}}
-{{- $agents := includeTemplate "skills/when" $skillCtx | fromJson -}}
+{{- $rowsOn := includeTemplate "skills/resolved" (merge (dict "items" (list $skillOn) "agents" (list "codex" "amp")) $skillInputs) | fromJson -}}
+{{- $agents := (index $rowsOn 0).agents -}}
 {{- if ne (len $agents) 2 -}}
-  {{- fail (printf "skills/when: expected amp+codex, got %s" ($agents | toJson)) -}}
+  {{- fail (printf "skills/resolved: expected amp+codex, got %s" ($agents | toJson)) -}}
 {{- end -}}
 {{- $skillOff := dict "name" "herdr" "owner" "claude-code" -}}
-{{- $agentsOff := includeTemplate "skills/when" (merge (dict) $base (dict
-      "host_env" "personal"
-      "skill" $skillOff
-      "skills" (dict "agents" (list "codex" "amp")))) | fromJson -}}
+{{- $rowsOff := includeTemplate "skills/resolved" (merge (dict "items" (list $skillOff) "agents" (list "codex" "amp")) $skillInputs) | fromJson -}}
+{{- $agentsOff := (index $rowsOff 0).agents -}}
 {{- if ne (len $agentsOff) 0 -}}
-  {{- fail "skills/when: disabled owner should yield no agents" -}}
+  {{- fail "skills/resolved: disabled owner should yield no agents" -}}
 {{- end -}}
 {{- $skillToolField := dict "name" "herdr" "tool" "claude-code" -}}
-{{- $agentsToolField := includeTemplate "skills/when" (merge (dict) $base (dict
-      "host_env" "personal"
-      "skill" $skillToolField
-      "skills" (dict "agents" (list "codex" "amp")))) | fromJson -}}
+{{- $rowsToolField := includeTemplate "skills/resolved" (merge (dict "items" (list $skillToolField) "agents" (list "codex" "amp")) $skillInputs) | fromJson -}}
+{{- $agentsToolField := (index $rowsToolField 0).agents -}}
 {{- if ne (len $agentsToolField) 2 -}}
-  {{- fail "skills/when: tool identity must not act as owner" -}}
+  {{- fail "skills/resolved: tool identity must not act as owner" -}}
 {{- end -}}
-{{- $agentsSlugOff := includeTemplate "skills/when" (merge (dict) $base (dict
-      "host_env" "personal"
-      "skill" (dict "name" "find-docs")
-      "skills" (dict "agents" (list
-        (dict "name" "hermes-agent" "owner" "claude-code")
-        "codex")))) | fromJson -}}
+{{- $rowsSlugOff := includeTemplate "skills/resolved" (merge (dict "items" (list (dict "name" "find-docs")) "agents" (list
+      (dict "name" "hermes-agent" "owner" "claude-code")
+      "codex")) $skillInputs) | fromJson -}}
+{{- $agentsSlugOff := (index $rowsSlugOff 0).agents -}}
 {{- if ne (len $agentsSlugOff) 1 -}}
-  {{- fail (printf "skills/when: expected only codex when slug owner is off, got %s" ($agentsSlugOff | toJson)) -}}
+  {{- fail (printf "skills/resolved: expected only codex when slug owner is off, got %s" ($agentsSlugOff | toJson)) -}}
 {{- end -}}
 {{- if ne (index $agentsSlugOff 0) "codex" -}}
-  {{- fail "skills/when: remaining agent should be the skills CLI slug" -}}
+  {{- fail "skills/resolved: remaining agent should be the skills CLI slug" -}}
 {{- end -}}
 
 {{- /* skills/external: owner gates protection; missing owner is rejected */ -}}
@@ -344,14 +336,26 @@
 {{- if ne (len $externalEmpty) 0 -}}
   {{- fail "skills/external: absent key should yield an empty list" -}}
 {{- end -}}
-{{- $agentsSlugOn := includeTemplate "skills/when" (merge (dict) $base (dict
-      "host_env" "personal"
-      "skill" (dict "name" "find-docs")
-      "skills" (dict "agents" (list
-        (dict "name" "hermes-agent" "owner" "codex")
-        "amp")))) | fromJson -}}
+{{- $rowsSlugOn := includeTemplate "skills/resolved" (merge (dict "items" (list (dict "name" "find-docs")) "agents" (list
+      (dict "name" "hermes-agent" "owner" "codex")
+      "amp")) $skillInputs) | fromJson -}}
+{{- $agentsSlugOn := (index $rowsSlugOn 0).agents -}}
 {{- if ne (len $agentsSlugOn) 2 -}}
-  {{- fail (printf "skills/when: expected hermes-agent+amp, got %s" ($agentsSlugOn | toJson)) -}}
+  {{- fail (printf "skills/resolved: expected hermes-agent+amp, got %s" ($agentsSlugOn | toJson)) -}}
+{{- end -}}
+
+{{- /* config/merge: null/comment inputs and merge updates */ -}}
+{{- $mergeNull := includeTemplate "config/merge" (dict "format" "json" "input" "null" "managed" (dict "a" 1)) | fromJson -}}
+{{- if ne (int (index $mergeNull "a")) 1 -}}
+  {{- fail (printf "config/merge: expected null JSON to become {a:1}, got %s" ($mergeNull | toJson)) -}}
+{{- end -}}
+{{- $mergeComment := includeTemplate "config/merge" (dict "format" "yaml" "input" "# comment only\n" "managed" (dict "a" 1)) | fromYaml -}}
+{{- if ne (int (index $mergeComment "a")) 1 -}}
+  {{- fail (printf "config/merge: expected comment-only YAML to become {a:1}, got %s" ($mergeComment | toJson)) -}}
+{{- end -}}
+{{- $mergeEdit := includeTemplate "config/merge" (dict "format" "json" "input" "{\"b\":2,\"a\":1}" "managed" (dict "a" 3)) | fromJson -}}
+{{- if ne (int (index $mergeEdit "a")) 3 -}}
+  {{- fail (printf "config/merge: expected updated a=3, got %s" ($mergeEdit | toJson)) -}}
 {{- end -}}
 
 {{- /* disabled-ignore uses dirname, not the first path segment */ -}}

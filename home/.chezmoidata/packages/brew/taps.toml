@@ -1,16 +1,16 @@
 [packages.darwin]
 taps = [
-  { name = "AnInsomniacy/rayburst", trusted = { cask = "rayburst" } },
+  { name = "AnInsomniacy/rayburst", trusted = { cask = "rayburst" }, when.disabled.host_env = ["ci"] },
   { name = "achannarasappa/tap", trusted = { formula = "ticker" } },
   { name = "asahiart/tap", trusted = { formula = "luvia-host" }, owner = "luvia-host" },
   { name = "beeftornado/rmtree", trusted = { command = "rmtree" } },
   { name = "cat-emacs/tap", trusted = { formulae = ["android-project", "compose-preview", "telega-tdlib"] } },
-  { name = "d12frosted/emacs-plus", trusted = { cask = "emacs-plus-app" } },
+  { name = "d12frosted/emacs-plus", trusted = { cask = "emacs-plus-app" }, when.disabled.host_env = ["ci"] },
   { name = "deb-sig/tap", trusted = { formula = "double-entry-generator" } },
   { name = "dev-tonholo/svg-to-compose", trusted = { formula = "s2c" }, owner = "s2c" },
   { name = "diygod/tap", trusted = { cask = "pinky" }, owner = "pinky" },
   # { name = "jimeh/emacs-builds", trusted = { cask = "emacs-app" } },
-  { name = "Jarvis322/tap", trusted = { cask = "sysdata" } },
+  { name = "Jarvis322/tap", trusted = { cask = "sysdata" }, when.disabled.host_env = ["ci"] },
   { name = "lycorp-jp/tap", trusted = { formula = "sim-use" }, owner = "sim-use" },
   # Shared by herdrm and tokens. No owner: herdr is off, and that switch
   # must not drop the tap tokens needs. CI installs neither package.
@@ -20,7 +20,7 @@ taps = [
   { name = "stablyai/orca", trusted = { cask = "orca" }, owner = "orca" },
   { name = "termio-sh/tap", trusted = { cask = "termio" }, owner = "termio" },
   { name = "theseal/ssh-askpass", trusted = { formula = "ssh-askpass" } },
-  { name = "tranvuongquocdat/sidescreen", trusted = { cask = "sidescreen" }, when.enabled.disk_available_gb.min = 50 },
+  { name = "tranvuongquocdat/sidescreen", trusted = { cask = "sidescreen" }, when = { enabled = { disk_available_gb = { min = 50 } }, disabled = { host_env = ["ci"] } } },
   { name = "vjeantet/tap", trusted = { formula = "alerter" } },
   { name = "atlassian/acli", trusted = { formula = "acli" }, when.enabled.host_env = ["aa"] },
   { name = "tornikegomareli/talkify", url = "https://github.com/tornikegomareli/Talkify", trusted = { cask = "talkify" }, owner = "talkify" },

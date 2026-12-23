@@ -25,6 +25,7 @@ Interface:
     {{- $config = fromYaml $input -}}
   {{- end -}}
 {{- end -}}
+{{- if not (kindIs "map" $config) -}}{{- $config = dict -}}{{- end -}}
 
 {{- $config = mergeOverwrite (deepCopy $config) (deepCopy .managed) -}}
 {{- if hasKey . "replace" -}}

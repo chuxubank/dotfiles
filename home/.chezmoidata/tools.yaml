@@ -183,7 +183,7 @@ tools:
       - command: [codex, plugin, marketplace, upgrade]
     remove:
       - ".codex/config.toml"
-      - ".codex/model-catalog.json"
+      - ".codex/hooks.json"
       - ".codex/model-catalogs/huggingface.json"
       - ".codex/model-catalogs/iv.json"
       - ".codex/model-catalogs/iv-cc.json"
@@ -545,7 +545,6 @@ tools:
       - ".omp/agent/config.yml"
       - ".omp/agent/keybindings.yml"
       - ".omp/agent/mcp.json"
-      - ".omp/agent/extensions/emacs-eof.ts"
       - ".omp/agent/models.yml"
     purge:
       - ".omp/**"
@@ -679,7 +678,8 @@ tools:
       - ".pi/agent/trust.json"
       - ".pi/agent/mcp.json"
       - ".pi/agent/keybindings.json"
-      - ".pi/agent/pi-autoname.json"
+      - ".pi/agent/extensions/subagent/config.json"
+      - ".pi/agent/npm/package.json"
       - ".config/pi/web-search.json"
     purge:
       - ".pi/**"

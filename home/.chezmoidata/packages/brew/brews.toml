@@ -149,7 +149,7 @@ brews = [
   { name = "zsh-autocomplete", owner = "zsh-autocomplete" },
   "zsh-autosuggestions",
   "zsh-syntax-highlighting",
-  { name = "atlassian/homebrew-acli/acli", when.enabled.host_env = ["aa"] },
+  { name = "atlassian/acli/acli", when.enabled.host_env = ["aa"] },
   { name = "awscli", when.enabled.host_env = ["aa"] },
   { name = "cocoapods", when.enabled.host_env = ["personal", "iv"] },
   { name = "glab", when.enabled.host_env = ["iv"] },

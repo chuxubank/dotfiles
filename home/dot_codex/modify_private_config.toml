@@ -146,7 +146,7 @@
 {{- end -}}
 {{- $managedPlugins := dict -}}
 {{- range $plugin, $enabled := $plugins -}}
-  {{- $managedPlugins = setValueAtPath (printf "%s.enabled" $plugin) $enabled $managedPlugins -}}
+  {{- $_ := set $managedPlugins $plugin (dict "enabled" $enabled) -}}
 {{- end -}}
 {{- $_ := set $managed "plugins" $managedPlugins -}}
 

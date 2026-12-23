@@ -8,6 +8,7 @@
        builds the marker; trustedAt is stamped when chezmoi materializes
        the external, not baked into this template (or every apply would
        rewrite every file). */ -}}
+{{- if includeTemplate "tool/enabled" (merge (dict "tool" "cursor") .) | fromJson -}}
 {{- $empty := eq .chezmoi.os "windows" | ternary "file://NUL" "file:///dev/null" -}}
 {{- range $path := includeTemplate "trust/paths" . | fromJson -}}
 {{- /* Encode an absolute path the way cursor-agent names
@@ -22,3 +23,4 @@
     filter.command = "jq"
     filter.args = ["-n", "--arg", "p", {{ $path | quote }}, "{trustedAt: (now | todateiso8601), workspacePath: $p}"]
 {{ end -}}
+{{- end -}}

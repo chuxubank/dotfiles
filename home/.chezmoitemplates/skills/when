@@ -1,4 +1,0 @@
-{{- /* Single-provider form of the batch used by setup-skills. */ -}}
-{{- $ctx := includeTemplate "when/inputs" . | fromJson -}}
-{{- $rows := includeTemplate "skills/resolved" (merge (dict "items" (list .skill) "agents" .skills.agents) $ctx) | fromJson -}}
-{{- toJson (index $rows 0).agents -}}

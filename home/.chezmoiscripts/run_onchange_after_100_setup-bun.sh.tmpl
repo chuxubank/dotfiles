@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env zsh
 set -o pipefail
 
 echo "󰯁 Setup bun"
@@ -141,14 +141,14 @@ if $inventory_ready; then
 {{- end }}
 if ! bun_tool_installed {{ $tool.name | quote }}; then
 echo "Install bun tool: {{ $tool.name }}"
-if ! bun add -g {{ if and (hasKey $tool "trust") $tool.trust }}--trust {{ end }}{{ $install }}; then
+if ! bun add -g {{ if and (hasKey $tool "trust") $tool.trust }}--trust {{ end }}{{ $install | quote }}; then
   had_errors=true
 fi
 fi
 {{- else }}
 if ! bun_tool_installed {{ $tool | quote }}; then
 echo "Install bun tool: {{ $tool }}"
-if ! bun add -g {{ $tool }}; then
+if ! bun add -g {{ $tool | quote }}; then
   had_errors=true
 fi
 fi
@@ -163,11 +163,11 @@ if $inventory_ready; then
   prune_bun_global_leftovers
 fi
 
-{{- if lookPath "openspec" }}
-if ! openspec completion install; then
+if command -v openspec >/dev/null 2>&1; then
+  if ! openspec completion install; then
     had_errors=true
+  fi
 fi
-{{- end }}
 
 if $had_errors; then
   exit 1

@@ -69,6 +69,7 @@ if ! chezmoi="$(command -v chezmoi)"; then
 		exit 1
 	fi
 	sh -c "${chezmoi_install_script}" -- -b "${bin_dir}"
+	export PATH="${bin_dir}:${PATH}"
 	unset chezmoi_install_script bin_dir
 fi
 
