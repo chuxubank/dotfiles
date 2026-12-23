@@ -1,12 +1,13 @@
 {{ if eq .chezmoi.os "darwin" -}}
 #!/bin/zsh
+set -eu
 
-xattr -cr /Applications/Rayburst.app
-xattr -cr /Applications/OpenUsage.app
-if [[ -e $HOME/Applications/TuxGuitar.app ]]; then
-  xattr -cr "$HOME/Applications/TuxGuitar.app"
-fi
-if [[ -e /Applications/SideScreen.app ]]; then
-  xattr -cr /Applications/SideScreen.app
-fi
+for app in \
+  /Applications/Rayburst.app \
+  /Applications/OpenUsage.app \
+  /Applications/SideScreen.app; do
+  if [[ -e $app ]]; then
+    xattr -cr "$app"
+  fi
+done
 {{ end -}}

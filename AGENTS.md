@@ -95,10 +95,12 @@ Render the external and run `make verify`; do not apply it while validating.
 
 Do not add a `run_` script that downloads, mounts, or copies the app.
 
-When that app is not notarized, add its installed path to
-`home/.chezmoiscripts/darwin/run_once_after_200_remove-quarantine.sh.tmpl` in
-the same change. Homebrew casks land in `/Applications`. Application
-externals land in `~/Applications`.
+Only add an app to
+`home/.chezmoiscripts/darwin/run_once_after_200_remove-quarantine.sh.tmpl` when
+Gatekeeper blocks it with quarantine. Homebrew casks land in `/Applications`
+and receive `com.apple.quarantine`. Application externals land in
+`~/Applications` without quarantine, and recursive `xattr` fails on bundles
+with read-only files such as `TuxGuitar.app`'s bundled JRE.
 
 ## External repo definitions
 
