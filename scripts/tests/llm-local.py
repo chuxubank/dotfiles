@@ -431,7 +431,7 @@ pi_prefix_llm = (
     '{{- $_ := set .chezmoi "os" "darwin" -}}'
     '{{- $_ := set .chezmoi "arch" "arm64" -}}'
 )
-pi_settings_llm = json.loads(render(root, pi_settings_tmpl, prefix=pi_prefix_llm, env=offline))
+pi_settings_llm = json.loads(render(root, pi_settings_tmpl, prefix=pi_prefix_llm, env={"CI": "true", "GITHUB_ACTIONS": "true"}))
 assert pi_settings_llm["session"]["titleGeneration"]["model"] == "mlx/LiquidAI/LFM3-1.7B-MLX-4bit"
 assert "mlx/LiquidAI/LFM3-1.7B-MLX-4bit" in pi_settings_llm["enabledModels"]
 
@@ -442,7 +442,7 @@ pi_prefix_work = (
     '{{- $_ := set .chezmoi "os" "darwin" -}}'
     '{{- $_ := set .chezmoi "arch" "arm64" -}}'
 )
-pi_settings_work = json.loads(render(root, pi_settings_tmpl, prefix=pi_prefix_work, env=offline))
+pi_settings_work = json.loads(render(root, pi_settings_tmpl, prefix=pi_prefix_work, env={"CI": "true", "GITHUB_ACTIONS": "true"}))
 assert not pi_settings_work["session"]["titleGeneration"]["model"].startswith("mlx/")
 assert not any(p.startswith("mlx/") for p in pi_settings_work["enabledModels"])
 
