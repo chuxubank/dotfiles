@@ -153,6 +153,19 @@ assert rows[chezmoi_prefix] == personal
 assert rows[personal_prefix] == personal
 assert rows[oss_prefix] == personal
 assert rows[iv_prefix] == iv
+profile_selection = zsh_eval(
+    omp,
+    f"cd {shlex.quote(chezmoi_prefix)}\n" + r'''
+show() { unset PI_CONFIG_FILES; path_model_omp_profile "$@"; print -r -- "${PI_CONFIG_FILES:-none}"; }
+show
+show --cwd /tmp
+''' + f"show --cwd {shlex.quote(iv_prefix)}\n" + r'''
+show --model explicit/model
+''',
+).splitlines()
+assert profile_selection[0].endswith("/.omp/agent/personal-profile.yml"), profile_selection
+assert profile_selection[1:3] == ["none", "none"], profile_selection
+assert profile_selection[3] == profile_selection[0], profile_selection
 chosen = zsh_eval(
     pi,
     "show() { local found; found=$(path_model_for \"$1\"); print -r -- \"[$found]\"; }\n"

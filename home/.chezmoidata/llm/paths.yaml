@@ -7,6 +7,7 @@ llm:
     - paths:
         - [workspace, iv]
       model: iv-codex/${gpt.sol}
+      omp_profile: iv
     - paths:
         - [personal, emacs]
         - [workspace, personal]
@@ -15,3 +16,4 @@ llm:
         - [workspace, oss]
         - [chezmoi, workingTree]
       model: magpie/grok/${grok}-build-fast
+      omp_profile: personal

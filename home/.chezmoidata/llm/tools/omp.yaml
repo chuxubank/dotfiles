@@ -55,6 +55,38 @@ llm:
         - xai-oauth/grok-*
         - openai-codex/gpt-*
         # cursor/* globs come from llm.providers.cursor.
+      profiles:
+        personal:
+          model:
+            - magpie/grok/${grok}-build-fast
+          default_models:
+            plan:
+              - magpie/auto/${gpt.astra}:high
+            slow:
+              - magpie/auto/${gpt.astra}:medium
+            task:
+              - magpie/grok/${grok}-build-fast
+            advisor:
+              - magpie/cursor/${muse.ember}@300k
+            smol:
+              - magpie/cursor/${composer}
+            tiny:
+              - mlx/LiquidAI/LFM3-1.7B-MLX-4bit
+              - magpie/grok/${grok}:low
+          agent_models:
+            scout: "@smol"
+            sonic: "@smol"
+            reviewer: "@slow"
+            task: "@task"
+            security-reviewer: null
+          enabled_models:
+            - xai-oauth/grok-*
+            - openai-codex/gpt-*
+          exclude_providers:
+            - iv
+            - iv-codex
+            - iv-cc
+            - iv-anthropic
       providers:
         # The default token's Anthropic front is stricter than the cc-auth
         # one: it rejects the `strict` tool field, and rejects the oauth,

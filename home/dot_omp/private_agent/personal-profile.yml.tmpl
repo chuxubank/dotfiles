@@ -1,0 +1,6 @@
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "omp" "profile" "personal") .) | fromJson -}}
+{{- $roles := dict "default" (printf "%s:%s" $cfg.model (default "high" (index $cfg "reasoning_effort"))) -}}
+{{- range $role, $model := $cfg.default_models -}}{{- $_ := set $roles $role $model -}}{{- end -}}
+{{- $agents := dict -}}
+{{- range $name, $model := $cfg.agent_models -}}{{- if $model -}}{{- $_ := set $agents $name $model -}}{{- end -}}{{- end -}}
+{{- dict "modelRoles" $roles "enabledModels" $cfg.enabled_models "task" (dict "agentModelOverrides" $agents) | toYaml -}}

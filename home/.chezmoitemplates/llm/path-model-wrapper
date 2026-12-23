@@ -76,7 +76,7 @@
       {{- fail (printf "llm/path-model-wrapper: duplicate prefix %s" $prefix) -}}
     {{- end -}}
     {{- $_ := set $seen $prefix true -}}
-    {{- $rules = append $rules (dict "prefix" $prefix "model" $model) -}}
+    {{- $rules = append $rules (dict "prefix" $prefix "model" $model "omp_profile" (default "" (index $rule "omp_profile"))) -}}
   {{- end -}}
 {{- end -}}
 #!/usr/bin/env zsh
@@ -107,6 +107,15 @@ PATH_MODEL_MODELS=(
   {{ $rule.model | quote }}
 {{- end }}
 )
+{{- if eq $tool "omp" }}
+typeset -ga PATH_MODEL_PROFILES
+PATH_MODEL_PROFILES=(
+{{- range $rule := $rules }}
+  {{ $rule.omp_profile | quote }}
+{{- end }}
+)
+typeset -r PATH_MODEL_PERSONAL_PROFILE={{ joinPath .chezmoi.homeDir ".omp/agent/personal-profile.yml" | quote }}
+{{- end }}
 {{- if eq $tool "pi" }}
 PATH_MODEL_COMMAND_FALLBACK=(install remove uninstall update list config auth mcp)
 PATH_MODEL_LAUNCH=()
@@ -582,19 +591,7 @@ path_model_project_pins() {
     ' "$file"
     return
   fi
-  [[ $PATH_MODEL_TOOL == omp ]] || return 1
-  file=$dir/.omp/config.yml
-  [[ -f $file ]] || return 1
-  "$PATH_MODEL_BUN" -e '
-    const { YAML } = await import("bun");
-    const { readFileSync } = await import("node:fs");
-    let data;
-    try { data = YAML.parse(readFileSync(process.argv[1], "utf8")); }
-    catch { process.exit(1); }
-    const model = data && data.modelRoles && data.modelRoles.default;
-    const pinned = typeof model === "string" ? model.trim() !== "" : Array.isArray(model) && model.length > 0;
-    process.exit(pinned ? 0 : 1);
-  ' "$file"
+  return 1
 }
 
 path_model_codex_plan() {
@@ -639,6 +636,9 @@ path_model_goose_plan() {
 path_model_plan() {
   PLAN_SKIP=0
   PLAN_ARGS=("$@")
+  if [[ $PATH_MODEL_TOOL == omp ]]; then
+    return 0
+  fi
   PATH_MODEL_COPILOT_ALIAS=""
   PATH_MODEL_COPILOT_ID=""
   PATH_MODEL_AGY_ALIAS=""
@@ -840,7 +840,37 @@ path_model_apply_defaults() {
   (( $+functions[path_model_tool_defaults] )) && path_model_tool_defaults
 }
 
+{{- if eq $tool "omp" }}
+path_model_omp_profile() {
+  local dir=${PWD:A} arg prefix profile="" best_len=0 i=1
+  local -a args=("$@")
+  while (( i <= $#args )); do
+    arg=$args[i]
+    [[ $arg == -- ]] && break
+    case $arg in
+      --cwd=*) dir=${${arg#--cwd=}:A} ;;
+      --cwd) (( i < $#args )) && { (( i++ )); dir=${args[i]:A}; } ;;
+      --config|--model|-m|--thinking|--models|--mode|--smol|--slow|--plan|--system-prompt|--append-system-prompt|--system-prompt-template|--tools|--exclude-tools|--extension|-e|--skill|--theme|--prompt-template|--session-dir|--name|-n|--profile|--alias|--add-dir|--goal|--prewalk-into|--plan-yolo-into|--max-time|--warn-cost|--max-cost|--use-theme|--tui-mode|--approve|-a|-t|-xt|-s|--prompt|--agent|--port|--hostname|--log-level|--replay-limit) (( i++ )) ;;
+    esac
+    (( i++ ))
+  done
+  for (( i = 1; i <= $#PATH_MODEL_PREFIXES; i++ )); do
+    prefix=$PATH_MODEL_PREFIXES[i]
+    if [[ $dir == $prefix || $dir == $prefix/* ]] && (( ${#prefix} > best_len )); then
+      profile=$PATH_MODEL_PROFILES[i]
+      best_len=${#prefix}
+    fi
+  done
+  if [[ $profile == personal ]]; then
+    export PI_CONFIG_FILES=${PI_CONFIG_FILES:+$PI_CONFIG_FILES:}$PATH_MODEL_PERSONAL_PROFILE
+  fi
+}
+{{- end }}
+
 path_model_main() {
+{{- if eq $tool "omp" }}
+  path_model_omp_profile "$@"
+{{- end }}
   path_model_plan "$@"
   path_model_copilot_export
   path_model_freehand_export

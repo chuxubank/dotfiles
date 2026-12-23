@@ -69,7 +69,13 @@
                                                     entry is deep-merged on top
 */ -}}
 {{- $tool := .tool -}}
-{{- $toolCfg := default dict (index .llm.tools $tool) -}}
+{{- $toolCfg := deepCopy (default dict (index .llm.tools $tool)) -}}
+{{- $profile := default "" (index . "profile") -}}
+{{- if $profile -}}
+  {{- $profiles := default dict (index $toolCfg "profiles") -}}
+  {{- if not (hasKey $profiles $profile) -}}{{- fail (printf "llm %s: unknown profile %q" $tool $profile) -}}{{- end -}}
+  {{- range $key, $value := index $profiles $profile -}}{{- $_ := set $toolCfg $key (deepCopy $value) -}}{{- end -}}
+{{- end -}}
 {{- $llmProviders := .llm.providers -}}
 {{- $modelAliases := default dict .llm.models -}}
 {{- $result := dict -}}

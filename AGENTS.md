@@ -149,14 +149,13 @@ keep the alias. The rationale is in
 
 ## OMP model roles
 
-`default_models` in `home/.chezmoidata/llm/tools/omp.yaml` owns the role table, and
-`home/dot_omp/private_agent/modify_config.yml` renders it into `modelRoles`.
-Each role is a candidate list resolved by first surviving provider alias: lead
-with an IV entry, which is company-funded and may spend effort freely, and
-follow with the personal-subscription entry that applies off `iv`. Do not add a
-`host_env` conditional to the template for this; the alias gating already
-carries it. Role targets must also be listed in `enabled_models`, or the role
-resolves to a model the picker cannot select.
+`home/.chezmoidata/llm/tools/omp.yaml` owns the global role table and the
+personal directory profile. `home/dot_omp/private_agent/modify_config.yml`
+renders the global roles; the personal overlay is loaded by the OMP wrapper
+for paths selected in `paths.yaml`. Global candidates lead with IV and fall
+back to subscriptions; the personal profile excludes IV even on an IV host.
+Role targets must also be listed in `enabled_models`, or the role resolves to
+a model the picker cannot select.
 
 `docs/llm/model-roles.md` explains role responsibilities and selection rules;
 keep concrete assignments in the data file. Update that document only when

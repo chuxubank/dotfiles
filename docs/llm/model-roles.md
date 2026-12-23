@@ -15,8 +15,8 @@ are selected, not a second copy of the model table.
 ## Selection order
 
 Rendering and launch are separate. Rendering decides which aliases and
-candidates exist. A `~/bin` wrapper can replace only the new session's
-model.
+candidates exist. OMP's wrapper selects a complete configuration overlay;
+other wrappers select a new session's model.
 
 `llm/tool-config` renders in this order:
 
@@ -35,7 +35,7 @@ An inherited provider only makes models available. Prefer it by placing a
 qualified reference in the candidate list. Disabling that provider, or
 dropping the id from its list, continues through the remaining candidates.
 
-For a new session, the wrappers for `pi`, `omp`, `opencode`, `grok-api`,
+For a new session, the wrappers for `pi`, `opencode`, `grok-api`,
 `agy-api`, `goose`, `copilot`, `codex-api`, `amp`, and `freehand` then choose
 in this order (`grok`, `codex`, and `agy` stay on their native subscriptions;
 `~/bin/grok`, `~/bin/codex`, and `~/bin/agy` only insert their approval bypass):
@@ -50,17 +50,17 @@ in this order (`grok`, `codex`, and `agy` stay on their native subscriptions;
    Goose inserts flags only after `session` or `run`. `agy-api` still passes
    `--settings` and exports credentials for the selected provider on non-help
    commands such as `models`.
-2. A project pin. Pi reads `.pi/settings.json` `defaultModel`. OMP reads
-   `.omp/config.yml` `modelRoles.default`. No other tool has this pin.
+2. A project pin. Pi reads `.pi/settings.json` `defaultModel`. No other tool
+   has this pin.
 3. The longest `paths.yaml` prefix that contains the startup directory.
-   OMP and `grok-api` `--cwd` select that directory; otherwise it is the
+   `grok-api` `--cwd` selects that directory; otherwise it is the
    working directory. `model` is the qualified id; each rule's `paths` groups
    directory prefixes sharing it.
    Entries are `path.toml` key lists; `[chezmoi, workingTree]` names this
    source checkout. The selected prefix uses the same provider and model-list
    checks as the tool default. If the client cannot use that rule, it takes
    its normal startup default, even when a broader directory also matches.
-   Pi, OMP, OpenCode and `grok-api` use the qualified catalog key directly.
+   Pi, OpenCode and `grok-api` use the qualified catalog key directly.
    Goose splits only the first slash into its native provider id and the
    intact upstream model id; custom providers use the reserved
    `custom_chezmoi_` namespace. Copilot selects the alias's BYOK endpoint.
@@ -90,7 +90,7 @@ in this order (`grok`, `codex`, and `agy` stay on their native subscriptions;
    every connection key, and the rendered connection remains. The other
    wrappers pass no `--model`, so the rendered default remains.
 
-The wrapper only selects the primary model for a new session. The real
+These wrappers only select the primary model for a new session. The real
 binary's absolute path skips the wrapper. So does a checkout outside
 the prefixes, including `path.data.worktree`.
 
@@ -112,10 +112,16 @@ candidates.
 
 The renderer builds `modelRoles.default` from the selected primary model and
 effort, then adds `default_models`. It also writes that effort to
-`defaultThinkingLevel`. A path wrapper passes `--model` without the role
-suffix, which drops the role's effort; a concrete `defaultThinkingLevel` still
-loses to the model's catalog `defaultLevel`, while `auto` and `persistent` do
-not. Each role may have its own candidate list.
+`defaultThinkingLevel`. Each role may have its own candidate list.
+
+OMP's wrapper matches the longest `paths.yaml` prefix against the startup
+working directory (or `--cwd`) and loads the corresponding chezmoi-managed
+profile through `PI_CONFIG_FILES`. The personal overlay sets the primary role,
+all configured roles, agent overrides and picker patterns together; the IV
+workspace and unmatched directories use the global configuration. The overlay
+is process-local and does not write a project configuration. Explicit CLI
+settings and later `--config` overlays retain their native precedence. Directly
+invoking the binary bypasses directory selection.
 
 | Role | Responsibility | Selection policy |
 | --- | --- | --- |
@@ -127,11 +133,10 @@ not. Each role may have its own candidate list.
 | `tiny` | Titles, memory and classification | Use only the effort the task needs |
 | `plan` | Architectural planning | Favor reasoning quality over price for infrequent calls |
 
-Role lists lead with company-funded IV candidates and retain personal
-subscription candidates for other hosts. Provider host conditions choose the
-tier; templates must not duplicate that policy with host-specific role tables.
-Effort support is per model, so a personal fallback must use its own valid level.
-See [ADR 0006](../adr/0006-omp-model-role-tiers.md).
+The global role lists lead with company-funded IV candidates and retain
+personal subscription candidates for hosts without IV. The personal directory
+profile excludes IV aliases regardless of host. Effort support is per model.
+See [ADR 0006](../adr/0006-omp-model-role-tiers.md) for the global tier.
 
 Leave a role unset when its native fallback already gives the intended model
 and effort. Image inspection can fall through from the vision role to the
