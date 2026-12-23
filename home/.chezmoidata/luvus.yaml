@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schemas/luvus.schema.json
 # iv, midori, and yui. Apply on one host adds the other two. ~/bin/luvus is
 # outside Luvus's remote fallback search, so each profile pins that absolute
 # path. names are short hostnames (hostname -s), matched case-insensitively.

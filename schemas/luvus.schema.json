@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Luvus peer machines",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["luvus"],
+  "properties": {
+    "luvus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["peers"],
+      "properties": {
+        "peers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/peer" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "string": { "type": "string", "minLength": 1 },
+    "peer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "host", "binary", "names"],
+      "properties": {
+        "id": { "$ref": "#/$defs/string" },
+        "host": { "$ref": "#/$defs/string" },
+        "binary": { "$ref": "#/$defs/string" },
+        "names": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/string" }
+        }
+      }
+    }
+  }
+}

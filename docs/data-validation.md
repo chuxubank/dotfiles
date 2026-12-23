@@ -9,12 +9,20 @@ resolver templates. Schema checks do not fetch model catalogs or credentials.
 | `packages.schema.json` | `packages/**/*.toml` | string/map packages, `owner` (not `tool`), package option types |
 | `skills.schema.json` | `skills/*.yaml` | agents, external skills, provider groups, owners and conditions |
 | `defaults.schema.json` | `defaults.yaml` | domains, keys, owners, gated values |
+| `environment.schema.json` | `environment.yaml` | static env variables, PATH contributions, owners and conditions |
+| `keyboards.schema.json` | `keyboards.yaml` | Karabiner device identifiers, `fnKeys`/`ignore`, preset names |
+| `luvus.schema.json` | `luvus.yaml` | peer machine ids, SSH hosts, binary paths, hostnames |
+| `path.schema.json` | `path.toml` | `personal`, `workspace`, `tool`, `data`, `cache` path maps |
+| `policies.schema.json` | `policies.yaml` | boolean or conditioned host-wide policy switches |
 | `plugins.schema.json` | `plugins/*.yaml` | providers/marketplaces, Pi npm trust, mitsupi resource filters |
 | `llm-policy.schema.json` | `llm/*.yaml`, `llm/tools/*.yaml`, `llm/catalogs/*.yaml` | provider defaults/refs, protocol capabilities and exclusions; no direct OpenRouter provider on Pi, OMP, Hermes or OpenCode |
 | `integrations.schema.json` | `integrations.yaml` | integration declaration structure |
 | `plugin-managers.schema.json` | `plugin-managers.yaml` | plugin lifecycle manager structure |
 | `mcp.schema.json` | `mcp.yaml` | MCP providers, stdio/http/sse execution fields, secret/env refs, owners and conditions |
 | `repositories.schema.json` | `repositories.yaml` | git external paths, URLs, refresh periods, fork upstreams, owners and conditions |
+| `services.schema.json` | `services.yaml` | service argv/env value shapes, brew mode, logrotate, owners and conditions |
+| `tailscale.schema.json` | `tailscale.yaml` | tailnet domain, SSH aliases, usernames, ports |
+| `workspaces.schema.json` | `workspaces.yaml` | workspace/tab/pane layouts, launch specs, conditions |
 | `ci-apply-targets.schema.json` | `.github/ci-apply-targets.toml` | CI apply OS targets and glob path-routing rules |
 
 `llm-policy` is intentionally a policy overlay, not a schema for all model

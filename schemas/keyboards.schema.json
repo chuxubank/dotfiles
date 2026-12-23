@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Karabiner keyboard device specifications",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["keyboards"],
+  "properties": {
+    "keyboards": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["device_specs"],
+      "properties": {
+        "device_specs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/deviceSpec" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "deviceSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identifiers"],
+      "properties": {
+        "identifiers": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "is_keyboard": { "type": "boolean" },
+            "is_pointing_device": { "type": "boolean" },
+            "is_touch_bar": { "type": "boolean" },
+            "is_game_pad": { "type": "boolean" },
+            "vendor_id": { "type": "integer", "minimum": 0 },
+            "product_id": { "type": "integer", "minimum": 0 },
+            "device_address": { "type": "string", "minLength": 1 },
+            "location_id": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "fnKeys": { "type": "boolean" },
+        "ignore": { "type": "boolean" },
+        "simple_modifications": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "applicationToFn",
+              "button3ToNone",
+              "capsSwap",
+              "commonSimpleMods",
+              "ejectToFn"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

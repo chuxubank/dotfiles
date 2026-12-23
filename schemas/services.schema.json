@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Managed background services",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["services"],
+  "properties": {
+    "services": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/service" }
+    }
+  },
+  "$defs": {
+    "string": { "type": "string", "minLength": 1 },
+    "stringOrList": {
+      "oneOf": [
+        { "$ref": "#/$defs/string" },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/string" }
+        }
+      ]
+    },
+    "logrotateOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rotate": {
+          "oneOf": [
+            { "type": "integer", "minimum": 0 },
+            { "$ref": "#/$defs/string" }
+          ]
+        },
+        "interval": { "enum": ["daily", "weekly", "monthly", "yearly"] },
+        "missingok": { "type": "boolean" },
+        "notifempty": { "type": "boolean" },
+        "compress": { "type": "boolean" },
+        "copytruncate": { "type": "boolean" }
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool"],
+      "properties": {
+        "tool": { "$ref": "#/$defs/string" },
+        "target": { "$ref": "#/$defs/string" },
+        "owner": { "$ref": "#/$defs/string" },
+        "llm_backend": { "$ref": "#/$defs/string" },
+        "brew": { "enum": [false, "file", "formula"] },
+        "when": { "$ref": "tools.schema.json#/$defs/when" },
+        "keepAlive": { "type": "boolean" },
+        "runAtLoad": { "type": "boolean" },
+        "limitLoadToSessionType": { "type": "boolean" },
+        "startInterval": { "type": "integer", "minimum": 1 },
+        "stdoutLogFile": { "$ref": "#/$defs/string" },
+        "stderrLogFile": { "$ref": "#/$defs/string" },
+        "standardOutPath": { "$ref": "#/$defs/string" },
+        "standardErrorPath": { "$ref": "#/$defs/string" },
+        "programArguments": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/value" }
+        },
+        "environmentVariables": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+          "additionalProperties": { "$ref": "#/$defs/value" }
+        },
+        "extra": { "type": "string" },
+        "logrotate": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "stdout": { "$ref": "#/$defs/logrotateOptions" },
+            "stderr": { "$ref": "#/$defs/logrotateOptions" }
+          }
+        }
+      }
+    },
+    "value": {
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["literal"],
+          "properties": {
+            "literal": { "type": ["string", "number", "boolean"] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["usrBin"],
+          "properties": {
+            "usrBin": { "$ref": "#/$defs/string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["usrPath"],
+          "properties": {
+            "usrPath": { "$ref": "#/$defs/string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["home"],
+          "properties": {
+            "home": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/string" }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["homePath"],
+          "properties": {
+            "homePath": { "$ref": "#/$defs/stringOrList" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path"],
+          "properties": {
+            "path": { "$ref": "#/$defs/stringOrList" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["format", "value"],
+          "properties": {
+            "format": { "$ref": "#/$defs/string" },
+            "value": { "$ref": "#/$defs/value" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["pathList"],
+          "properties": {
+            "pathList": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/value" }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

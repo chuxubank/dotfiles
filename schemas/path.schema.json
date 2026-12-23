@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Managed directory and cache paths",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["path"],
+  "properties": {
+    "path": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["personal", "workspace", "tool", "data", "cache"],
+      "properties": {
+        "personal": { "$ref": "#/$defs/pathMap" },
+        "workspace": { "$ref": "#/$defs/pathMap" },
+        "tool": { "$ref": "#/$defs/pathMap" },
+        "data": { "$ref": "#/$defs/pathMap" },
+        "cache": { "$ref": "#/$defs/pathMap" }
+      }
+    }
+  },
+  "$defs": {
+    "pathMap": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    }
+  }
+}

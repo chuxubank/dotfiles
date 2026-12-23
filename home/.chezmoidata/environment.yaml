@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schemas/environment.schema.json
 # Each entry owns one tool's static variables and PATH contributions.
 # List order defines PATH priority. Values support literal, home, homePath,
 # path, pathList, and an optional suffix; when uses the shared host conditions.

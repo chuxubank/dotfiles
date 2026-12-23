@@ -100,10 +100,18 @@ packages = data / "packages"
 groups = (
     ("tools.schema.json", [data / "tools.yaml"]),
     ("defaults.schema.json", [data / "defaults.yaml"]),
+    ("environment.schema.json", [data / "environment.yaml"]),
     ("integrations.schema.json", [data / "integrations.yaml"]),
+    ("keyboards.schema.json", [data / "keyboards.yaml"]),
+    ("luvus.schema.json", [data / "luvus.yaml"]),
+    ("path.schema.json", [data / "path.toml"]),
     ("plugin-managers.schema.json", [data / "plugin-managers.yaml"]),
+    ("policies.schema.json", [data / "policies.yaml"]),
     ("mcp.schema.json", [data / "mcp.yaml"]),
     ("repositories.schema.json", [data / "repositories.yaml"]),
+    ("services.schema.json", [data / "services.yaml"]),
+    ("tailscale.schema.json", [data / "tailscale.yaml"]),
+    ("workspaces.schema.json", [data / "workspaces.yaml"]),
     ("ci-apply-targets.schema.json", [source / ".github/ci-apply-targets.toml"]),
     (
         "packages.schema.json",
@@ -118,6 +126,18 @@ groups = (
         + sorted((data / "llm" / "catalogs").glob("*.yaml")),
     ),
 )
+validated_data = {path.resolve() for _, paths in groups for path in paths}
+discovered_data = {
+    path.resolve()
+    for path in data.rglob("*")
+    if path.is_file() and path.suffix in {".yaml", ".yml", ".toml"}
+}
+unvalidated = sorted(
+    path.relative_to(source).as_posix() for path in discovered_data - validated_data
+)
+if unvalidated:
+    print(f"verify: unvalidated data file(s): {', '.join(unvalidated)}", file=sys.stderr)
+    sys.exit(1)
 for name, paths in groups:
     if instances(source / "schemas" / name, paths):
         sys.exit(1)
@@ -372,6 +392,25 @@ for path in sorted(home.rglob("*")):
     if kind:
         items.append((kind, path))
 
+# Also cross-render OS-gated scripts for the other target OSes so template
+# errors and shell bugs in darwin/linux/windows/android scripts fail everywhere.
+import subprocess as _sp
+
+host_os = _sp.check_output(
+    ["chezmoi", "execute-template", "{{ .chezmoi.os }}"],
+    text=True,
+).strip()
+cross_os_targets = tuple(o for o in ("darwin", "linux", "windows", "android") if o != host_os)
+cross_items = []
+for kind, path in items:
+    if kind != "script":
+        continue
+    rel = path.relative_to(home).as_posix()
+    if not rel.startswith(".chezmoiscripts/"):
+        continue
+    for target_os in cross_os_targets:
+        cross_items.append((target_os, path))
+
 
 def render_chunk(index_chunk):
     index, chunk = index_chunk
@@ -384,9 +423,29 @@ def render_chunk(index_chunk):
     # safe/pass must not touch the live store while verification renders.
     env["CI"] = "true"
     rendered = []
-    for kind, template in chunk:
-        rel = template.relative_to(source).as_posix()
-        worker = render_dir / rel
+    for entry in chunk:
+        if len(entry) == 3:
+            target_os, kind, template = entry
+            rel = template.relative_to(source).as_posix()
+            out_rel = f"__os_{target_os}/{rel}"
+            worker = render_dir / out_rel
+            cmd_args = [
+                "execute-template",
+                "--source",
+                str(source),
+                "--override-data",
+                f'{{"chezmoi":{{"os":"{target_os}"}}}}',
+            ]
+            manifest_kind = "cross-script"
+            manifest_name = f"{rel} [os={target_os}]"
+        else:
+            kind, template = entry
+            rel = template.relative_to(source).as_posix()
+            out_rel = rel
+            worker = render_dir / out_rel
+            cmd_args = ["execute-template", "--source", str(source)]
+            manifest_kind = kind
+            manifest_name = rel
         worker.parent.mkdir(parents=True, exist_ok=True)
         data = template.read_bytes()
         if kind == "modify":
@@ -398,9 +457,7 @@ def render_chunk(index_chunk):
                 str(worker_state),
                 "--cache",
                 str(cache),
-                "execute-template",
-                "--source",
-                str(source),
+                *cmd_args,
             ],
             input=data,
             stdout=subprocess.PIPE,
@@ -410,20 +467,21 @@ def render_chunk(index_chunk):
         )
         worker.write_bytes(result.stdout)
         worker.with_suffix(worker.suffix + ".stderr").write_bytes(result.stderr)
-        rendered.append((kind, rel, result.returncode))
+        rendered.append((manifest_kind, manifest_name, out_rel, result.returncode))
     return rendered
 
 
-workers = min(8, len(items) or 1)
-chunks = [items[i::workers] for i in range(workers)]
+all_items = list(items) + [(os_name, "script", p) for os_name, p in cross_items]
+workers = min(8, len(all_items) or 1)
+chunks = [all_items[i::workers] for i in range(workers)]
 with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
     groups = executor.map(render_chunk, enumerate(c for c in chunks if c))
 results = [item for group in groups for item in group]
-results.sort(key=lambda item: item[1])
+results.sort(key=lambda item: (item[0], item[1]))
 
 with (render_dir / "manifest").open("w", encoding="utf-8") as manifest:
-    for kind, template, status in results:
-        print(kind, template, status, sep="\t", file=manifest)
+    for manifest_kind, manifest_name, out_rel, status in results:
+        print(manifest_kind, manifest_name, out_rel, status, sep="\t", file=manifest)
 PY
 	echo "verify: could not render templates" >&2
 	mark_syntax_failed
@@ -512,8 +570,8 @@ def classify_shebang(src: str, path: Path, first: str):
 manifest = render_dir / "manifest"
 if manifest.is_file():
     for line in manifest.read_text(encoding="utf-8").splitlines():
-        kind, tmpl, status_str = line.split("\t")
-        out = render_dir / tmpl
+        kind, tmpl, out_rel, status_str = line.split("\t")
+        out = render_dir / out_rel
         if int(status_str) != 0:
             print(f"verify: template failed: {tmpl}", file=sys.stderr)
             err_file = out.with_suffix(out.suffix + ".stderr")
@@ -523,10 +581,12 @@ if manifest.is_file():
             continue
         # Syntax checks stay on script templates. modify_* and other configs are
         # only required to render, including an empty fresh-machine stdin.
-        if kind != "script":
+        if kind not in ("script", "cross-script"):
             continue
         first = first_nonblank_line(out)
         if first is None:
+            continue
+        if out_rel.endswith(".ps1.tmpl"):
             continue
         if not first.startswith("#!"):
             print(f"verify: executable template has no shebang: {tmpl}", file=sys.stderr)
