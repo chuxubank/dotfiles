@@ -10,7 +10,7 @@
        itself when it is not a checkout. Freehand does not inherit a
        parent, so the workspace roots from trust/paths do not cover the
        repos under them. Those checkouts are added with the same scan as
-       dot_codex/modify_private_config.toml. Only add. An explicit
+       trust/workspace-repos. Only add. An explicit
        "untrusted" stays. */ -}}
 {{- $fh := includeTemplate "llm/freehand-connections" . | fromJson -}}
 {{- $mcp := dict -}}
@@ -64,18 +64,7 @@
     {{- end -}}
   {{- end -}}
 {{- end -}}
-{{- $trusted := includeTemplate "trust/paths" . | fromJson -}}
-{{- range $path := sortAlpha (values $.path.workspace) -}}
-  {{- $root := joinPath $.chezmoi.homeDir $path -}}
-  {{- if and (stat $root) (lookPath "fd") -}}
-    {{- $dirs := output "fd" "--hidden" "--no-ignore" "--min-depth" "1" "--max-depth" "1" "--type" "d" "--absolute-path" "--format" "{}" "." $root -}}
-    {{- range $dir := splitList "\n" ($dirs | trim) -}}
-      {{- if and $dir (stat (joinPath $dir ".git")) -}}
-        {{- $trusted = append $trusted $dir -}}
-      {{- end -}}
-    {{- end -}}
-  {{- end -}}
-{{- end -}}
+{{- $trusted := concat (includeTemplate "trust/paths" . | fromJson) (includeTemplate "trust/workspace-repos" . | fromJson) -}}
 {{- $add := dict -}}
 {{- range $path := uniq (sortAlpha $trusted) -}}
   {{- if not (hasKey $projects $path) -}}

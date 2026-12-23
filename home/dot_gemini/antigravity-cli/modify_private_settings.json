@@ -1,12 +1,43 @@
 {{- /* chezmoi:modify-template */ -}}
+
+{{- /* Antigravity CLI settings (~/.gemini/antigravity-cli/settings.json).
+       Merges managed keys so model, orchestrator, permissions, and
+       interactively trusted workspaces survive an apply.
+
+       trustedWorkspaces is a flat string[] checked by the CLI startup trust
+       prompt. Combine cascade-safe roots from trust/paths (no $HOME) with
+       depth-1 git checkouts from trust/workspace-repos so each repo and
+       sibling worktree is pre-trusted even without parent inheritance. Only
+       append missing paths; existing entries keep their order. */ -}}
+{{- $in := trim (dig "stdin" "" .chezmoi) -}}
+{{- $workspaces := list -}}
+{{- if $in -}}
+  {{- $parsed := $in | fromJson -}}
+  {{- with index $parsed "trustedWorkspaces" -}}
+    {{- if eq (kindOf .) "slice" -}}
+      {{- range $item := . -}}
+        {{- if and (eq (kindOf $item) "string") (not (has $item $workspaces)) -}}
+          {{- $workspaces = append $workspaces $item -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $trusted := concat (includeTemplate "trust/paths" . | fromJson) (includeTemplate "trust/workspace-repos" . | fromJson) -}}
+{{- range $path := uniq (sortAlpha $trusted) -}}
+  {{- if not (has $path $workspaces) -}}
+    {{- $workspaces = append $workspaces $path -}}
+  {{- end -}}
+{{- end -}}
 {{- $managed := dict
   "title" (dict
     "type" "command"
     "command" (joinPath .chezmoi.homeDir ".gemini" "antigravity-cli" "title.sh")
   )
+  "trustedWorkspaces" $workspaces
 -}}
 {{- includeTemplate "config/merge" (dict
   "format" "json"
-  "input" (dig "stdin" "" .chezmoi)
+  "input" $in
   "managed" $managed
 ) -}}

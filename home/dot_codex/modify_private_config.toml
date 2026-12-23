@@ -15,22 +15,8 @@
 {{- range $path := $trustedPaths }}
   {{- $_ := set $projects $path $trustedLevel -}}
 {{- end }}
-{{- /* Enumerate git-repo children of every path.workspace tree. Filter on
-       .git (dir or worktree file) so upstream checkouts like qmk_firmware
-       don't contribute keyboards/, lib/, etc. fd arrives with package
-       install, so a workspace directory can exist while fd is still absent;
-       skip that scan instead of failing the render. Empty trees still trip
-       older fd's exit-1; that's pre-existing. */ -}}
-{{- range $path := sortAlpha (values $.path.workspace) }}
-  {{- $root := joinPath $.chezmoi.homeDir $path -}}
-  {{- if and (stat $root) (lookPath "fd") }}
-    {{- $dirs := output "fd" "--hidden" "--no-ignore" "--min-depth" "1" "--max-depth" "1" "--type" "d" "--absolute-path" "--format" "{}" "." $root -}}
-    {{- range $dir := splitList "\n" ($dirs | trim) }}
-      {{- if and $dir (stat (joinPath $dir ".git")) }}
-        {{- $_ := set $projects $dir $trustedLevel -}}
-      {{- end }}
-    {{- end }}
-  {{- end }}
+{{- range $dir := includeTemplate "trust/workspace-repos" . | fromJson }}
+  {{- $_ := set $projects $dir $trustedLevel -}}
 {{- end }}
 
 {{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "codex") .) | fromJson -}}

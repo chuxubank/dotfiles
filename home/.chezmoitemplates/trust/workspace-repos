@@ -1,0 +1,17 @@
+{{- /* Git checkouts and sibling worktrees at depth 1 under every
+       path.workspace tree, for tools whose folder trust does not inherit
+       from parent directories (Codex, Freehand, Antigravity CLI).
+
+       Filter on .git (dir or worktree file) via pure-Go glob so upstream
+       checkouts like qmk_firmware don't contribute keyboards/, lib/, etc.,
+       and empty trees or hosts without fd still render cleanly. */ -}}
+{{- $repos := list -}}
+{{- range $path := sortAlpha (values $.path.workspace) -}}
+  {{- $root := joinPath $.chezmoi.homeDir $path -}}
+  {{- if stat $root -}}
+    {{- range $git := concat (glob (joinPath $root "*" ".git")) (glob (joinPath $root ".*" ".git")) -}}
+      {{- $repos = append $repos (dir $git) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- sortAlpha (uniq $repos) | toJson -}}
