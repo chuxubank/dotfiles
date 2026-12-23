@@ -145,8 +145,8 @@ work can use the active model without a separate assignment.
 frontmatter model aliases. A null entry means that agent names no model and
 follows the session model; the renderer omits it from
 `task.agentModelOverrides`. Thinking level stays on the bundled frontmatter.
-Named aliases still resolve through `modelRoles`. The model-cycle order
-belongs to `modify_config.yml`.
+Named aliases still resolve through `modelRoles`. The model-cycle order is
+`cycle_order` in `omp.yaml`; `modify_config.yml` writes it as `cycleOrder`.
 
 ## Changing a selection
 

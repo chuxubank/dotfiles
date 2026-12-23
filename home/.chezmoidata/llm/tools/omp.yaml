@@ -8,6 +8,11 @@ llm:
         - iv-cc/${claude.opus}
         - magpie/grok/${grok}-build-fast
       reasoning_effort: auto
+      # Model switcher. modify_config.yml writes this as cycleOrder.
+      cycle_order:
+        - smol
+        - default
+        - slow
       # IV first, personal subscriptions next; see docs/llm/model-roles.md.
       default_models:
         plan:
