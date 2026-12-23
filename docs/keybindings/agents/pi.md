@@ -87,11 +87,12 @@ platform default, so Windows `Ctrl+Z` and WSL `Alt+Z` are no longer undo.
 | `Ctrl+H` | No delete-backward binding | Delete character backward | **Add** |
 | `Ctrl+R` | Rename session | Reverse-search prompt history | **Change** |
 | `Ctrl+Shift+F` | Search the rendered transcript | Search the rendered transcript; passed through by WezTerm | Unchanged |
-| `Ctrl+Shift+P` | Cycle backward | Not bound; unreachable inside a Luvus pane | **Delete** |
+| `Ctrl+Shift+P` | Cycle backward | Not bound; kept by WezTerm | **Delete** |
 | `Ctrl+L` | Open the model selector | Not bound | **Delete** |
 | `Alt+M` | No assignment | Open the model selector | **Add** |
 | `Alt+N` | Reorder a model down (selector only) | Next scoped model; ghost candidate while one shows | **Add** |
-| `Alt+P` | Dequeue a queued message | Previous scoped model; ghost candidate while one shows | **Change** |
+| `Alt+P` | Windows fallback for model cycle | Previous scoped model; ghost candidate while one shows | **Change** |
+| `Alt+Up` | Dequeue a queued message | Not bound (moved to `Alt+Q`) | **Delete** |
 | `Alt+Q` | No assignment on macOS (Windows: dequeue) | Dequeue a queued message | **Add** |
 | `Ctrl+Alt+R` | No assignment (`Ctrl+R` renamed sessions) | Rename session | **Change** |
 | `Alt+D/T/U/L/A` | No assignment | Tree filters in `/tree` (were `Ctrl+D/T/U/L/A`) | **Add** |

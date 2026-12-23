@@ -115,7 +115,7 @@ repos owned by another enabled tool from cache pruning without pulling them.
   settings. Each entry carries its own protocol, endpoint, credential and
   upstream id, so multiple gateways do not compete over global environment
   variables.
-- **GPTel** registers one backend per resolved alias. `llm/gptel.yaml`
+- **GPTel** registers one backend per resolved alias. `llm/tools/gptel.yaml`
   declares the menu names and model candidates; `llm/gptel-backends` turns
   an alias with a base URL into a `gptel-make-*` backend. Login aliases are
   skipped. A disabled alias drops its backend and leaves its candidate,
@@ -159,13 +159,13 @@ repos owned by another enabled tool from cache pruning without pulling them.
   selected provider's file. A repeated slug fails the render of the file that
   contains it.
 - **Copilot** has one BYOK endpoint per launch, not a provider registry.
-  `llm/copilot.yaml` selects it the same way as other tools. The `~/bin/copilot`
+  `llm/tools/copilot.yaml` selects it the same way as other tools. The `~/bin/copilot`
   wrapper exports `COPILOT_PROVIDER_BASE_URL`, `COPILOT_PROVIDER_TYPE`,
   `COPILOT_PROVIDER_WIRE_API`, and `COPILOT_PROVIDER_API_KEY_COMMAND`
   (`pass-field` with the alias's auth path). `COPILOT_MODEL` and `--model`
   are the upstream id. The key is not written into the script. Directory
   rules use the same qualified reference as the other clients.
-- **Pen** is its own agent in `llm/pen.yaml`. `~/.pencil/models.json` is
+- **Pen** is its own agent in `llm/tools/pen.yaml`. `~/.pencil/models.json` is
   that tool's provider map, read by the pi runtime bundled in the desktop
   app. The custom-provider form accepts `openai-completions`,
   `openai-responses`, and `anthropic-messages`. Each model keeps the

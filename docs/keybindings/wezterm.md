@@ -36,15 +36,14 @@ receive mux commands after the `Ctrl+;` prefix.
 
 | Keys | WezTerm default / previous allocation | Current assignment | Status |
 | --- | --- | --- | --- |
-| `Super+[` / `Super+]` | Select the previous/next tab | Unbound; kept free for the mux | **Delete** |
 | `Ctrl+R` | Reload configuration | Passed through for Pi and OMP history search. `Super+R` still reloads | **Delete** |
 | `Ctrl+Shift+R` | Reload configuration | Passed through. The full mitsupi package uses it for Quick Look and todo refine; this install loads neither. `Super+R` still reloads | **Delete** |
 | `Ctrl+Shift+F` | Search WezTerm scrollback | Passed through for Pi transcript search and the mitsupi file list. `Super+F` still searches WezTerm | **Delete** |
 | `Ctrl+Shift+W` | Close the current terminal tab | Passed through for the pi-web-access activity list | **Delete** |
 | `Ctrl+PageUp` / `Ctrl+PageDown` | Select the previous/next tab | Passed through for Pi's editor page scroll | **Delete** |
 | `Super+Arrow` | No assignment | Passed through for Herdr pane focus, including while Herdr is disabled | **Add** |
-| `Ctrl+Shift+P` | Command palette | Command palette (kept; cannot reach a Luvus pane) | Unchanged |
-| `Ctrl+Shift+N` | Spawn window | Spawn window (kept; cannot reach a Luvus pane) | Unchanged |
+| `Ctrl+Shift+P` | Command palette | Command palette (kept by WezTerm; agents use `Alt+P`/`Alt+N`) | Unchanged |
+| `Ctrl+Shift+N` | Spawn window | Spawn window (kept by WezTerm; agents use `Alt+P`/`Alt+N`) | Unchanged |
 | `Ctrl+Shift+B` | No assignment | Toggle window opacity | **Add** |
 | `Ctrl+Shift+Alt+L` | No assignment | Open the WezTerm launcher | **Add** |
 | `Super+Shift+P` | No assignment | Command palette (second chord) | **Add** |

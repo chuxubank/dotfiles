@@ -29,6 +29,7 @@ defaults/previous allocation.
 
 | Keys | Default / previous allocation | Current assignment | Status |
 | --- | --- | --- | --- |
+| `Super+Shift+T` | Terminal/mux tab command | Unbound; passed to the pane | **Delete** |
 | `Ctrl+Shift+T` | Terminal/mux tab command | Unbound; passed to the pane | **Delete** |
 | `Ctrl+Shift+W` | Terminal/mux close command | Unbound; passed to the pane | **Delete** |
 | `Super+D` | Split the terminal surface | Unbound; kept free for the mux/pane layer | **Delete** |

@@ -43,7 +43,7 @@ the [shared bindings](README.md).
 | `Ctrl+H` | No delete-backward binding | Delete character backward | **Add** |
 | `Ctrl+R` | Search prompt history (editor); rename session (picker) | Reverse-search prompt history; rename on `Ctrl+Alt+R` | **Change** |
 | `Ctrl+Alt+R` | No assignment (`Ctrl+R` renamed sessions) | Rename session | **Change** |
-| `Ctrl+Shift+P` | Cycle backward | Not bound; unreachable inside a Luvus pane | **Delete** |
+| `Ctrl+Shift+P` | Cycle backward | Not bound; kept by WezTerm | **Delete** |
 | `Alt+N` | No assignment | Next scoped model | **Add** |
 | `Alt+P` | Select a temporary model | Previous scoped model | **Change** |
 | `Alt+Shift+M` | No assignment | Select a temporary model (was `Alt+P`) | **Add** |

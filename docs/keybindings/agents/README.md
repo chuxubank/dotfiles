@@ -13,7 +13,7 @@ Source configurations:
 - `home/dot_omp/private_agent/modify_keybindings.yml`
 
 WezTerm's default `Ctrl+R` reload is unbound so the key reaches the agent;
-`Super+R` and `Ctrl+Shift+R` still reload WezTerm.
+`Super+R` still reloads WezTerm.
 
 Model cycle uses `Alt+N` / `Alt+P` — the Emacs next/previous pair — rather than
 `Ctrl+Shift+P` / `Ctrl+Shift+N`. This keeps the modifier hierarchy consistent:
@@ -43,8 +43,8 @@ Both agents open the model selector with `Alt+M`. Pi's upstream default for
 `Alt+Shift+M` beside the shared selector chord. In Pi, `Alt+Up` is
 `app.message.dequeue`, moved to `Alt+Q` — Pi's own Windows fallback for it.
 
-Because `Ctrl+Shift+P` cannot reach the agent, WezTerm keeps its own command
-palette on it; `Super+Shift+P` is a second palette chord.
+Because WezTerm keeps `Ctrl+Shift+P` for its command palette, the agent uses
+`Alt+P` / `Alt+N`; `Super+Shift+P` is a second palette chord.
 
 `Ctrl+P` in `/resume` still toggles path display. History bindings only
 override model cycling while the main editor is focused.

@@ -32,6 +32,7 @@ Press `Ctrl+;`, then press the following key:
 | `1…9` | No binding in prefix mode | Select tab 1–9 | **Add** |
 | `n` / `p` | Select the next/previous tab | Select the next/previous tab | Unchanged |
 | `h/j/k/l` or arrows | Focus a pane | Focus a pane | Unchanged |
+| `o` | Focus the next pane | Focus the next pane | Unchanged |
 | `"` | Split downward | Split downward | Unchanged |
 | `%` | Split to the right | Split to the right | Unchanged |
 | `x` | Close the focused pane | Close the focused pane | Unchanged |

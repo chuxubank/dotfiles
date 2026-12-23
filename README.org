@@ -76,9 +76,9 @@ defaults are in the per-tool files.
 | =Enter=                  | Submit; Pi steer while working                      |
 | =Alt+Enter=              | Pi follow-up while working                          |
 
-In Pi, =Alt+Up/Down=, =Alt+F=, and =Right= are shadowed while a
-=pi-autosuggestions= ghost shows at the line end; see
-[[file:docs/keybindings/agents/pi.md][pi.md]].
+In Pi, =Alt+N/P= (legacy =ESC n=/=ESC p= aliases for =Alt+Up/Down=),
+=Alt+F=, and =Right= are shadowed while a =pi-autosuggestions= ghost shows at
+the line end; see [[file:docs/keybindings/agents/pi.md][pi.md]].
 
 ** Declared workspaces
 
@@ -143,10 +143,11 @@ this tool never purges the Trash contents.
 
 ** OMP model roles
 
-OMP resolves named model slots (=default=, =smol=, =slow=, =task=, =advisor=,
-=tiny=) rather than one model. Each is a candidate list in
+OMP resolves named model slots (=default=, =plan=, =smol=, =slow=, =task=,
+=advisor=, =tiny=) rather than one model. Each is a candidate list in
 [[file:home/.chezmoidata/llm/tools/omp.yaml][home/.chezmoidata/llm/tools/omp.yaml]] whose
 first entry with a resolvable provider wins, so IV-backed models are used on
-work hosts and personal subscriptions elsewhere. The resolved table for both
-tiers, the roles left deliberately unset, and the subagent overrides are in
-[[file:docs/llm/model-roles.md][docs/llm/model-roles.md]].
+work hosts and personal subscriptions elsewhere. Selection rules, roles left
+deliberately unset, and subagent overrides are in
+[[file:docs/llm/model-roles.md][docs/llm/model-roles.md]]; concrete assignments
+stay in =omp.yaml=.
