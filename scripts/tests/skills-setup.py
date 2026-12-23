@@ -356,6 +356,7 @@ with tempfile.TemporaryDirectory() as tmp:
         xcrun.chmod(0o755)
         xcode_prefix = (
             '{{- $_ := set .chezmoi "os" "darwin" -}}'
+            '{{- $_ := set . "host_env" "personal" -}}'
             '{{- $_ := set .skills "provider_groups" (pick .skills.provider_groups "00-xcode") -}}'
             '{{- $_ := set .skills "agents" (list (dict "name" "pi" "dir" ".pi-test/skills")) -}}'
             '{{- $_ := set .tools "pi" (dict) -}}'
@@ -369,6 +370,8 @@ with tempfile.TemporaryDirectory() as tmp:
                 env={
                     "PATH": str(bins) + os.pathsep + os.environ.get("PATH", ""),
                     "MOCK_XCODE_PLUGIN": str(plugin),
+                    "CI": "",
+                    "GITHUB_ACTIONS": "",
                 },
             )
             assert result.returncode == 0, result.stderr

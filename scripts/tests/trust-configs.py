@@ -2,7 +2,6 @@
 """Offline checks for shared workspace-repo scanning and agy trustedWorkspaces."""
 
 import json
-import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -29,10 +28,8 @@ def make_prefix(home_dir, working_tree, personal, workspace, stdin=""):
     )
 
 
-has_fd = shutil.which("fd") is not None
-
 with tempfile.TemporaryDirectory() as tmp:
-    # Resolve macOS /var -> /private/var symlink so fd --absolute-path matches.
+    # Resolve macOS /var -> /private/var symlink for consistent paths.
     fake_home = Path(tmp).resolve() / "home"
     working_tree = fake_home / ".local/share/chezmoi"
     ws_dir = fake_home / "Developer/Work"
@@ -63,7 +60,7 @@ with tempfile.TemporaryDirectory() as tmp:
         str(ws_dir),
         str(fake_home / missing_ws),
     })
-    expected_repos = sorted([str(repo_a), str(worktree_x)]) if has_fd else []
+    expected_repos = sorted([str(repo_a), str(worktree_x)])
     expected_managed = sorted(set(expected_roots + expected_repos))
 
     # 1. Fresh stdin on agy modify_private_settings.json.
@@ -82,8 +79,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert str(fake_home) not in tw, tw
     assert str(fake_home / ".password-store") not in tw, tw
     assert str(plain_dir) not in tw, tw
-    if has_fd:
-        assert str(repo_a) in tw and str(worktree_x) in tw, tw
+    assert str(repo_a) in tw and str(worktree_x) in tw, tw
 
     # 2. Existing stdin preserves unrelated keys, order, and deduplicates.
     existing = json.dumps({

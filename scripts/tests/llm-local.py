@@ -47,7 +47,7 @@ def host_patch(
 
 def eval_template(expr, **host_kwargs):
     overlay = context_overlay(host_patch(**host_kwargs))
-    return json.loads(render(root, overlay + expr, env=offline))
+    return json.loads(render(root, overlay + expr, env={"CI": "true", "GITHUB_ACTIONS": "true"}))
 
 
 # 1. Live llm/local.yaml: only rapid-mlx has a declared model -> only rapid-mlx is active.
