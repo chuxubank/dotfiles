@@ -440,8 +440,37 @@ handy_llm = json.loads(render(root, handy_tmpl, prefix=pi_prefix_llm, env={"CI":
 handy_settings = handy_llm["settings"]
 assert handy_settings["post_process_models"]["custom"] == "LiquidAI/LFM3-1.7B-MLX-4bit"
 assert handy_settings["post_process_api_keys"]["custom"] == "local"
+assert handy_settings["post_process_selected_prompt_id"] == "default_improve_transcriptions"
 custom_prov = next(p for p in handy_settings["post_process_providers"] if p["id"] == "custom")
 assert custom_prov["base_url"] == "http://localhost:8000/v1"
+
+# Handy preserves an explicit user-selected prompt id and fills in null ones.
+handy_with_prompt = json.dumps({"settings": {"post_process_selected_prompt_id": "custom_prompt"}})
+handy_keep_prefix = (
+    '{{- $_ := set .chezmoi "stdin" ' + json.dumps(handy_with_prompt) + " -}}"
+    '{{- $_ := set . "host_env" "personal" -}}'
+    '{{- $_ := set . "roles" (list "llm") -}}'
+    '{{- $_ := set .chezmoi "os" "darwin" -}}'
+    '{{- $_ := set .chezmoi "arch" "arm64" -}}'
+)
+handy_kept = json.loads(render(root, handy_tmpl, prefix=handy_keep_prefix, env={"CI": "true"}))
+assert handy_kept["settings"]["post_process_selected_prompt_id"] == "custom_prompt"
+
+handy_null_prompt = json.dumps({
+    "settings": {
+        "post_process_selected_prompt_id": None,
+        "post_process_prompts": [{"id": "only_prompt", "name": "Only"}],
+    }
+})
+handy_null_prefix = (
+    '{{- $_ := set .chezmoi "stdin" ' + json.dumps(handy_null_prompt) + " -}}"
+    '{{- $_ := set . "host_env" "personal" -}}'
+    '{{- $_ := set . "roles" (list "llm") -}}'
+    '{{- $_ := set .chezmoi "os" "darwin" -}}'
+    '{{- $_ := set .chezmoi "arch" "arm64" -}}'
+)
+handy_filled = json.loads(render(root, handy_tmpl, prefix=handy_null_prefix, env={"CI": "true"}))
+assert handy_filled["settings"]["post_process_selected_prompt_id"] == "only_prompt"
 
 # Handy on non-llm host with CI=true (no pass secret) skips cleanly without writing mlx.
 assert render(root, handy_tmpl, prefix=pi_prefix_work, env={"CI": "true"}) == ""

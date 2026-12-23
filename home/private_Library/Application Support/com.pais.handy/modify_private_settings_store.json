@@ -68,9 +68,28 @@
 {{- else -}}
 {{- /* Re-encoding the whole store rewrites numbers and escapes Handy owns. */ -}}
 {{- $unchanged := false -}}
+{{- $desiredPromptID := "default_improve_transcriptions" -}}
 {{- if ne (trim $stdin) "" -}}
   {{- $current := fromJson $stdin -}}
   {{- $currentSettings := dig "settings" (dict) $current -}}
+  {{- $currentPromptID := "" -}}
+  {{- $rawPrompt := index $currentSettings "post_process_selected_prompt_id" -}}
+  {{- if and (eq (kindOf $rawPrompt) "string") (ne $rawPrompt "") -}}
+    {{- $currentPromptID = $rawPrompt -}}
+    {{- $desiredPromptID = $rawPrompt -}}
+  {{- else -}}
+    {{- $prompts := dig "post_process_prompts" (list) $currentSettings -}}
+    {{- $hasDefault := false -}}
+    {{- $firstID := "" -}}
+    {{- range $p := $prompts -}}
+      {{- $pid := dig "id" "" $p -}}
+      {{- if and (not $firstID) $pid -}}{{- $firstID = $pid -}}{{- end -}}
+      {{- if eq $pid $desiredPromptID -}}{{- $hasDefault = true -}}{{- end -}}
+    {{- end -}}
+    {{- if and (not $hasDefault) $firstID -}}
+      {{- $desiredPromptID = $firstID -}}
+    {{- end -}}
+  {{- end -}}
   {{- $currentURL := "" -}}
   {{- range $provider := dig "post_process_providers" (list) $currentSettings -}}
     {{- if eq (index $provider "id") "custom" -}}
@@ -82,6 +101,7 @@
     (eq (dig "experimental_enabled" false $currentSettings) true)
     (eq (dig "post_process_enabled" false $currentSettings) true)
     (eq (dig "post_process_provider_id" "" $currentSettings) "custom")
+    (eq $currentPromptID $desiredPromptID)
     (eq (dig "custom" "" (dig "post_process_models" (dict) $currentSettings)) $polishModel)
     (eq (dig "custom" "" (dig "post_process_api_keys" (dict) $currentSettings)) $key)
     (eq $currentURL $baseURL)
@@ -98,6 +118,7 @@
     "experimental_enabled" true
     "post_process_enabled" true
     "post_process_provider_id" "custom"
+    "post_process_selected_prompt_id" $desiredPromptID
     "post_process_models" (dict "custom" $polishModel)
     "post_process_api_keys" (dict "custom" $key)
   ))
