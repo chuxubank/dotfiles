@@ -119,7 +119,7 @@ for path rules and explicit selections. On personal hosts, IV is removed from
 `default_aliases` unless the explicit `iv` profile is active; IV-only candidate
 lists do not fall back to a personal provider.
 
-OMP's wrapper matches the longest `paths.yaml` prefix against the startup working directory (or `--cwd`) and loads the corresponding chezmoi-managed profile through `PI_CONFIG_FILES`. Each named profile is rendered from the shared role projector; the personal overlay excludes IV, while the IV overlay forces IV-enabled resolution even on personal hosts and excludes subscription providers. Unmatched directories use the global configuration. Overlays are process-local and do not write project configuration. Explicit CLI settings and later `--config` overlays retain native precedence. Directly invoking the binary bypasses directory selection.
+OMP's wrapper matches the longest `paths.yaml` prefix against the startup working directory (or `--cwd`) and loads the corresponding chezmoi-managed profile through `PI_CONFIG_FILES`. Each named profile is rendered from the shared role projector. The personal overlay writes `enabledModels` without IV, while the IV overlay omits `enabledModels`, inheriting the global IV+personal picker while setting IV roles and agent overrides. Unmatched directories use the global configuration. Overlays are process-local and do not write project configuration. Explicit CLI settings and later `--config` overlays retain native precedence. Directly invoking the binary bypasses directory selection.
 
 | Role | Responsibility | Selection policy |
 | --- | --- | --- |

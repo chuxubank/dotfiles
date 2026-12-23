@@ -111,6 +111,35 @@ fail([{"paths": [["workspace", "iv"]], "model": "bare-id"}], "must be alias/id")
 pi = render("pi")
 omp = render("omp")
 
+
+
+for host in ("iv", "personal"):
+    template = (
+        '{{- $ctx := mergeOverwrite (deepCopy .) (dict "host_env" '
+        + json.dumps(host) + ' "tool" "omp") -}}'
+        '{{- $_ := set $ctx.llm.providers.magpie "base_url" "https://magpie.example" -}}'
+        '{{- range $name := list "iv" "magpie" -}}{{- $_ := set (index $ctx.llm.providers $name) "models" false -}}{{- end -}}'
+        '{{- $cfg := includeTemplate "llm/tool-config" (mergeOverwrite (deepCopy $ctx) (dict "profile" "")) | fromJson -}}'
+        '{{- $iv := includeTemplate "llm/omp-profile" (mergeOverwrite (deepCopy $ctx) (dict "profile" "iv")) | fromYaml -}}'
+        '{{- $personal := includeTemplate "llm/omp-profile" (mergeOverwrite (deepCopy $ctx) (dict "profile" "personal")) | fromYaml -}}'
+        '{{- dict "enabled_models" $cfg.enabled_models "iv" $iv "personal" $personal | toJson -}}'
+    )
+    rendered = json.loads(run(template))
+    enabled_models = rendered["enabled_models"]
+    iv_overlay = rendered["iv"]
+    personal_overlay = rendered["personal"]
+    assert any(model.startswith(("iv/", "iv-")) for model in enabled_models), (host, enabled_models)
+    assert any(model.startswith("magpie/") for model in enabled_models), (host, enabled_models)
+    assert "enabledModels" not in iv_overlay, (host, iv_overlay)
+    assert personal_overlay.get("enabledModels"), (host, personal_overlay)
+    assert all(not model.startswith(("iv/", "iv-")) for model in personal_overlay["enabledModels"]), (host, personal_overlay)
+    assert iv_overlay.get("modelRoles"), (host, iv_overlay)
+    assert personal_overlay.get("modelRoles"), (host, personal_overlay)
+    iv_roles = list(iv_overlay["modelRoles"].values())
+    personal_roles = list(personal_overlay["modelRoles"].values())
+    assert all(split_qualified(model.rsplit(":", 1)[0])[0].startswith(("iv", "mlx")) for model in iv_roles), (host, iv_roles)
+    assert all(not split_qualified(model.rsplit(":", 1)[0])[0].startswith("iv") for model in personal_roles), (host, personal_roles)
+
 rules = configured_path_models()
 personal = model_for(rules, ["workspace", "personal"])
 iv = model_for(rules, ["workspace", "iv"])
