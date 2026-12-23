@@ -113,15 +113,13 @@ candidates.
 The renderer builds `modelRoles.default` from the selected primary model and
 effort, then adds `default_models`. It also writes that effort to
 `defaultThinkingLevel`. Each role may have its own candidate list.
+Automatic selection uses `default_aliases` (provider aliases available to default
+and role selection), while `providers` remains the complete resolved alias map
+for path rules and explicit selections. On personal hosts, IV is removed from
+`default_aliases` unless the explicit `iv` profile is active; IV-only candidate
+lists do not fall back to a personal provider.
 
-OMP's wrapper matches the longest `paths.yaml` prefix against the startup
-working directory (or `--cwd`) and loads the corresponding chezmoi-managed
-profile through `PI_CONFIG_FILES`. The personal overlay sets the primary role,
-all configured roles, agent overrides and picker patterns together; the IV
-workspace and unmatched directories use the global configuration. The overlay
-is process-local and does not write a project configuration. Explicit CLI
-settings and later `--config` overlays retain their native precedence. Directly
-invoking the binary bypasses directory selection.
+OMP's wrapper matches the longest `paths.yaml` prefix against the startup working directory (or `--cwd`) and loads the corresponding chezmoi-managed profile through `PI_CONFIG_FILES`. Each named profile is rendered from the shared role projector; the personal overlay excludes IV, while the IV overlay forces IV-enabled resolution even on personal hosts and excludes subscription providers. Unmatched directories use the global configuration. Overlays are process-local and do not write project configuration. Explicit CLI settings and later `--config` overlays retain native precedence. Directly invoking the binary bypasses directory selection.
 
 | Role | Responsibility | Selection policy |
 | --- | --- | --- |

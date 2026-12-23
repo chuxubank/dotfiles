@@ -6,8 +6,8 @@
        so no private_ attribute.
 
        `iv-codex` and `iv-cc` are enumerated only, so the bundled `openai`
-       and `anthropic` names stay free. IV is gated in llm.providers; on
-       other hosts this file is empty. */ -}}
+       and `anthropic` names stay free. IV definitions are available on personal
+       hosts for the directory profile, without selecting them globally. */ -}}
 {{- $providers := includeTemplate "llm/custom-providers" (merge (dict "tool" "omp") .) | fromJson -}}
 {{- /* The shared projector stamps thinking.mode=effort. Adaptive ids live in
        llm.adaptive_thinking; only this file writes OMP's thinking.mode. */ -}}

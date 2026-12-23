@@ -593,6 +593,7 @@
       "host_env" "personal"
       "llm" (dict
         "default_providers" (list)
+        "default_provider_sets" (list)
         "providers" (dict "cursor" (dict "enabled_models" (list "g1*" "g2")))
         "catalogs" (dict "fixture" (dict
           "models" (dict "m" (dict

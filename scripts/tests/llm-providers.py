@@ -289,7 +289,7 @@ for host in ("iv", "personal", "ci"):
         aliases = set(cfg["providers"])
         if tool == "pen" and host != "ci":
             assert cfg["model_provider"] == ("iv-codex" if host == "iv" else "magpie"), (host, cfg)
-        if host != "iv":
+        if host == "ci":
             assert not aliases, (host, tool, cfg)
             assert not any(p.startswith(("iv/", "iv-codex/", "iv-cc/", "iv-anthropic/")) for p in cfg["patterns"])
             continue
@@ -300,10 +300,14 @@ for host in ("iv", "personal", "ci"):
             expected = {"iv-cc", "iv-anthropic"}
         elif tool == "agy-api":
             expected = set()
-        assert aliases == expected, (tool, cfg)
+        assert aliases == expected, (host, tool, cfg)
+        if host == "personal":
+            assert cfg["model_provider"] not in aliases, (host, tool, cfg)
+            if tool in ("pi", "omp"):
+                assert any(p.startswith(("iv/", "iv-codex/", "iv-cc/", "iv-anthropic/")) for p in cfg["patterns"]), (host, tool, cfg)
         for alias, provider in cfg["providers"].items():
             field = {"iv": "default-auth-token", "iv-anthropic": "default-auth-token", "iv-codex": "codex-auth-token", "iv-cc": "cc-auth-token"}[alias]
-            assert provider["auth_field"] == field, (tool, alias, provider)
+            assert provider["auth_field"] == field, (host, tool, alias, provider)
         if tool == "pen":
             assert cfg["providers"]["iv"]["type"] == "openai-completions"
             assert cfg["providers"]["iv-codex"]["type"] == "openai-completions"

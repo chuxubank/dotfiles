@@ -114,7 +114,7 @@ PATH_MODEL_PROFILES=(
   {{ $rule.omp_profile | quote }}
 {{- end }}
 )
-typeset -r PATH_MODEL_PERSONAL_PROFILE={{ joinPath .chezmoi.homeDir ".omp/agent/personal-profile.yml" | quote }}
+typeset -r PATH_MODEL_PROFILE_DIR={{ joinPath .chezmoi.homeDir ".omp/agent" | quote }}
 {{- end }}
 {{- if eq $tool "pi" }}
 PATH_MODEL_COMMAND_FALLBACK=(install remove uninstall update list config auth mcp)
@@ -861,8 +861,8 @@ path_model_omp_profile() {
       best_len=${#prefix}
     fi
   done
-  if [[ $profile == personal ]]; then
-    export PI_CONFIG_FILES=${PI_CONFIG_FILES:+$PI_CONFIG_FILES:}$PATH_MODEL_PERSONAL_PROFILE
+  if [[ -n $profile ]]; then
+    export PI_CONFIG_FILES=${PI_CONFIG_FILES:+$PI_CONFIG_FILES:}$PATH_MODEL_PROFILE_DIR/$profile-profile.yml
   fi
 }
 {{- end }}

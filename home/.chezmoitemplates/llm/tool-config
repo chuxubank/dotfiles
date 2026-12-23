@@ -15,6 +15,7 @@
          cycle_order — role names for the model switcher (if set)
          enabled_models — model patterns for the selection pool (if set)
          path_models — withPathModels only: supported directory references mapped to resolved ids
+         default_aliases — alias -> true for automatic default selection
          providers   — map of alias -> resolved provider:
            name      — provider key in llm.providers
            base_url  — string
@@ -142,7 +143,7 @@
 
 {{- /* Resolve each provider reference */ -}}
 {{- $ctx := . -}}
-{{- $host := includeTemplate "when/inputs" . | fromJson -}}
+{{- $host := includeTemplate "when/inputs" $ctx | fromJson -}}
 {{- $localResolved := dict -}}
 {{- $hasLocalBackend := false -}}
 {{- range $_, $ref := $refs -}}
@@ -270,6 +271,7 @@
 
   {{- $resolved := dict
     "name"     $provName
+    "provider_name" (default $provName (index $prov "name"))
     "display_name" $displayName
     "type"     $type
     "base_url" $baseURL
@@ -450,7 +452,14 @@
        modelLists only loads caches for aliases actually tested by pick-model,
        and only runs floor checks on candidate ids. No HTTP. */ -}}
 {{- $aliasSet := dict -}}
-{{- range $alias, $_ := $providers -}}{{- $_ := set $aliasSet $alias true -}}{{- end -}}
+{{- $defaultAliases := dict -}}
+{{- range $alias, $provider := $providers -}}
+  {{- $_ := set $aliasSet $alias true -}}
+  {{- if not (and (eq $.host_env "personal") (ne $profile "iv") (eq $provider.name "iv")) -}}
+    {{- $_ := set $defaultAliases $alias true -}}
+  {{- end -}}
+{{- end -}}
+{{- $_ := set $result "default_aliases" $defaultAliases -}}
 {{- $withPaths := default false (index . "withPathModels") -}}
 {{- $efforts := dict "none" true "minimal" true "low" true "medium" true "high" true "xhigh" true "max" true "thinking" true -}}
 {{- $allCandidates := list -}}
@@ -604,11 +613,11 @@
 {{- if hasKey $toolCfg "model" -}}
   {{- $model := $toolCfg.model -}}
   {{- if eq (kindOf $toolCfg.model) "slice" -}}
-    {{- $model = includeTemplate "llm/pick-model" (dict "models" (index $resolvedSlices "model") "providers" $aliasSet "catalogs" $modelLists "strict" (and (has $tool (list "copilot" "agy-api" "grok-api" "codex-api")) $withPaths)) -}}
+    {{- $model = includeTemplate "llm/pick-model" (dict "models" (index $resolvedSlices "model") "providers" $defaultAliases "catalogs" $modelLists "strict" (or (eq $profile "iv") (and (has $tool (list "copilot" "agy-api" "grok-api" "codex-api")) $withPaths))) -}}
   {{- else -}}
     {{- $model = includeTemplate "llm/resolve-model-alias" (dict "model" $model "aliases" $modelAliases) -}}
   {{- end -}}
-  {{- $selection := includeTemplate "llm/split-model" (dict "model" $model "providers" $aliasSet) | fromJson -}}
+  {{- $selection := includeTemplate "llm/split-model" (dict "model" $model "providers" $defaultAliases) | fromJson -}}
   {{- $_ := set $result "model" $model -}}
   {{- $_ := set $result "model_provider" $selection.provider -}}
   {{- $_ := set $result "model_id" $selection.model -}}
@@ -617,11 +626,11 @@
 {{- if hasKey $toolCfg "small_model" -}}
   {{- $smallModel := $toolCfg.small_model -}}
   {{- if eq (kindOf $toolCfg.small_model) "slice" -}}
-    {{- $smallModel = includeTemplate "llm/pick-model" (dict "models" (index $resolvedSlices "small_model") "providers" $aliasSet "catalogs" $modelLists) -}}
+    {{- $smallModel = includeTemplate "llm/pick-model" (dict "models" (index $resolvedSlices "small_model") "providers" $defaultAliases "catalogs" $modelLists "strict" (eq $profile "iv")) -}}
   {{- else -}}
     {{- $smallModel = includeTemplate "llm/resolve-model-alias" (dict "model" $smallModel "aliases" $modelAliases) -}}
   {{- end -}}
-  {{- $selection := includeTemplate "llm/split-model" (dict "model" $smallModel "providers" $aliasSet) | fromJson -}}
+  {{- $selection := includeTemplate "llm/split-model" (dict "model" $smallModel "providers" $defaultAliases) | fromJson -}}
   {{- $_ := set $result "small_model" $smallModel -}}
   {{- $_ := set $result "small_model_provider" $selection.provider -}}
   {{- $_ := set $result "small_model_id" $selection.model -}}
@@ -634,7 +643,7 @@
   {{- range $role, $spec := $toolCfg.default_models -}}
     {{- $picked := $spec -}}
     {{- if eq (kindOf $spec) "slice" -}}
-      {{- $picked = includeTemplate "llm/pick-model" (dict "models" (index $roleCandidates $role) "providers" $aliasSet "catalogs" $modelLists) -}}
+      {{- $picked = includeTemplate "llm/pick-model" (dict "models" (index $roleCandidates $role) "providers" $defaultAliases "catalogs" $modelLists "strict" (eq $profile "iv")) -}}
     {{- else -}}
       {{- $picked = includeTemplate "llm/resolve-model-alias" (dict "model" $picked "aliases" $modelAliases) -}}
     {{- end -}}

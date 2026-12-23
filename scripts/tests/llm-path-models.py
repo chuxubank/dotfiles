@@ -164,7 +164,8 @@ show --model explicit/model
 ''',
 ).splitlines()
 assert profile_selection[0].endswith("/.omp/agent/personal-profile.yml"), profile_selection
-assert profile_selection[1:3] == ["none", "none"], profile_selection
+assert profile_selection[1] == "none", profile_selection
+assert profile_selection[2].endswith("/.omp/agent/iv-profile.yml"), profile_selection
 assert profile_selection[3] == profile_selection[0], profile_selection
 chosen = zsh_eval(
     pi,
