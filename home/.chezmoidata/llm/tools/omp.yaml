@@ -25,7 +25,7 @@ llm:
           - magpie/cursor/${muse.ember}@300k
         smol:
           - iv-codex/${gpt.luna}:medium
-          - magpie/cursor/composer-2.5
+          - magpie/cursor/${composer}
         tiny:
           - mlx/LiquidAI/LFM3-1.7B-MLX-4bit
           - iv/${qwen}

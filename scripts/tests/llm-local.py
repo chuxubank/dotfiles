@@ -403,6 +403,25 @@ omp_personal_no_llm = eval_template(
 assert "mlx" not in omp_personal_no_llm["providers"]
 assert omp_personal_no_llm["default_models"]["tiny"].startswith("magpie/")
 
+# Local backend model IDs containing cloud-family stems must bypass llm/floor-models verbatim.
+omp_qwen_local = eval_template(
+    '{{ includeTemplate "llm/tool-config" (merge (dict "tool" "omp") $ctx) }}',
+    local={
+        "backends": {
+            "rapid-mlx": {
+                "when": {"enabled": {"roles": ["llm"]}},
+                "models": ["mlx-community/qwen3.5-9b-4bit"],
+                "serve": {"model": "mlx-community/qwen3.5-9b-4bit", "port": 8000},
+            },
+            "mlx-lm": {"when": {"enabled": {"roles": ["llm"]}}, "models": []},
+            "mlx-vlm": {"when": {"enabled": {"roles": ["llm"]}}, "models": []},
+            "llama-cpp": {"when": {"enabled": {"roles": ["llm"]}}, "models": []},
+            "ollama": {"when": {"enabled": {"roles": ["llm"]}}, "models": []},
+        }
+    },
+)
+assert "mlx/mlx-community/qwen3.5-9b-4bit" in omp_qwen_local["enabled_models"], omp_qwen_local["enabled_models"]
+
 # Pi: mlx provider, enabledModels, and session_title_model.
 pi_settings_tmpl = (root / "home/dot_pi/private_agent/modify_settings.json").read_text()
 pi_prefix_llm = (
@@ -471,6 +490,18 @@ handy_null_prefix = (
 )
 handy_filled = json.loads(render(root, handy_tmpl, prefix=handy_null_prefix, env={"CI": "true"}))
 assert handy_filled["settings"]["post_process_selected_prompt_id"] == "only_prompt"
+
+# Handy handles null post_process_providers without crashing.
+handy_null_providers = json.dumps({"settings": {"post_process_providers": None}})
+handy_null_prov_prefix = (
+    '{{- $_ := set .chezmoi "stdin" ' + json.dumps(handy_null_providers) + " -}}"
+    '{{- $_ := set . "host_env" "personal" -}}'
+    '{{- $_ := set . "roles" (list "llm") -}}'
+    '{{- $_ := set .chezmoi "os" "darwin" -}}'
+    '{{- $_ := set .chezmoi "arch" "arm64" -}}'
+)
+handy_prov_filled = json.loads(render(root, handy_tmpl, prefix=handy_null_prov_prefix, env={"CI": "true"}))
+assert any(p["id"] == "custom" for p in handy_prov_filled["settings"]["post_process_providers"])
 
 # Handy on non-llm host with CI=true (no pass secret) skips cleanly without writing mlx.
 assert render(root, handy_tmpl, prefix=pi_prefix_work, env={"CI": "true"}) == ""
@@ -567,5 +598,40 @@ with tempfile.TemporaryDirectory() as tmp2:
     )
     assert r_gw_fb.returncode == 0, r_gw_fb.stderr
     assert r_gw_fb.stdout.startswith("Scripted auto-commit on change (")
+
+    # Sanitization: unclosed <think>, preamble around fence, quoted Subject prefix, non-UTF-8 diff.
+    pi_mock.write_text(
+        "#!/bin/sh\n"
+        'if [ "${MOCK_CASE:-}" = "unclosed" ]; then\n'
+        "  printf 'Here is the commit:\\n```text\\nSubject: \"docs: update\"\\n```\\n<think>cut off'\n"
+        "  exit 0\n"
+        "fi\n"
+        'echo "feat: handle binary diff"\n'
+    )
+    r_san = subprocess.run(
+        [sys.executable, str(helper)],
+        cwd=repo,
+        env={"HOME": str(tdir), "PATH": f"{tdir}:/usr/bin:/bin:/opt/homebrew/bin", "MOCK_CASE": "unclosed"},
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert r_san.returncode == 0, r_san.stderr
+    assert r_san.stdout.strip() == "docs: update", repr(r_san.stdout)
+
+    # Non-UTF-8 diff must not crash gitwatch mode.
+    raw_file = repo / "raw.bin"
+    raw_file.write_bytes(b"hello\xff\xfe\n")
+    subprocess.run(["git", "add", "raw.bin"], cwd=repo, check=True)
+    r_utf8 = subprocess.run(
+        [sys.executable, str(helper)],
+        cwd=repo,
+        env={"HOME": str(tdir), "PATH": f"{tdir}:/usr/bin:/bin:/opt/homebrew/bin"},
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert r_utf8.returncode == 0, r_utf8.stderr
+    assert r_utf8.stdout.strip() == "feat: handle binary diff", repr(r_utf8.stdout)
 
 print("ok llm-local: backend gating, serve resolution, consumers, and HF/Ollama sync")

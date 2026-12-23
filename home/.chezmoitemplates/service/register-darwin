@@ -23,7 +23,23 @@ brew services restart {{ .tool }} --file=/dev/stdin <<'PLIST'
 {{- else -}}
 {{- $plist := includeTemplate "service/plist-darwin" (merge (dict "label" $label "stdout" $stdout "stderr" $stderr) .) -}}
 {{- $launchagentsDir := joinPath .chezmoi.homeDir "Library" "LaunchAgents" -}}
-mkdir -p {{ $launchagentsDir | quote }}
-cat > {{ joinPath $launchagentsDir (printf "%s.plist" $label) | quote }} <<'PLIST'
+{{- $plistPath := joinPath $launchagentsDir (printf "%s.plist" $label) -}}
+{{- $stdoutDir := dir $stdout -}}
+{{- $stderrDir := dir $stderr -}}
+mkdir -p {{ $launchagentsDir | quote }} {{ $stdoutDir | quote }}{{ if ne $stderrDir $stdoutDir }} {{ $stderrDir | quote }}{{ end }}
+cat > {{ $plistPath | quote }} <<'PLIST'
 {{ $plist }}PLIST
+if launchctl print "gui/{{ .chezmoi.uid }}" >/dev/null 2>&1; then
+  {{- if or (dig "runAtLoad" false .) (dig "keepAlive" false .) }}
+  if launchctl print "gui/{{ .chezmoi.uid }}/{{ $label }}" >/dev/null 2>&1; then
+    launchctl bootout "gui/{{ .chezmoi.uid }}/{{ $label }}"
+  fi
+  launchctl bootstrap "gui/{{ .chezmoi.uid }}" {{ $plistPath | quote }}
+  {{- else }}
+  if launchctl print "gui/{{ .chezmoi.uid }}/{{ $label }}" >/dev/null 2>&1; then
+    launchctl bootout "gui/{{ .chezmoi.uid }}/{{ $label }}"
+    launchctl bootstrap "gui/{{ .chezmoi.uid }}" {{ $plistPath | quote }}
+  fi
+  {{- end }}
+fi
 {{- end -}}

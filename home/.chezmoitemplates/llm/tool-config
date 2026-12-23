@@ -533,6 +533,7 @@
 
 {{- if hasKey $toolCfg "enabled_models" }}
   {{- $patterns := $toolCfg.enabled_models -}}
+  {{- $localPatterns := list -}}
   {{- range $alias, $ref := $refs -}}
     {{- $prov := index $llmProviders $ref.provider -}}
     {{- if hasKey $providers $alias -}}
@@ -545,7 +546,7 @@
         {{- $resolvedProv := index $providers $alias -}}
         {{- if eq (kindOf (index $resolvedProv "models")) "slice" -}}
           {{- range $id := $resolvedProv.models -}}
-            {{- $patterns = append $patterns (printf "%s/%s" $alias $id) -}}
+            {{- $localPatterns = append $localPatterns (printf "%s/%s" $alias $id) -}}
           {{- end -}}
         {{- end -}}
       {{- end -}}
@@ -566,12 +567,29 @@
       {{- $enabledModels = append $enabledModels $resolved -}}
     {{- end -}}
   {{- end -}}
+  {{- $localEnabledModels := list -}}
+  {{- range $model := $localPatterns -}}
+    {{- $keep := true -}}
+    {{- $parts := splitList "/" $model -}}
+    {{- if gt (len $parts) 1 -}}
+      {{- $alias := index $parts 0 -}}
+      {{- if or (has $alias (default (list) (index $toolCfg "exclude_providers"))) (and (hasKey $refs $alias) (not (hasKey $providers $alias))) -}}
+        {{- $keep = false -}}
+      {{- end -}}
+    {{- end -}}
+    {{- if $keep -}}
+      {{- $localEnabledModels = append $localEnabledModels $model -}}
+    {{- end -}}
+  {{- end -}}
   {{- $floorSrc := default (list) (index .llm "model_floors") -}}
   {{- if or $floorSrc $modelAliases -}}
     {{- $floors := includeTemplate "llm/picker-floors" (dict "floors" $floorSrc "models" $modelAliases) | fromJson -}}
     {{- if $floors -}}
       {{- $enabledModels = includeTemplate "llm/floor-models" (dict "patterns" $enabledModels "floors" $floors) | fromJson -}}
     {{- end -}}
+  {{- end -}}
+  {{- if gt (len $localEnabledModels) 0 -}}
+    {{- $enabledModels = uniq (concat $enabledModels $localEnabledModels) -}}
   {{- end -}}
   {{- $_ := set $result "enabled_models" $enabledModels -}}
 {{- end }}

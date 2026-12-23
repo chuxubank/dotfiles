@@ -38,7 +38,9 @@ PI_BASE_CMD = [
     "off",
 ]
 THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
+UNCLOSED_THINK_RE = re.compile(r"<think>.*$", re.DOTALL)
 FENCE_RE = re.compile(r"^```[^\n]*\n(.*?)\n?```$", re.DOTALL)
+FENCE_SEARCH_RE = re.compile(r"```[^\n]*\n(.*?)\n?```", re.DOTALL)
 SUBJECT_PREFIX_RE = re.compile(r"^(?:subject|commit message)\s*:\s*", re.IGNORECASE)
 
 
@@ -66,8 +68,9 @@ def build_env():
 
 
 def clean_reply(text):
-    cleaned = THINK_BLOCK_RE.sub("", text or "").strip()
-    match = FENCE_RE.match(cleaned)
+    cleaned = THINK_BLOCK_RE.sub("", text or "")
+    cleaned = UNCLOSED_THINK_RE.sub("", cleaned).strip()
+    match = FENCE_RE.match(cleaned) or FENCE_SEARCH_RE.search(cleaned)
     if match:
         cleaned = match.group(1).strip()
     return cleaned or None
@@ -83,6 +86,8 @@ def run_pi(prompt, *, model=None, system_prompt="", timeout=15):
             input=prompt,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
             env=build_env(),
             check=False,
@@ -104,17 +109,11 @@ def run_stdin_mode():
         if reply:
             sys.stdout.write(reply + "\n")
             return 0
-    try:
-        proc = subprocess.run(
-            [*PI_BASE_CMD, "--system-prompt", ""],
-            input=prompt,
-            text=True,
-            env=build_env(),
-            check=False,
-        )
-    except OSError:
-        return 1
-    return proc.returncode
+    reply = run_pi(prompt, model=None, system_prompt="", timeout=60)
+    if reply:
+        sys.stdout.write(reply + "\n")
+        return 0
+    return 1
 
 
 def git_output(*args):
@@ -123,6 +122,8 @@ def git_output(*args):
             ["git", *args],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=5,
             env=build_env(),
             check=False,
@@ -140,7 +141,7 @@ def gitwatch_fallback():
 def clean_subject(text):
     for line in text.splitlines():
         subject = line.strip().strip("`\"' ")
-        subject = SUBJECT_PREFIX_RE.sub("", subject).strip()
+        subject = SUBJECT_PREFIX_RE.sub("", subject).strip().strip("`\"' ")
         if subject:
             if len(subject) > 72:
                 subject = subject[:72].rstrip()
@@ -149,31 +150,34 @@ def clean_subject(text):
 
 
 def run_gitwatch_mode():
-    model = os.environ.get("LLM_COMMIT_MODEL", LOCAL_MODEL)
-    status = git_output("status", "--short").strip()
-    if not model or not status:
-        sys.stdout.write(gitwatch_fallback() + "\n")
-        return 0
-    diff = git_output("diff", "--no-color", "-U1")
-    cached = git_output("diff", "--cached", "--no-color", "-U1")
-    combined_diff = (diff + "\n" + cached).strip()
-    if len(combined_diff) > 6000:
-        combined_diff = combined_diff[:6000] + "\n... (truncated)"
-    context = f"Changed files:\n{status}"
-    if combined_diff:
-        context += f"\n\nPatch:\n{combined_diff}"
-    reply = run_pi(
-        context,
-        model=model,
-        system_prompt=(
-            "Summarize these repository edits in one short git commit subject "
-            "line (<= 60 chars). Output only the subject line with no quotes, "
-            "markdown, prefixes like 'Subject:', or extra text. Match the "
-            "language of the edited content."
-        ),
-        timeout=15,
-    )
-    subject = clean_subject(reply) if reply else None
+    try:
+        model = os.environ.get("LLM_COMMIT_MODEL", LOCAL_MODEL)
+        status = git_output("status", "--short").strip()
+        if not model or not status:
+            sys.stdout.write(gitwatch_fallback() + "\n")
+            return 0
+        diff = git_output("diff", "--no-color", "-U1")
+        cached = git_output("diff", "--cached", "--no-color", "-U1")
+        combined_diff = (diff + "\n" + cached).strip()
+        if len(combined_diff) > 6000:
+            combined_diff = combined_diff[:6000] + "\n... (truncated)"
+        context = f"Changed files:\n{status}"
+        if combined_diff:
+            context += f"\n\nPatch:\n{combined_diff}"
+        reply = run_pi(
+            context,
+            model=model,
+            system_prompt=(
+                "Summarize these repository edits in one short git commit subject "
+                "line (<= 60 chars). Output only the subject line with no quotes, "
+                "markdown, prefixes like 'Subject:', or extra text. Match the "
+                "language of the edited content."
+            ),
+            timeout=15,
+        )
+        subject = clean_subject(reply) if reply else None
+    except (ValueError, UnicodeError):
+        subject = None
     sys.stdout.write((subject or gitwatch_fallback()) + "\n")
     return 0
 

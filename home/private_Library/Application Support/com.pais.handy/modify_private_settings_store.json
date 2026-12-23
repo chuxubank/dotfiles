@@ -14,7 +14,7 @@
 {{- if not (has $activation (list "toggle" "push_to_talk" "hold_or_toggle")) -}}
   {{- fail (printf "handy: shortcut_activation %q is not toggle, push_to_talk, or hold_or_toggle" $activation) -}}
 {{- end -}}
-{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "handy" "withAuthKey" true) .) | fromJson -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "handy") .) | fromJson -}}
 {{- $providerAlias := "" -}}
 {{- $polishModel := "" -}}
 {{- if eq (kindOf $post) "slice" -}}
@@ -60,7 +60,11 @@
 {{- $key := "" -}}
 {{- $baseURL := "" -}}
 {{- if and $resolved (index $resolved "base_url") -}}
-  {{- $key = trim (default "" (index $resolved "auth_key")) -}}
+  {{- if index $resolved "auth_path" -}}
+    {{- $key = includeTemplate "safe/pass" (merge (dict "path" $resolved.auth_path "field" (default "" (index $resolved "auth_field"))) .) | trim -}}
+  {{- else -}}
+    {{- $key = trim (default "" (index $resolved "auth_key")) -}}
+  {{- end -}}
   {{- $baseURL = index (includeTemplate "llm/model-endpoint" (dict "type" $resolved.type "base_url" $resolved.base_url) | fromJson) "api_base_url" -}}
 {{- end -}}
 {{- if or (eq $key "") (eq $baseURL "") (eq $polishModel "") -}}
@@ -78,7 +82,7 @@
     {{- $currentPromptID = $rawPrompt -}}
     {{- $desiredPromptID = $rawPrompt -}}
   {{- else -}}
-    {{- $prompts := dig "post_process_prompts" (list) $currentSettings -}}
+    {{- $prompts := default (list) (dig "post_process_prompts" (list) $currentSettings) -}}
     {{- $hasDefault := false -}}
     {{- $firstID := "" -}}
     {{- range $p := $prompts -}}
@@ -91,7 +95,7 @@
     {{- end -}}
   {{- end -}}
   {{- $currentURL := "" -}}
-  {{- range $provider := dig "post_process_providers" (list) $currentSettings -}}
+  {{- range $provider := default (list) (dig "post_process_providers" (list) $currentSettings) -}}
     {{- if eq (index $provider "id") "custom" -}}
       {{- $currentURL = index $provider "base_url" -}}
     {{- end -}}
@@ -124,7 +128,7 @@
   ))
 ) | fromJson -}}
 {{- $settings := index $merged "settings" -}}
-{{- $providers := dig "post_process_providers" (list) $settings -}}
+{{- $providers := default (list) (dig "post_process_providers" (list) $settings) -}}
 {{- $found := false -}}
 {{- range $provider := $providers -}}
   {{- if eq (index $provider "id") "custom" -}}

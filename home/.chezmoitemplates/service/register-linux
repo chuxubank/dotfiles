@@ -40,10 +40,9 @@ cat > {{ $unitFile | quote }} <<'SYSTEMD'
 {{ $unit }}SYSTEMD
 systemctl --user daemon-reload
 {{- if and (hasKey . "runAtLoad") .runAtLoad }}
-systemctl --user enable --now {{ $label }}
-{{- else }}
-systemctl --user start {{ $label }}
+systemctl --user enable {{ $label }}
 {{- end }}
+systemctl --user restart {{ $label }}
 else
 echo "systemd user session unavailable; skipping {{ $label }}"
 fi
