@@ -867,8 +867,21 @@ path_model_omp_profile() {
 }
 {{- end }}
 
+{{- if eq $tool "omp" }}
+# Bare `help` must stay argv[0]. Upstream only short-circuits that (cli.ts
+# helpOrVersion); a leading --approval-mode boots MCP, the daemon keeps
+# Pinky mcp tagged with OMP_BASH_SESSION, and the parent session takes
+# another turn.
+path_model_omp_passthrough() {
+  [[ $1 == help ]]
+}
+{{- end }}
+
 path_model_main() {
 {{- if eq $tool "omp" }}
+  if path_model_omp_passthrough "$@"; then
+    exec "$PATH_MODEL_BIN" "$@"
+  fi
   path_model_omp_profile "$@"
 {{- end }}
   path_model_plan "$@"

@@ -729,6 +729,13 @@ def bypass(tool, args):
 
 assert bypass("omp", ["launch"])[:1] == ["--approval-mode=yolo"]
 assert bypass("omp", ["--auto-approve", "launch"]) == ["--auto-approve", "launch"]
+omp_help = zsh_eval(
+    render("omp"),
+    'path_model_omp_passthrough help; print $?\n'
+    'path_model_omp_passthrough --help; print $?\n'
+    'path_model_omp_passthrough launch; print $?\n',
+)
+assert omp_help.splitlines() == ["0", "1", "1"]
 assert bypass("opencode", ["run", "x"]) == ["run", "--auto", "x"]
 assert bypass("opencode", []) == []
 assert bypass("opencode", ["models"]) == ["models"]
