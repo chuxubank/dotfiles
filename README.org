@@ -155,7 +155,7 @@ stay in =omp.yaml=.
 =git llm commit= commits staged changes. =git llm ship= also pushes. With
 nothing staged, the terminal and the OMP and Pi commands ask before staging
 all changes, including untracked files. Non-interactive calls stop there.
-Use =--all= to stage everything without prompting, including unstaged edits
+Use =-a= or =--all= to stage everything without prompting, including unstaged edits
 to partially staged files, or =--staged= to require a nonempty index.
 =--agent= and =--model= override =LLM_COMMIT_AGENT= and =LLM_COMMIT_MODEL=.
 

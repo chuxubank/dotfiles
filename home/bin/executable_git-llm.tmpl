@@ -90,7 +90,7 @@ def parser():
     argp.add_argument("--model", help="selector; flags beat LLM_COMMIT_MODEL")
     argp.add_argument("action", choices=("message", "commit", "ship"))
     scope = argp.add_mutually_exclusive_group()
-    scope.add_argument("--all", action="store_true", help="stage all changes, including untracked files")
+    scope.add_argument("-a", "--all", action="store_true", help="stage all changes, including untracked files")
     scope.add_argument("--staged", action="store_true", help="require staged changes without prompting")
     scope.add_argument("--confirmed-status", help=argparse.SUPPRESS)
     argp.add_argument("--agent-ui", action="store_true", help=argparse.SUPPRESS)
@@ -270,7 +270,7 @@ def prepare_index(args):
                     print("git-llm-confirm " + hashlib.sha256(files.encode()).hexdigest())
                     write_err(files)
                 else:
-                    write_err("Nothing staged. Use --all to include these changes:\n" + files)
+                    write_err("Nothing staged. Use -a or --all to include these changes:\n" + files)
                 return 3
             write_err(files)
             action = "commit and push" if args.action == "ship" else "commit"

@@ -1016,11 +1016,11 @@ with tempfile.TemporaryDirectory() as tmp2:
 
     # --all / --staged: index scope, non-TTY refusal, and agent confirm digest.
     for args, sub in (
-        (["message", "--all"], "llm"),
+        (["message", "-a"], "llm"),
         (["message", "--staged"], "llm"),
         (["commit", "--all", "--staged"], "llm"),
         (["ship", "--staged", "--all"], "llm"),
-        (["--all", "--staged"], "ship"),
+        (["-a", "--staged"], "ship"),
     ):
         result = run(args, subcommand=sub, cwd=empty)
         assert result.returncode == 2, (args, result.returncode, result.stderr)
@@ -1033,7 +1033,7 @@ with tempfile.TemporaryDirectory() as tmp2:
     make_repo()
     before = head()
     for action in ("commit", "ship"):
-        for scope in ([], ["--all"], ["--staged"]):
+        for scope in ([], ["-a"], ["--staged"]):
             result = run([action, *scope], cwd=repo)
             assert result.returncode == 1 and "Nothing staged" in result.stderr
             assert not calls() and head() == before
@@ -1046,7 +1046,7 @@ with tempfile.TemporaryDirectory() as tmp2:
     dirty("inbox.org", "* TODO initial\nDIRTY\n")
     (repo / "extra.org").write_text("EXTRA\n")
     listed = porcelain()
-    hint = "Nothing staged. Use --all to include these changes:\n" + listed
+    hint = "Nothing staged. Use -a or --all to include these changes:\n" + listed
     for action in ("commit", "ship"):
         result = run([action], cwd=repo)
         assert result.returncode == 3, (action, result.returncode, result.stderr)
