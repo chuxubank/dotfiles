@@ -29,6 +29,8 @@ skills:
     - name: openclaw
       owner: openclaw
       dir: .openclaw/skills
+    - name: omp
+      dir: .omp/agent/skills
     - name: opencode
       dir: .config/opencode/skills
     - name: pi
