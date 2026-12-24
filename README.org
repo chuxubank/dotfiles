@@ -152,9 +152,12 @@ deliberately unset, and subagent overrides are in
 [[file:docs/llm/model-roles.md][docs/llm/model-roles.md]]; concrete assignments
 stay in =omp.yaml=.
 
-Stage changes first. =git llm commit= writes a commit from the index;
-=git llm ship= commits and pushes. =--agent= and =--model= on the command line
-beat =LLM_COMMIT_AGENT= and =LLM_COMMIT_MODEL=.
+=git llm commit= commits staged changes. =git llm ship= also pushes. With
+nothing staged, the terminal and the OMP and Pi commands ask before staging
+all changes, including untracked files. Non-interactive calls stop there.
+Use =--all= to stage everything without prompting, including unstaged edits
+to partially staged files, or =--staged= to require a nonempty index.
+=--agent= and =--model= override =LLM_COMMIT_AGENT= and =LLM_COMMIT_MODEL=.
 
 =git ship= (see [[file:home/bin/executable_git-ship][git-ship]] on PATH) is the same
 as =git llm ship=. OMP and Pi also expose =/ship=. In OMP, =/commit= selects this

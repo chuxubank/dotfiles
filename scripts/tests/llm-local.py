@@ -676,6 +676,12 @@ with tempfile.TemporaryDirectory() as tmp2:
     def status():
         return git("status", "--short").stdout
 
+    def porcelain():
+        return subprocess.run(
+            [real_git, "-c", "core.quotePath=false", "status", "--porcelain=v1", "--untracked-files=all"],
+            cwd=repo, capture_output=True, text=True, check=True,
+        ).stdout
+
     def subject():
         return git("log", "-1", "--format=%s").stdout.strip()
 
@@ -1007,6 +1013,177 @@ with tempfile.TemporaryDirectory() as tmp2:
     assert "UNSTAGED_TOKEN" not in remote_inbox
     assert "UNSTAGED_TOKEN" in (repo / "inbox.org").read_text()
     assert git_cmds().count("push") == 1 and "add" not in git_cmds()
+
+    # --all / --staged: index scope, non-TTY refusal, and agent confirm digest.
+    for args, sub in (
+        (["message", "--all"], "llm"),
+        (["message", "--staged"], "llm"),
+        (["commit", "--all", "--staged"], "llm"),
+        (["ship", "--staged", "--all"], "llm"),
+        (["--all", "--staged"], "ship"),
+    ):
+        result = run(args, subcommand=sub, cwd=empty)
+        assert result.returncode == 2, (args, result.returncode, result.stderr)
+        assert result.stdout == ""
+        assert calls() == [], args
+        assert_no_git_writes()
+    assert "staging options require commit or ship" in run(["message", "--all"], cwd=empty).stderr
+    assert "not allowed" in run(["commit", "--all", "--staged"], cwd=empty).stderr
+
+    make_repo()
+    before = head()
+    for action in ("commit", "ship"):
+        for scope in ([], ["--all"], ["--staged"]):
+            result = run([action, *scope], cwd=repo)
+            assert result.returncode == 1 and "Nothing staged" in result.stderr
+            assert not calls() and head() == before
+            assert_no_git_writes()
+
+    stage("gone.org", "gone\n")
+    git("commit", "-q", "-m", "track")
+    before = head()
+    (repo / "gone.org").unlink()
+    dirty("inbox.org", "* TODO initial\nDIRTY\n")
+    (repo / "extra.org").write_text("EXTRA\n")
+    listed = porcelain()
+    hint = "Nothing staged. Use --all to include these changes:\n" + listed
+    for action in ("commit", "ship"):
+        result = run([action], cwd=repo)
+        assert result.returncode == 3, (action, result.returncode, result.stderr)
+        assert result.stdout == "" and result.stderr == hint, result.stderr
+        assert calls() == []
+        assert_no_git_writes()
+        assert head() == before and porcelain() == listed
+    for action in ("commit", "ship"):
+        result = run([action, "--staged"], cwd=repo)
+        assert result.returncode == 1, (action, result.returncode, result.stderr)
+        assert result.stdout == ""
+        assert result.stderr == "Nothing staged. Stage changes before committing.\n"
+        assert calls() == []
+        assert_no_git_writes()
+        assert head() == before and porcelain() == listed
+
+    stage("staged.org", "STAGED_TOKEN\n")
+    result = run(
+        ["commit", "--staged", "--agent", "pi", "--model", "pin/model"],
+        cwd=repo, reply="feat: staged only",
+    )
+    assert result.returncode == 0, result.stderr
+    assert_model(calls()[0], "pi", "pin/model")
+    assert subject() == "feat: staged only"
+    assert git("show", "HEAD:staged.org").stdout == "STAGED_TOKEN\n"
+    assert git("show", "HEAD:inbox.org").stdout == "* TODO initial\n"
+    assert "gone.org" in git("ls-tree", "-r", "--name-only", "HEAD").stdout.splitlines()
+    assert "extra.org" not in git("ls-tree", "-r", "--name-only", "HEAD").stdout
+    assert "DIRTY" in (repo / "inbox.org").read_text() and not (repo / "gone.org").exists()
+    assert "STAGED_TOKEN" in calls()[0]["stdin"] and "DIRTY" not in calls()[0]["stdin"]
+    assert "EXTRA" not in calls()[0]["stdin"]
+    assert "add" not in git_cmds() and "push" not in git_cmds()
+    stage("more.org", "MORE\n")
+    staged_head = head()
+    result = run(["ship", "--staged", "--model", "pin/model"], cwd=repo)
+    assert result.returncode == 0, result.stderr
+    assert calls()[0]["bin"] == "omp" and selected_model(calls()[0]) == "pin/model"
+    assert "--push" in calls()[0]["argv"] and "--no-changelog" in calls()[0]["argv"]
+    assert head() == staged_head and git("diff", "--cached", "--name-only").stdout == "more.org\n"
+    assert "add" not in git_cmds() and "push" not in git_cmds()
+    assert "DIRTY" in (repo / "inbox.org").read_text() and not (repo / "gone.org").exists()
+    assert (repo / "extra.org").read_text() == "EXTRA\n"
+
+    def mixed_worktree():
+        make_repo()
+        stage("gone.org", "gone\n")
+        git("commit", "-q", "-m", "base")
+        stage("staged.org", "STAGED_TOKEN\n")
+        stage("both.org", "BOTH_STAGED\n")
+        dirty("both.org", "BOTH_WORKTREE\n")
+        dirty("inbox.org", "* TODO initial\nMODIFIED_TOKEN\n")
+        (repo / "gone.org").unlink()
+        (repo / "new.org").write_text("UNTRACKED_TOKEN\n")
+
+    mixed_worktree()
+    before = head()
+    result = run(["commit", "--all", "--model", "pin/model"], cwd=repo)
+    assert result.returncode == 0, result.stderr
+    assert len(calls()) == 1
+    assert calls()[0]["bin"] == "omp" and selected_model(calls()[0]) == "pin/model"
+    assert "--no-changelog" in calls()[0]["argv"] and "--push" not in calls()[0]["argv"]
+    assert head() == before
+    assert "commit" not in git_cmds() and "push" not in git_cmds() and "add" in git_cmds()
+    assert git("show", ":staged.org").stdout == "STAGED_TOKEN\n"
+    assert git("show", ":both.org").stdout == "BOTH_WORKTREE\n"
+    assert git("show", ":inbox.org").stdout == "* TODO initial\nMODIFIED_TOKEN\n"
+    assert git("show", ":new.org").stdout == "UNTRACKED_TOKEN\n"
+    assert "D\tgone.org" in git("diff", "--cached", "--name-status").stdout
+    assert "MODIFIED_TOKEN" not in git("show", "HEAD:inbox.org").stdout
+    assert "gone.org" in git("ls-tree", "-r", "--name-only", "HEAD").stdout.splitlines()
+    assert git("diff").stdout == ""
+    assert git("ls-files", "--others", "--exclude-standard").stdout == ""
+
+    mixed_worktree()
+    bare = tdir / "all.git"
+    subprocess.run([real_git, "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+    subprocess.run([real_git, "remote", "add", "origin", str(bare)], cwd=repo, check=True)
+    subprocess.run([real_git, "push", "-q", "-u", "origin", "HEAD"], cwd=repo, check=True)
+    result = run(
+        ["ship", "--all", "--agent", "pi", "--model", "pin/model"],
+        cwd=repo, reply="feat: all",
+    )
+    assert result.returncode == 0, result.stderr
+    assert len(calls()) == 1
+    assert_model(calls()[0], "pi", "pin/model")
+    assert subject() == "feat: all"
+    staged_patch = calls()[0]["stdin"]
+    assert "STAGED_TOKEN" in staged_patch and "MODIFIED_TOKEN" in staged_patch
+    assert "UNTRACKED_TOKEN" in staged_patch and "BOTH_WORKTREE" in staged_patch
+    assert "BOTH_STAGED" not in staged_patch and "gone.org" in staged_patch
+    cmds = git_cmds()
+    assert cmds.index("add") < cmds.index("commit") < cmds.index("push")
+    assert cmds.count("push") == 1
+    remote_names = subprocess.run(
+        [real_git, "--git-dir", str(bare), "ls-tree", "-r", "--name-only", "HEAD"],
+        capture_output=True, text=True, check=True,
+    ).stdout.splitlines()
+    assert "gone.org" not in remote_names
+    for path, content in {
+        "staged.org": "STAGED_TOKEN\n",
+        "both.org": "BOTH_WORKTREE\n",
+        "inbox.org": "* TODO initial\nMODIFIED_TOKEN\n",
+        "new.org": "UNTRACKED_TOKEN\n",
+    }.items():
+        shown = subprocess.run(
+            [real_git, "--git-dir", str(bare), "show", f"HEAD:{path}"],
+            capture_output=True, text=True, check=True,
+        ).stdout
+        assert shown == content, path
+    assert subprocess.run(
+        [real_git, "--git-dir", str(bare), "log", "-1", "--format=%s"],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip() == "feat: all"
+
+    make_repo()
+    dirty("inbox.org", "* TODO initial\nDIRTY\n")
+    (repo / "extra.org").write_text("EXTRA\n")
+    listed = porcelain()
+    before = head()
+    result = run(["ship", "--agent-ui"], cwd=repo)
+    assert result.returncode == 3, (result.returncode, result.stderr)
+    marker, digest = result.stdout.split()
+    assert marker == "git-llm-confirm"
+    assert result.stderr == listed
+    assert calls() == []
+    assert_no_git_writes()
+    assert head() == before and git("diff", "--cached", "--name-only").stdout == ""
+    (repo / "later.org").write_text("LATER\n")
+    result = run(["ship", "--confirmed-status", digest], cwd=repo)
+    assert result.returncode == 1, (result.returncode, result.stderr)
+    assert result.stdout == ""
+    assert result.stderr == "The file list changed. Review it again before staging.\n"
+    assert calls() == []
+    assert "add" not in git_cmds() and "commit" not in git_cmds() and "push" not in git_cmds()
+    assert head() == before and git("diff", "--cached", "--name-only").stdout == ""
+    assert "later.org" not in git("ls-files").stdout
+    assert (repo / "later.org").read_text() == "LATER\n"
 
     # Host without a local model: Pi gets no selector; omp message stays @tiny.
     helper.write_text(commit_src_work)

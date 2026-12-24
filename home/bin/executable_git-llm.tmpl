@@ -9,6 +9,7 @@
 
 import argparse
 import datetime
+import hashlib
 import os
 import re
 import subprocess
@@ -88,11 +89,18 @@ def parser():
     argp.add_argument("--agent", choices=("omp", "pi"))
     argp.add_argument("--model", help="selector; flags beat LLM_COMMIT_MODEL")
     argp.add_argument("action", choices=("message", "commit", "ship"))
+    scope = argp.add_mutually_exclusive_group()
+    scope.add_argument("--all", action="store_true", help="stage all changes, including untracked files")
+    scope.add_argument("--staged", action="store_true", help="require staged changes without prompting")
+    scope.add_argument("--confirmed-status", help=argparse.SUPPRESS)
+    argp.add_argument("--agent-ui", action="store_true", help=argparse.SUPPRESS)
     argp.add_argument("--stdin", action="store_true", help="read the Worktrunk prompt from stdin")
     return argp
 
 
 def resolve(argp, args):
+    if args.action == "message" and (args.all or args.staged or args.confirmed_status is not None):
+        argp.error("staging options require commit or ship")
     if args.stdin and args.action != "message":
         argp.error("--stdin is only valid with message")
     agent = (args.agent or os.environ.get("LLM_COMMIT_AGENT", "")).strip() or "omp"
@@ -223,25 +231,73 @@ def run_stdin(agent, model, pinned):
     return 0
 
 
-def require_staged():
-    # An empty index makes omp commit stage the whole tree.
+def staged_diff():
     proc = run_cmd(["git", "diff", "--cached", "--quiet", "--"])
     if proc is None:
         write_err("git diff --cached failed")
         return 128
-    if proc.returncode == 0:
-        write_err("Nothing staged. Stage changes before committing.")
+    if proc.returncode not in (0, 1):
+        write_err(proc.stderr or "git diff --cached failed")
+    return proc.returncode
+
+
+def prepare_index(args):
+    if not args.all and args.confirmed_status is None:
+        code = staged_diff()
+        if code != 0:
+            return 0 if code == 1 else code
+        if args.staged:
+            write_err("Nothing staged. Stage changes before committing.")
+            return 1
+
+    status = ["git", "-c", "core.quotePath=false", "status", "--porcelain=v1", "--untracked-files=all"]
+    result = run_cmd(status)
+    if result is None or result.returncode:
+        write_err(result.stderr if result else "git status failed")
+        return 128
+    files = result.stdout
+    if not files:
+        write_err("Nothing staged. No changes to add.")
         return 1
-    if proc.returncode != 1:
-        write_err(proc.stderr or proc.stdout or "git diff --cached failed")
-        return proc.returncode
-    return 0
+    if any(line[:2] in {"DD", "AU", "UD", "UA", "DU", "AA", "UU"} for line in files.splitlines()):
+        write_err("Resolve conflicts before staging changes.")
+        return 1
+    if not args.all:
+        # The slash commands confirm in their own UI and return the file-list digest.
+        if args.confirmed_status is None:
+            if args.agent_ui or not sys.stdin.isatty():
+                if args.agent_ui:
+                    print("git-llm-confirm " + hashlib.sha256(files.encode()).hexdigest())
+                    write_err(files)
+                else:
+                    write_err("Nothing staged. Use --all to include these changes:\n" + files)
+                return 3
+            write_err(files)
+            action = "commit and push" if args.action == "ship" else "commit"
+            print(f"Stage all listed changes and {action}? [y/N] ", end="", file=sys.stderr, flush=True)
+            if sys.stdin.readline().strip().lower() not in ("y", "yes"):
+                write_err("Cancelled.")
+                return 1
+            current = run_cmd(status)
+            unchanged = current and not current.returncode and current.stdout == files
+        else:
+            unchanged = args.confirmed_status == hashlib.sha256(files.encode()).hexdigest()
+        if not unchanged:
+            write_err("The file list changed. Review it again before staging.")
+            return 1
+
+    code = run_exit(["git", "add", "-A"])
+    if code:
+        return code
+    # OMP auto-stages on an empty index, including after a no-op git add.
+    code = staged_diff()
+    if code == 0:
+        write_err("Nothing staged. No changes to commit.")
+        return 1
+    return 0 if code == 1 else code
 
 
 def run_omp(model, push):
-    code = require_staged()
-    if code:
-        return code
     cmd = ["omp", "commit"]
     if model:
         cmd.extend(["--model", model])
@@ -278,6 +334,9 @@ def main():
         if args.stdin:
             return run_stdin(agent, model, pinned)
         return run_gitwatch(agent, model)
+    code = prepare_index(args)
+    if code:
+        return code
     if agent == "omp":
         return run_omp(model, args.action == "ship")
     return run_pi(model, args.action == "ship")
