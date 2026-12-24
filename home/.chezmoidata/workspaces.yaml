@@ -27,7 +27,7 @@
 # Workspace focus selects the one workspace after apply. Pane or tab focus
 # selects inside that workspace. A single pane needs no focus.
 pane_launch: &pane_launch
-  kind: pi
+  kind: omp
 
 workspace_conditions:
   personal_only: &personal_only
