@@ -3,9 +3,12 @@
 
 import ast
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 from pathlib import Path
 
 from _testlib import context_overlay, render
@@ -378,7 +381,7 @@ with tempfile.TemporaryDirectory() as tmp:
     res = run_py(ollama_script, {"PATH": "/usr/bin:/bin"})
     assert res.returncode == 1
 
-# 6. Consumer integrations: omp, pi, gptel, handy, gitwatch, and llm-commit-msg.
+# 6. Consumer integrations: omp, pi, gptel, handy, gitwatch, and git llm.
 omp_llm = eval_template('{{ includeTemplate "llm/tool-config" (merge (dict "tool" "omp") $ctx) }}')
 assert "mlx" in omp_llm["providers"]
 assert omp_llm["providers"]["mlx"]["models"] == ["LiquidAI/LFM3-1.7B-MLX-4bit"]
@@ -506,132 +509,523 @@ assert any(p["id"] == "custom" for p in handy_prov_filled["settings"]["post_proc
 # Handy on non-llm host with CI=true (no pass secret) skips cleanly without writing mlx.
 assert render(root, handy_tmpl, prefix=pi_prefix_work, env={"CI": "true"}) == ""
 
-# llm-commit-msg: test both --stdin (Worktrunk) and gitwatch modes via mock pi & fallbacks.
-commit_tmpl = (root / "home/bin/executable_llm-commit-msg.tmpl").read_text()
+# Exercise Worktrunk message --stdin and gitwatch message without contacting providers.
+commit_tmpl = (root / "home/bin/executable_git-llm.tmpl").read_text()
 commit_src_llm = render_script(commit_tmpl)
 commit_src_work = render_script(commit_tmpl, roles=("work",))
 ast.parse(commit_src_llm)
 ast.parse(commit_src_work)
-assert 'LOCAL_MODEL = "mlx/LiquidAI/LFM3-1.7B-MLX-4bit"' in commit_src_llm
-assert 'LOCAL_MODEL = ""' in commit_src_work
+local_model = "mlx/LiquidAI/LFM3-1.7B-MLX-4bit"
 
 with tempfile.TemporaryDirectory() as tmp2:
     tdir = Path(tmp2)
-    helper = tdir / "llm-commit-msg"
+    helper = tdir / "git-llm"
     helper.write_text(commit_src_llm)
     helper.chmod(0o755)
-
-    # Mock pi: handles both --model mlx/... and default fallback without --model.
-    pi_mock = tdir / "pi"
-    pi_mock.write_text(
-        "#!/bin/sh\n"
-        "has_local=0\n"
-        'for arg in "$@"; do\n'
-        '  if [ "$arg" = "mlx/LiquidAI/LFM3-1.7B-MLX-4bit" ]; then has_local=1; fi\n'
-        "done\n"
-        'if [ "$has_local" = 1 ]; then\n'
-        '  [ "${MOCK_LOCAL_FAIL:-0}" = 0 ] || exit 1\n'
-        "  printf '<think>plan</think>\\n```text\\nSubject: docs(org): update daily notes\\n```\\n'\n"
-        "  exit 0\n"
-        "fi\n"
-        'echo "fallback-pi-commit"\n'
-    )
-    pi_mock.chmod(0o755)
-
-    # --stdin mode prefers pi --model mlx/... and strips <think> + code fences.
-    r_stdin = subprocess.run(
-        [sys.executable, str(helper), "--stdin"],
-        input="Write a commit message for diff",
-        env={"HOME": str(tdir), "PATH": f"{tdir}:/usr/bin:/bin"},
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    assert r_stdin.returncode == 0, r_stdin.stderr
-    assert "docs(org): update daily notes" in r_stdin.stdout
-    assert "<think>" not in r_stdin.stdout
-    assert "```" not in r_stdin.stdout
-
-    # --stdin mode falls back to default pi -p when local model fails.
-    r_fb = subprocess.run(
-        [sys.executable, str(helper), "--stdin"],
-        input="Write a commit message for diff",
-        env={"HOME": str(tdir), "PATH": f"{tdir}:/usr/bin:/bin", "MOCK_LOCAL_FAIL": "1"},
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    assert r_fb.returncode == 0, r_fb.stderr
-    assert r_fb.stdout.strip() == "fallback-pi-commit"
-
-    # gitwatch mode generates a single clean subject line via pi --model mlx/...
+    call_log = tdir / "calls.jsonl"
+    git_log = tdir / "git.jsonl"
+    real_git = shutil.which("git")
+    assert real_git
     repo = tdir / "org"
-    repo.mkdir()
-    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
-    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=repo, check=True)
-    subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True)
-    note = repo / "inbox.org"
-    note.write_text("* TODO initial\n")
-    subprocess.run(["git", "add", "inbox.org"], cwd=repo, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True)
-    note.write_text("* TODO initial\n* TODO buy milk\n")
+    writes = {
+        "add", "commit", "push", "reset", "checkout", "switch", "restore",
+        "clean", "stash", "merge", "rebase", "mv", "rm", "am", "cherry-pick", "revert",
+    }
 
-    r_gw = subprocess.run(
-        [sys.executable, str(helper)],
-        cwd=repo,
-        env={"HOME": str(tdir), "PATH": f"{tdir}:/usr/bin:/bin:/opt/homebrew/bin"},
+    agent_mock = tdir / "agent-mock"
+    agent_mock.write_text(textwrap.dedent(r'''
+        #!/usr/bin/env python3
+        import json
+        import os
+        import sys
+
+        stdin = sys.stdin.read()
+        args = sys.argv[1:]
+        log_path = os.environ["CALL_LOG"]
+        previous = 0
+        if os.path.exists(log_path):
+            with open(log_path, encoding="utf-8") as handle:
+                previous = sum(1 for line in handle if line.strip())
+        record = {"bin": os.path.basename(sys.argv[0]), "argv": args, "stdin": stdin}
+        with open(log_path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record) + "\n")
+        if args and args[0] == "commit":
+            raise SystemExit(int(os.environ.get("MOCK_CODE", "0")))
+        expect = os.environ.get("EXPECT_STDIN", "")
+        if expect and expect not in stdin:
+            sys.stderr.write("stdin missing expected text\n")
+            raise SystemExit(3)
+        code = os.environ.get("MOCK_CODE", "")
+        if code:
+            sys.stderr.write("mock failed\n")
+            raise SystemExit(int(code))
+        fail_first = int(os.environ.get("MOCK_FAIL_FIRST", "0"))
+        if previous < fail_first:
+            sys.stderr.write("mock failed\n")
+            raise SystemExit(1)
+        if os.environ.get("MOCK_FAIL") == "1":
+            sys.stderr.write("mock failed\n")
+            raise SystemExit(1)
+        case = os.environ.get("MOCK_CASE", "")
+        if case == "fenced":
+            sys.stdout.write("<think>plan</think>\n```text\nSubject: docs(org): update daily notes\n```\n")
+        elif case == "unclosed":
+            sys.stdout.write("Here is the commit:\n```text\nSubject: \"docs: update\"\n```\n<think>cut off")
+        elif case == "long":
+            sys.stdout.write("x" * 90 + "\n")
+        elif case == "body":
+            sys.stdout.write("feat: title\n\nbody line\n")
+        elif case == "subject":
+            sys.stdout.write("Subject: docs(org): update daily notes\nextra text\n")
+        else:
+            sys.stdout.write(os.environ.get("MOCK_REPLY", "docs(org): update daily notes"))
+    ''').lstrip("\n"))
+    agent_mock.chmod(0o755)
+    (tdir / "omp").symlink_to(agent_mock)
+    (tdir / "pi").symlink_to(agent_mock)
+    git_wrap = tdir / "git"
+    git_wrap.write_text(textwrap.dedent(r'''
+        #!/usr/bin/env python3
+        import json
+        import os
+        import sys
+
+        with open(os.environ["GIT_LOG"], "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(sys.argv[1:]) + "\n")
+        real = os.environ["REAL_GIT"]
+        os.execv(real, [real, *sys.argv[1:]])
+    ''').lstrip("\n"))
+    git_wrap.chmod(0o755)
+
+    def load_jsonl(path):
+        if not path.exists() or not path.read_text():
+            return []
+        return [json.loads(line) for line in path.read_text().splitlines() if line]
+
+    def calls():
+        return load_jsonl(call_log)
+
+    def git_argv():
+        return load_jsonl(git_log)
+
+    def git_cmds():
+        return [item[0] for item in git_argv() if item]
+
+    def assert_no_git_writes():
+        found = set(git_cmds()) & writes
+        assert not found, git_argv()
+
+    def selected_model(call):
+        argv = call["argv"]
+        if "--model" not in argv:
+            return None
+        return argv[argv.index("--model") + 1]
+
+    def assert_model(call, agent, model):
+        assert call["bin"] == agent, call
+        assert selected_model(call) == model
+        if agent == "pi" and model is None:
+            joined = " ".join(call["argv"])
+            assert "@tiny" not in joined and "@smol" not in joined
+
+    def run(args, *, subcommand="llm", cwd=None, input=None, env_agent=None, env_model=None, fail=False, fail_first=0, case="", expect="", reply=None, mock_code=None, extra=None):
+        env = {
+            "HOME": str(tdir),
+            "PATH": f"{tdir}{os.pathsep}{os.environ.get('PATH', '/usr/bin:/bin')}",
+            "GIT_EXEC_PATH": str(tdir),
+            "CALL_LOG": str(call_log),
+            "GIT_LOG": str(git_log),
+            "REAL_GIT": real_git,
+        }
+        if env_agent is not None:
+            env["LLM_COMMIT_AGENT"] = env_agent
+        if env_model is not None:
+            env["LLM_COMMIT_MODEL"] = env_model
+        if fail:
+            env["MOCK_FAIL"] = "1"
+        if fail_first:
+            env["MOCK_FAIL_FIRST"] = str(fail_first)
+        if case:
+            env["MOCK_CASE"] = case
+        if expect:
+            env["EXPECT_STDIN"] = expect
+        if reply is not None:
+            env["MOCK_REPLY"] = reply
+        if mock_code is not None:
+            env["MOCK_CODE"] = str(mock_code)
+        if extra:
+            env.update(extra)
+        call_log.write_text("")
+        git_log.write_text("")
+        return subprocess.run(
+            ["git", subcommand, *args],
+            cwd=cwd,
+            input="" if input is None else input,
+            env=env,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
+    def git(*args, cwd=None):
+        return subprocess.run([real_git, *args], cwd=cwd or repo, capture_output=True, text=True, check=True)
+
+    def head():
+        return git("rev-parse", "HEAD").stdout.strip()
+
+    def status():
+        return git("status", "--short").stdout
+
+    def subject():
+        return git("log", "-1", "--format=%s").stdout.strip()
+
+    def make_repo():
+        if repo.exists():
+            shutil.rmtree(repo)
+        repo.mkdir()
+        subprocess.run([real_git, "init", "-q", "-b", "main"], cwd=repo, check=True)
+        git("config", "user.email", "test@example.com")
+        git("config", "user.name", "Test")
+        git("config", "commit.gpgsign", "false")
+        git("config", "core.hooksPath", str(repo / ".git/hooks"))
+        (repo / "inbox.org").write_text("* TODO initial\n")
+        git("add", "inbox.org")
+        git("commit", "-q", "-m", "init")
+
+    def stage(name, content):
+        (repo / name).write_text(content)
+        git("add", name)
+
+    def dirty(name, content):
+        (repo / name).write_text(content)
+
+    # Usage failures never call an agent.
+    for bad in ([], ["commit", "--stdin"], ["--agent", "claude", "message"], ["nosuch"]):
+        result = run(bad)
+        assert result.returncode == 2, (bad, result.returncode, result.stderr)
+        assert calls() == []
+    # Git rewrites "git llm --help" into a man-page lookup. -h reaches argparse;
+    # invoking git-llm directly still accepts --help.
+    result = run(["-h"])
+    assert result.returncode == 0, result.stderr
+    assert "usage: git llm" in result.stdout
+    assert "message" in result.stdout and "commit" in result.stdout and "ship" in result.stdout
+    assert calls() == []
+    direct = subprocess.run(
+        [str(helper), "--help"],
+        cwd=tdir,
+        env={"HOME": str(tdir), "PATH": os.environ.get("PATH", "/usr/bin:/bin")},
         text=True,
         capture_output=True,
         check=False,
     )
-    assert r_gw.returncode == 0, r_gw.stderr
-    assert r_gw.stdout.strip() == "docs(org): update daily notes"
+    assert direct.returncode == 0, direct.stderr
+    assert "usage: git llm" in direct.stdout
+    assert "message" in direct.stdout and "commit" in direct.stdout and "ship" in direct.stdout
+    result = run(["--ag", "omp", "message"])
+    assert result.returncode != 0 and calls() == []
+    result = run(["message"], env_agent="nope")
+    assert result.returncode == 2, result.stderr
+    assert "omp or pi" in result.stderr
+    assert calls() == []
+    result = run(["message", "--stdin"], input=" \n")
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert calls() == []
 
-    # gitwatch mode falls back to timestamp message when local pi call fails.
-    r_gw_fb = subprocess.run(
-        [sys.executable, str(helper)],
-        cwd=repo,
-        env={"HOME": str(tdir), "PATH": f"{tdir}:/usr/bin:/bin:/opt/homebrew/bin", "MOCK_LOCAL_FAIL": "1"},
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    assert r_gw_fb.returncode == 0, r_gw_fb.stderr
-    assert r_gw_fb.stdout.startswith("Scripted auto-commit on change (")
+    # Worktrunk: default omp @tiny, strip think/fences, keep the full message.
+    result = run(["message", "--stdin"], input="Write a commit message\n", case="fenced")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "Subject: docs(org): update daily notes\n"
+    assert "<think>" not in result.stdout and "```" not in result.stdout
+    assert len(calls()) == 1
+    assert_model(calls()[0], "omp", "@tiny")
 
-    # Sanitization: unclosed <think>, preamble around fence, quoted Subject prefix, non-UTF-8 diff.
-    pi_mock.write_text(
-        "#!/bin/sh\n"
-        'if [ "${MOCK_CASE:-}" = "unclosed" ]; then\n'
-        "  printf 'Here is the commit:\\n```text\\nSubject: \"docs: update\"\\n```\\n<think>cut off'\n"
-        "  exit 0\n"
-        "fi\n"
-        'echo "feat: handle binary diff"\n'
-    )
-    r_san = subprocess.run(
-        [sys.executable, str(helper)],
-        cwd=repo,
-        env={"HOME": str(tdir), "PATH": f"{tdir}:/usr/bin:/bin:/opt/homebrew/bin", "MOCK_CASE": "unclosed"},
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    assert r_san.returncode == 0, r_san.stderr
-    assert r_san.stdout.strip() == "docs: update", repr(r_san.stdout)
+    result = run(["message", "--stdin"], input="Write a commit message\n", fail_first=1, case="body")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "feat: title\n\nbody line\n"
+    assert len(calls()) == 2
+    assert_model(calls()[0], "omp", "@tiny")
+    assert_model(calls()[1], "omp", None)
 
-    # Non-UTF-8 diff must not crash gitwatch mode.
-    raw_file = repo / "raw.bin"
-    raw_file.write_bytes(b"hello\xff\xfe\n")
-    subprocess.run(["git", "add", "raw.bin"], cwd=repo, check=True)
-    r_utf8 = subprocess.run(
-        [sys.executable, str(helper)],
-        cwd=repo,
-        env={"HOME": str(tdir), "PATH": f"{tdir}:/usr/bin:/bin:/opt/homebrew/bin"},
-        text=True,
-        capture_output=True,
-        check=False,
+    # Explicit --model beats the environment and is not retried. Env pins are not retried either.
+    result = run(
+        ["message", "--stdin", "--model", "pin/model"],
+        input="Write a commit message\n",
+        env_model="@tiny",
+        fail_first=1,
     )
-    assert r_utf8.returncode == 0, r_utf8.stderr
-    assert r_utf8.stdout.strip() == "feat: handle binary diff", repr(r_utf8.stdout)
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert len(calls()) == 1
+    assert_model(calls()[0], "omp", "pin/model")
+    result = run(["message", "--stdin"], input="Write a commit message\n", env_model="env/model", fail_first=1)
+    assert result.returncode != 0 and result.stdout == ""
+    assert len(calls()) == 1
+    assert_model(calls()[0], "omp", "env/model")
+
+    # Pi message prefers the rendered local model, then Pi's own default. No OMP alias.
+    result = run(["message", "--stdin", "--agent", "pi"], input="Write a commit message\n", fail_first=1, case="body")
+    assert result.returncode == 0, result.stderr
+    assert len(calls()) == 2
+    assert_model(calls()[0], "pi", local_model)
+    assert_model(calls()[1], "pi", None)
+    result = run(
+        ["--model=flag/model", "message", "--stdin", "--agent=pi"],
+        input="Write\n",
+        env_model=local_model,
+        env_agent="omp",
+        fail_first=1,
+    )
+    assert result.returncode != 0 and result.stdout == ""
+    assert len(calls()) == 1
+    assert_model(calls()[0], "pi", "flag/model")
+
+    # gitwatch: one subject on stdout, no git writes, timestamp when generation fails.
+    empty = tdir / "empty"
+    empty.mkdir()
+    result = run(["message"], cwd=empty)
+    assert result.returncode == 0 and result.stderr == ""
+    assert result.stdout.startswith("Scripted auto-commit on change (")
+    assert result.stdout.endswith(" by gitwatch\n") and result.stdout.count("\n") == 1
+    assert calls() == []
+
+    make_repo()
+    dirty("inbox.org", "* TODO initial\n* TODO buy milk\n")
+    before = head()
+    result = run(["message"], cwd=repo, expect="buy milk", case="subject")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "docs(org): update daily notes\n"
+    assert result.stderr == ""
+    assert head() == before and "buy milk" in (repo / "inbox.org").read_text()
+    assert_no_git_writes()
+    assert len(calls()) == 1 and "buy milk" in calls()[0]["stdin"]
+    assert_model(calls()[0], "omp", "@tiny")
+
+    result = run(["message", "--model", "flag/model"], cwd=repo, env_model="env/model", expect="buy milk", reply="flag subject")
+    assert result.returncode == 0 and result.stdout == "flag subject\n"
+    assert len(calls()) == 1
+    assert_model(calls()[0], "omp", "flag/model")
+    result = run(["message"], cwd=repo, env_model="mlx/test", expect="buy milk", case="subject")
+    assert result.stdout == "docs(org): update daily notes\n"
+    assert_model(calls()[0], "omp", "mlx/test")
+    result = run(["--agent", "omp", "message"], cwd=repo, env_agent="pi", expect="buy milk", case="subject")
+    assert_model(calls()[0], "omp", "@tiny")
+
+    result = run(["message", "--agent", "pi"], cwd=repo, expect="buy milk", case="subject")
+    assert result.stdout == "docs(org): update daily notes\n"
+    assert_model(calls()[0], "pi", local_model)
+    result = run(["message", "--agent", "pi"], cwd=repo, expect="buy milk", fail=True)
+    assert result.returncode == 0 and result.stderr == ""
+    assert result.stdout.startswith("Scripted auto-commit on change (")
+    assert len(calls()) == 1
+    assert_model(calls()[0], "pi", local_model)
+    assert head() == before
+    assert_no_git_writes()
+
+    result = run(["message"], cwd=repo, fail=True, expect="buy milk")
+    assert result.returncode == 0 and result.stderr == ""
+    assert result.stdout.startswith("Scripted auto-commit on change (")
+    assert len(calls()) == 1 and "buy milk" in calls()[0]["stdin"]
+
+    payload = f"$(touch {tdir / 'pwned'})"
+    dirty("inbox.org", f"* TODO $(touch {tdir / 'pwned-diff'})\n")
+    result = run(["message", "--model", payload], cwd=repo, reply="safe subject")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "safe subject\n"
+    assert not (tdir / "pwned").exists() and not (tdir / "pwned-diff").exists()
+    assert calls()[0]["argv"][calls()[0]["argv"].index("--model") + 1] == payload
+    assert "pwned-diff" in calls()[0]["stdin"]
+
+    result = run(["message"], cwd=repo, case="unclosed")
+    assert result.returncode == 0 and result.stdout == "docs: update\n", repr(result.stdout)
+    result = run(["message"], cwd=repo, case="long")
+    assert result.returncode == 0 and result.stdout == ("x" * 72) + "\n"
+    (repo / "raw.bin").write_bytes(b"hello\xff\xfe\n")
+    git("add", "raw.bin")
+    result = run(["message"], cwd=repo, reply="feat: handle binary diff")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "feat: handle binary diff\n"
+    assert head() == before
+    assert_no_git_writes()
+
+    # Manual actions: staged changes or abort, including git errors. No auto-add.
+    make_repo()
+    before = head()
+    result = run(["commit"], cwd=repo)
+    assert result.returncode != 0 and "Nothing staged" in result.stderr
+    assert calls() == [] and head() == before
+    dirty("inbox.org", "* TODO initial\nUNSTAGED_ONLY\n")
+    result = run(["ship"], cwd=repo)
+    assert result.returncode != 0 and "Nothing staged" in result.stderr
+    assert calls() == [] and head() == before
+    assert "UNSTAGED_ONLY" in (repo / "inbox.org").read_text()
+    assert "inbox.org" in status()
+    result = run(["commit"], cwd=empty)
+    assert result.returncode > 1 and calls() == [] and "Nothing staged" not in result.stderr
+    stage("go.org", "go\n")
+    bogus = tdir / "not-git"
+    bogus.write_text("x")
+    result = run(["commit"], cwd=repo, extra={"GIT_DIR": str(bogus)})
+    assert result.returncode > 1, (result.returncode, result.stderr)
+    assert calls() == [] and result.stderr.strip()
+    assert head() == before
+
+    make_repo()
+    dirty("inbox.org", "* TODO initial\nUNSTAGED_TOKEN\n")
+    stage("staged.org", "STAGED_TOKEN\n")
+    before = head()
+    before_status = status()
+    result = run(["commit"], cwd=repo)
+    assert result.returncode == 0, result.stderr
+    assert len(calls()) == 1
+    assert calls()[0]["bin"] == "omp"
+    assert selected_model(calls()[0]) == "@smol"
+    assert "--no-changelog" in calls()[0]["argv"] and "--push" not in calls()[0]["argv"]
+    assert head() == before and status() == before_status
+    assert_no_git_writes()
+    result = run(["ship"], cwd=repo)
+    assert calls()[0]["bin"] == "omp"
+    assert selected_model(calls()[0]) == "@smol"
+    assert "--no-changelog" in calls()[0]["argv"] and "--push" in calls()[0]["argv"]
+    assert head() == before
+    assert_no_git_writes()
+    ship_bin = tdir / "git-ship"
+    ship_bin.write_text((root / "home/bin/executable_git-ship").read_text())
+    ship_bin.chmod(0o755)
+    result = run([], subcommand="ship", cwd=repo)
+    assert result.returncode == 0, result.stderr
+    assert calls()[0]["bin"] == "omp"
+    assert "--push" in calls()[0]["argv"] and "--no-changelog" in calls()[0]["argv"]
+    assert_no_git_writes()
+    assert head() == before
+    result = run(
+        ["ship", "--agent", "omp", "--model", "pin/model"],
+        cwd=repo,
+        env_model="env/model",
+        env_agent="pi",
+    )
+    assert result.returncode == 0
+    assert len(calls()) == 1
+    assert calls()[0]["bin"] == "omp"
+    assert selected_model(calls()[0]) == "pin/model"
+    assert "--push" in calls()[0]["argv"]
+    result = run(["ship"], cwd=repo, mock_code=7)
+    assert result.returncode == 7
+    assert head() == before
+    assert_no_git_writes()
+
+    result = run(["commit", "--agent", "pi"], cwd=repo, reply="feat: staged only")
+    assert result.returncode == 0, result.stderr
+    assert len(calls()) == 1
+    assert_model(calls()[0], "pi", None)
+    assert "STAGED_TOKEN" in calls()[0]["stdin"] and "UNSTAGED_TOKEN" not in calls()[0]["stdin"]
+    assert "STAGED_TOKEN" not in " ".join(calls()[0]["argv"])
+    assert subject() == "feat: staged only"
+    assert "UNSTAGED_TOKEN" in (repo / "inbox.org").read_text()
+    assert "UNSTAGED_TOKEN" not in git("show", "HEAD:inbox.org").stdout
+    assert "STAGED_TOKEN" in git("show", "HEAD:staged.org").stdout
+    assert " M inbox.org" in status()
+    logged = git_argv()
+    assert logged[0] == ["llm", "commit", "--agent", "pi"], logged
+    cmds = git_cmds()
+    assert cmds.count("commit") == 1 and "push" not in cmds and "add" not in cmds
+
+    msg_payload = f"$(touch {tdir / 'pwned-msg'})"
+    stage("note.org", "note\n")
+    result = run(["commit", "--agent", "pi"], cwd=repo, reply=msg_payload)
+    assert result.returncode == 0, result.stderr
+    assert not (tdir / "pwned-msg").exists()
+    assert subject() == msg_payload
+    assert "push" not in git_cmds()
+
+    make_repo()
+    stage("one.org", "one\n")
+    before = head()
+    rejected = (
+        (["ship", "--model", "--push"], {}),
+        (["ship", "--model=--push"], {}),
+        (["commit", "--model", "   "], {}),
+        (["commit", "--agent", "pi", "--model", "@smol"], {"env_model": "other/model"}),
+        (["commit", "--agent", "pi"], {"env_model": "@tiny"}),
+    )
+    for args, extra in rejected:
+        result = run(args, cwd=repo, **extra)
+        assert result.returncode != 0, (args, result.returncode, result.stderr)
+        assert result.stderr.strip(), args
+        assert calls() == [], args
+        assert head() == before, args
+        assert "commit" not in git_cmds() and "push" not in git_cmds() and "add" not in git_cmds(), args
+
+    make_repo()
+    stage("one.org", "one\n")
+    before = head()
+    result = run(["ship", "--agent", "pi"], cwd=repo, fail=True)
+    assert result.returncode != 0
+    assert head() == before
+    assert "commit" not in git_cmds() and "push" not in git_cmds() and "add" not in git_cmds()
+    assert len(calls()) == 1
+    assert_model(calls()[0], "pi", None)
+
+    hook = repo / ".git/hooks/pre-commit"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    stage("two.org", "two\n")
+    result = run(["ship", "--agent", "pi"], cwd=repo, reply="feat: should not land")
+    assert result.returncode != 0, result.stderr
+    assert head() == before
+    assert "commit" in git_cmds() and "push" not in git_cmds()
+    hook.unlink()
+
+    stage("three.org", "three\n")
+    subprocess.run([real_git, "remote", "add", "origin", str(tdir / "missing.git")], cwd=repo, check=True)
+    result = run(["ship", "--agent", "pi"], cwd=repo, reply="feat: push fails")
+    assert result.returncode != 0, result.stderr
+    assert subject() == "feat: push fails"
+    cmds = git_cmds()
+    assert "add" not in cmds and cmds.index("commit") < cmds.index("push")
+
+    make_repo()
+    dirty("inbox.org", "* TODO initial\nUNSTAGED_TOKEN\n")
+    stage("staged.org", "STAGED_TOKEN\n")
+    bare = tdir / "remote.git"
+    subprocess.run([real_git, "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+    subprocess.run([real_git, "remote", "add", "origin", str(bare)], cwd=repo, check=True)
+    subprocess.run([real_git, "push", "-q", "-u", "origin", "HEAD"], cwd=repo, check=True)
+    result = run(["ship", "--agent", "pi"], cwd=repo, reply="feat: shipped")
+    assert result.returncode == 0, result.stderr
+    assert subject() == "feat: shipped"
+    remote_subject = subprocess.run(
+        [real_git, "--git-dir", str(bare), "log", "-1", "--format=%s"],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    assert remote_subject == "feat: shipped"
+    remote_inbox = subprocess.run(
+        [real_git, "--git-dir", str(bare), "show", "HEAD:inbox.org"],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    assert "UNSTAGED_TOKEN" not in remote_inbox
+    assert "UNSTAGED_TOKEN" in (repo / "inbox.org").read_text()
+    assert git_cmds().count("push") == 1 and "add" not in git_cmds()
+
+    # Host without a local model: Pi gets no selector; omp message stays @tiny.
+    helper.write_text(commit_src_work)
+    make_repo()
+    dirty("inbox.org", "* TODO initial\n* TODO buy milk\n")
+    result = run(["message"], cwd=repo, expect="buy milk", case="subject")
+    assert result.stdout == "docs(org): update daily notes\n"
+    assert_model(calls()[0], "omp", "@tiny")
+    result = run(["message"], cwd=repo, env_model="mlx/test", expect="buy milk", case="subject")
+    assert_model(calls()[0], "omp", "mlx/test")
+    result = run(["message", "--stdin", "--agent", "pi"], input="Write\n", fail_first=1)
+    assert result.returncode != 0 and result.stdout == ""
+    assert len(calls()) == 1
+    assert_model(calls()[0], "pi", None)
+    result = run(["message", "--agent", "pi"], cwd=repo, expect="buy milk", case="subject")
+    assert result.stdout == "docs(org): update daily notes\n"
+    assert_model(calls()[0], "pi", None)
+    result = run(["commit", "--agent", "pi"], cwd=repo)
+    assert result.returncode != 0 and "Nothing staged" in result.stderr
+    assert calls() == []
 
 print("ok llm-local: backend gating, serve resolution, consumers, and HF/Ollama sync")

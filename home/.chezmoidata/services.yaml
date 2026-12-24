@@ -63,9 +63,11 @@ services:
       - "-R"
       - "-M"
       - "-c"
-      - home:
-          - bin
-          - llm-commit-msg
+      - format: "%s message"
+        value:
+          home:
+            - bin
+            - git-llm
       - homePath:
           - personal
           - org

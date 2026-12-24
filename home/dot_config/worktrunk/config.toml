@@ -14,11 +14,9 @@ skip-shell-integration-prompt = true
 worktree-path = "{{ repo_path }}/../{{ repo }}.{{ branch | sanitize }}"
 
 # LLM commit messages for `wt merge` / `wt step commit`. Worktrunk pipes its
-# prompt on stdin; llm-commit-msg tries the local rapid-mlx endpoint first when
-# enabled on this host and falls back to `pi -p` with tools, thinking, and
-# discovery disabled.
+# prompt on stdin to `git llm message --stdin` (git-llm at ~/bin/git-llm).
 [commit.generation]
-command = "llm-commit-msg --stdin"
+command = "git llm message --stdin"
 
 # Report new worktrees to Luvus as workspaces. Worktrunk owns create/remove;
 # Luvus only shows the folder. Inside a Luvus pane this inherits

@@ -1,0 +1,287 @@
+{{- $local := includeTemplate "llm/local-resolve" . | fromJson -}}
+{{- $rapid := dig "backends" "rapid-mlx" dict $local -}}
+{{- $localModel := "" -}}
+{{- if and (dig "enabled" false $rapid) (hasKey $rapid "serve") -}}
+  {{- $localModel = printf "mlx/%s" $rapid.serve.model -}}
+{{- end -}}
+#!/usr/bin/env python3
+"""Generate a commit message, commit staged changes, or commit and push."""
+
+import argparse
+import datetime
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+LOCAL_MODEL = {{ $localModel | toJson }}
+BUN_DIR = {{ .path.tool.bun | quote }}
+MESSAGE_TIMEOUT = 15
+RETRY_TIMEOUT = 60
+MANUAL_TIMEOUT = 60
+PRINT_ARGS = [
+    "-p",
+    "--no-session",
+    "--no-tools",
+    "--no-extensions",
+    "--no-skills",
+    "--no-context-files",
+    "--thinking",
+    "off",
+]
+THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
+UNCLOSED_THINK_RE = re.compile(r"<think>.*$", re.DOTALL)
+FENCE_RE = re.compile(r"^```[^\n]*\n(.*?)\n?```$", re.DOTALL)
+FENCE_SEARCH_RE = re.compile(r"```[^\n]*\n(.*?)\n?```", re.DOTALL)
+SUBJECT_PREFIX_RE = re.compile(r"^(?:subject|commit message)\s*:\s*", re.IGNORECASE)
+GITWATCH_SYSTEM = (
+    "Summarize these repository edits in one short git commit subject "
+    "line (<= 60 chars). Output only the subject line with no quotes, "
+    "markdown, prefixes like 'Subject:', or extra text. Match the "
+    "language of the edited content."
+)
+MANUAL_SYSTEM = (
+    "Write a git commit message for the staged patch only. "
+    "Output the message itself: a subject line, then an optional body. "
+    "No quotes, markdown fences, or labels."
+)
+
+
+def build_env():
+    env = os.environ.copy()
+    home = Path.home()
+    # Keep caller PATH ahead of system defaults so tests and explicit overrides win,
+    # while ensuring launchd jobs can locate the agent wrappers and Bun.
+    suffix = [
+        str(home / "bin"),
+        str(home / ".local/bin"),
+        str(home / BUN_DIR / "bin"),
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+    ]
+    current = [entry for entry in env.get("PATH", "").split(os.pathsep) if entry]
+    ordered = []
+    seen = set()
+    for entry in [*current, *suffix]:
+        if entry not in seen:
+            seen.add(entry)
+            ordered.append(entry)
+    env["PATH"] = os.pathsep.join(ordered)
+    return env
+
+
+def write_err(text):
+    if not text:
+        return
+    sys.stderr.write(text)
+    if not text.endswith("\n"):
+        sys.stderr.write("\n")
+
+
+def parser():
+    argp = argparse.ArgumentParser(
+        prog="git llm",
+        allow_abbrev=False,
+        description="Generate a commit message, commit staged changes, or commit and push.",
+    )
+    argp.add_argument("--agent", choices=("omp", "pi"))
+    argp.add_argument("--model", help="selector; flags beat LLM_COMMIT_MODEL")
+    argp.add_argument("action", choices=("message", "commit", "ship"))
+    argp.add_argument("--stdin", action="store_true", help="read the Worktrunk prompt from stdin")
+    return argp
+
+
+def resolve(argp, args):
+    if args.stdin and args.action != "message":
+        argp.error("--stdin is only valid with message")
+    agent = (args.agent or os.environ.get("LLM_COMMIT_AGENT", "")).strip() or "omp"
+    if agent not in ("omp", "pi"):
+        argp.error("agent must be omp or pi")
+    if args.model is not None:
+        chosen = args.model.strip()
+        pinned = True
+    else:
+        chosen = os.environ.get("LLM_COMMIT_MODEL", "").strip()
+        pinned = bool(chosen)
+    if args.model is not None and not chosen:
+        argp.error("model must not be empty")
+    if chosen.startswith("-"):
+        argp.error("model must not look like an option")
+    if agent == "pi" and chosen.startswith("@"):
+        argp.error("OMP roles cannot be used with pi")
+    if not chosen:
+        pinned = False
+        if agent == "pi":
+            chosen = LOCAL_MODEL if args.action == "message" and LOCAL_MODEL else ""
+        else:
+            chosen = "@tiny" if args.action == "message" else "@smol"
+    return agent, chosen or None, pinned
+
+
+def clean_reply(text):
+    cleaned = UNCLOSED_THINK_RE.sub("", THINK_BLOCK_RE.sub("", text or "")).strip()
+    match = FENCE_RE.match(cleaned) or FENCE_SEARCH_RE.search(cleaned)
+    if match:
+        cleaned = match.group(1).strip()
+    return cleaned or None
+
+
+def clean_subject(text):
+    for line in text.splitlines():
+        subject = SUBJECT_PREFIX_RE.sub("", line.strip().strip("`\"' ")).strip().strip("`\"' ")
+        if subject:
+            return subject[:72].rstrip() if len(subject) > 72 else subject
+    return None
+
+
+def run_cmd(args, *, input_text=None, timeout=None, inherit=False):
+    try:
+        return subprocess.run(
+            args,
+            input=input_text,
+            capture_output=not inherit,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            env=build_env(),
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def git_output(*args):
+    proc = run_cmd(["git", *args], timeout=5)
+    if proc is None or proc.returncode != 0:
+        return ""
+    return proc.stdout
+
+
+def run_exit(args, *, input_text=None):
+    proc = run_cmd(args, input_text=input_text, inherit=True)
+    if proc is None:
+        write_err(f"{args[0]} failed")
+        return 128
+    return proc.returncode
+
+
+def generate(agent, prompt, *, model=None, system_prompt="", timeout=MESSAGE_TIMEOUT):
+    cmd = [agent, *PRINT_ARGS, "--system-prompt", system_prompt]
+    if agent == "omp":
+        cmd.extend(["--no-rules", "--no-title", "--no-prewalk"])
+    else:
+        cmd.append("--no-prompt-templates")
+    if model:
+        cmd.extend(["--model", model])
+    proc = run_cmd(cmd, input_text=prompt, timeout=timeout)
+    if proc is None or proc.returncode != 0:
+        return None, "" if proc is None else (proc.stderr or "")
+    return clean_reply(proc.stdout), proc.stderr or ""
+
+
+def gitwatch_fallback():
+    stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return f"Scripted auto-commit on change ({stamp}) by gitwatch"
+
+
+def gitwatch_subject(agent, model):
+    status = git_output("status", "--short").strip()
+    if not status:
+        return None
+    diff = git_output("diff", "--no-color", "-U1")
+    cached = git_output("diff", "--cached", "--no-color", "-U1")
+    combined = (diff + "\n" + cached).strip()
+    if len(combined) > 6000:
+        combined = combined[:6000] + "\n... (truncated)"
+    context = f"Changed files:\n{status}"
+    if combined:
+        context += f"\n\nPatch:\n{combined}"
+    reply, _err = generate(agent, context, model=model, system_prompt=GITWATCH_SYSTEM)
+    return clean_subject(reply) if reply else None
+
+
+def run_gitwatch(agent, model):
+    subject = gitwatch_subject(agent, model)
+    sys.stdout.write((subject or gitwatch_fallback()) + "\n")
+    return 0
+
+
+def run_stdin(agent, model, pinned):
+    prompt = sys.stdin.read()
+    if not prompt.strip():
+        return 1
+    reply, err = generate(agent, prompt, model=model)
+    # Retry the agent default only when the model was not explicitly selected.
+    if not reply and not pinned and model:
+        reply, err = generate(agent, prompt, timeout=RETRY_TIMEOUT)
+    if not reply:
+        write_err(err)
+        return 1
+    sys.stdout.write(reply.rstrip("\n") + "\n")
+    return 0
+
+
+def require_staged():
+    # An empty index makes omp commit stage the whole tree.
+    proc = run_cmd(["git", "diff", "--cached", "--quiet", "--"])
+    if proc is None:
+        write_err("git diff --cached failed")
+        return 128
+    if proc.returncode == 0:
+        write_err("Nothing staged. Stage changes before committing.")
+        return 1
+    if proc.returncode != 1:
+        write_err(proc.stderr or proc.stdout or "git diff --cached failed")
+        return proc.returncode
+    return 0
+
+
+def run_omp(model, push):
+    code = require_staged()
+    if code:
+        return code
+    cmd = ["omp", "commit"]
+    if model:
+        cmd.extend(["--model", model])
+    cmd.append("--no-changelog")
+    if push:
+        cmd.append("--push")
+    return run_exit(cmd)
+
+
+def run_pi(model, push):
+    proc = run_cmd(["git", "diff", "--cached", "--no-color", "--"])
+    if proc is None or proc.returncode != 0:
+        write_err("git diff --cached failed" if proc is None else (proc.stderr or proc.stdout or "git diff --cached failed"))
+        return 128 if proc is None else proc.returncode
+    if not proc.stdout.strip():
+        write_err("Nothing staged. Stage changes before committing.")
+        return 1
+    reply, err = generate("pi", proc.stdout, model=model, system_prompt=MANUAL_SYSTEM, timeout=MANUAL_TIMEOUT)
+    if not reply or not reply.strip():
+        write_err(err)
+        write_err("git llm: failed to generate a commit message")
+        return 1
+    code = run_exit(["git", "commit", "-F", "-"], input_text=reply.rstrip("\n") + "\n")
+    if code != 0 or not push:
+        return code
+    return run_exit(["git", "push"])
+
+
+def main():
+    argp = parser()
+    args = argp.parse_args()
+    agent, model, pinned = resolve(argp, args)
+    if args.action == "message":
+        if args.stdin:
+            return run_stdin(agent, model, pinned)
+        return run_gitwatch(agent, model)
+    if agent == "omp":
+        return run_omp(model, args.action == "ship")
+    return run_pi(model, args.action == "ship")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
