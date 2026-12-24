@@ -74,6 +74,8 @@ with tempfile.TemporaryDirectory() as tmp:
         "type": "command",
         "command": str(fake_home / ".gemini/antigravity-cli/title.sh"),
     }, fresh["title"]
+    assert fresh["usageIndicators"] == ["context", "quota", "reset"], fresh["usageIndicators"]
+    assert "statusLine" not in fresh, fresh
     tw = fresh["trustedWorkspaces"]
     assert tw == expected_managed, (tw, expected_managed)
     assert str(fake_home) not in tw, tw
@@ -85,6 +87,7 @@ with tempfile.TemporaryDirectory() as tmp:
     existing = json.dumps({
         "model": "Orchestrator (Neon)",
         "permissions": {"allow": ["command(rg)"]},
+        "usageIndicators": [],
         "trustedWorkspaces": [
             str(fake_home),
             "/tmp/ad-hoc",
@@ -100,6 +103,8 @@ with tempfile.TemporaryDirectory() as tmp:
     merged = json.loads(merged_out)
     assert merged["model"] == "Orchestrator (Neon)", merged
     assert merged["permissions"] == {"allow": ["command(rg)"]}, merged
+    assert merged["usageIndicators"] == ["context", "quota", "reset"], merged["usageIndicators"]
+    assert "statusLine" not in merged, merged
     head = [str(fake_home), "/tmp/ad-hoc", str(working_tree)]
     expected_merged = head + [p for p in expected_managed if p not in head]
     assert merged["trustedWorkspaces"] == expected_merged, (

@@ -4,6 +4,10 @@
        Merges managed keys so model, orchestrator, permissions, and
        interactively trusted workspaces survive an apply.
 
+       usageIndicators opts into the built-in context, quota, and reset
+       readouts. quota and reset render on the built-in status line, which
+       this file leaves in place.
+
        trustedWorkspaces is a flat string[] checked by the CLI startup trust
        prompt. Combine cascade-safe roots from trust/paths (no $HOME) with
        depth-1 git checkouts from trust/workspace-repos so each repo and
@@ -35,6 +39,7 @@
     "command" (joinPath .chezmoi.homeDir ".gemini" "antigravity-cli" "title.sh")
   )
   "trustedWorkspaces" $workspaces
+  "usageIndicators" (list "context" "quota" "reset")
 -}}
 {{- includeTemplate "config/merge" (dict
   "format" "json"
