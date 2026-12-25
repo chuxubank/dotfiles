@@ -647,7 +647,7 @@
     {{- else -}}
       {{- $picked = includeTemplate "llm/resolve-model-alias" (dict "model" $picked "aliases" $modelAliases) -}}
     {{- end -}}
-    {{- $_ := set $roles $role $picked -}}
+    {{- if $picked -}}{{- $_ := set $roles $role $picked -}}{{- end -}}
   {{- end -}}
   {{- $_ := set $result "default_models" $roles -}}
 {{- end -}}

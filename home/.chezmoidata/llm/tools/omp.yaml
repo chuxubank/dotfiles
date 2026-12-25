@@ -13,6 +13,7 @@ llm:
         - smol
         - default
         - slow
+        - spark
       # IV first, personal subscriptions next; see docs/llm/model-roles.md.
       default_models:
         plan:
@@ -31,6 +32,10 @@ llm:
         smol:
           - iv-codex/${gpt.luna}:medium
           - magpie/cursor/${composer}
+        # Extra cycle stop for a different, more inventive model. IV profiles cannot
+        # select magpie, so the role is omitted there.
+        spark:
+          - magpie/agy-tui/${gemini.neon}
         tiny:
           - mlx/LiquidAI/LFM3-1.7B-MLX-4bit
           - iv/${qwen}

@@ -139,6 +139,8 @@ for host in ("iv", "personal"):
     personal_roles = list(personal_overlay["modelRoles"].values())
     assert all(split_qualified(model.rsplit(":", 1)[0])[0].startswith(("iv", "mlx")) for model in iv_roles), (host, iv_roles)
     assert all(not split_qualified(model.rsplit(":", 1)[0])[0].startswith("iv") for model in personal_roles), (host, personal_roles)
+    assert "spark" not in iv_overlay["modelRoles"], (host, iv_overlay["modelRoles"])
+    assert personal_overlay["modelRoles"]["spark"] == "magpie/agy-tui/gemini-4-neon", (host, personal_overlay["modelRoles"])
 
 rules = configured_path_models()
 personal = model_for(rules, ["workspace", "personal"])
