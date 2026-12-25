@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../../../schemas/llm-policy.schema.json
+# Selectors git llm passes when --model and LLM_COMMIT_MODEL are unset.
+# Each action takes a string or a candidate list picked from the agent's
+# enabled providers. Supports ${alias} from llm.models and `local`
+# (mlx/<rapid-mlx serve model>, or empty when that backend is off).
+# An empty string passes no --model. OMP should use @roles so directory
+# profiles (e.g. iv) continue to steer selection.
+llm:
+  git_llm:
+    agents:
+      omp:
+        message: "@tiny"
+        commit: "@smol"
+        ship: "@smol"
+      pi:
+        message: local
+        commit: ""
+        ship: ""

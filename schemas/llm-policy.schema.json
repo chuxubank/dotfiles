@@ -17,6 +17,7 @@
           "items": { "type": "string", "minLength": 1 }
         },
         "local": { "$ref": "#/$defs/local" },
+        "git_llm": { "$ref": "#/$defs/gitLlm" },
         "providers": {
           "type": "object",
           "additionalProperties": {
@@ -106,6 +107,62 @@
           "uniqueItems": true
         }
       }
+    },
+    "gitLlm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agents"],
+      "properties": {
+        "agents": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["omp", "pi"],
+          "properties": {
+            "omp": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["message", "commit", "ship"],
+              "properties": {
+                "message": { "$ref": "#/$defs/gitLlmOmpSelector" },
+                "commit": { "$ref": "#/$defs/gitLlmOmpSelector" },
+                "ship": { "$ref": "#/$defs/gitLlmOmpSelector" }
+              }
+            },
+            "pi": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["message", "commit", "ship"],
+              "properties": {
+                "message": { "$ref": "#/$defs/gitLlmPiSelector" },
+                "commit": { "$ref": "#/$defs/gitLlmPiSelector" },
+                "ship": { "$ref": "#/$defs/gitLlmPiSelector" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "gitLlmOmpSelector": {
+      "oneOf": [
+        { "type": "string", "pattern": "^(?:|[^\\s-]\\S*)$" },
+        {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[^\\s-]\\S*$" }
+        }
+      ]
+    },
+    "gitLlmPiSelector": {
+      "oneOf": [
+        { "type": "string", "pattern": "^(?:|[^\\s@-]\\S*)$" },
+        {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[^\\s@-]\\S*$" }
+        }
+      ]
     },
     "providerSets": {
       "type": "array",

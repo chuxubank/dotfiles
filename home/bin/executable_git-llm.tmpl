@@ -4,6 +4,112 @@
 {{- if and (dig "enabled" false $rapid) (hasKey $rapid "serve") -}}
   {{- $localModel = printf "mlx/%s" $rapid.serve.model -}}
 {{- end -}}
+{{- $aliases := default dict (index .llm "models") -}}
+{{- $agentsCfg := index .llm.git_llm "agents" -}}
+{{- $resolved := dict -}}
+{{- range $agent := list "omp" "pi" -}}
+  {{- $actions := index $agentsCfg $agent -}}
+  {{- $needsCfg := false -}}
+  {{- range $name := list "message" "commit" "ship" -}}
+    {{- if kindIs "slice" (index $actions $name) -}}{{- $needsCfg = true -}}{{- end -}}
+  {{- end -}}
+  {{- $aliasSet := dict -}}
+  {{- $catalogs := dict -}}
+  {{- $roles := dict -}}
+  {{- if $needsCfg -}}
+    {{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" $agent) $) | fromJson -}}
+    {{- $aliasSet = default dict (index $cfg "default_aliases") -}}
+    {{- range $alias, $ep := default dict (index $cfg "providers") -}}
+      {{- if not (hasKey $aliasSet $alias) -}}{{- continue -}}{{- end -}}
+      {{- $declared := index $ep "models" -}}
+      {{- if kindIs "slice" $declared -}}
+        {{- $ids := dict -}}
+        {{- range $id := $declared -}}{{- $_ := set $ids (toString $id) true -}}{{- end -}}
+        {{- $_ := set $catalogs $alias $ids -}}
+      {{- else if kindIs "map" $declared -}}
+        {{- $ids := dict -}}
+        {{- range $id, $_ := $declared -}}{{- $_ := set $ids $id true -}}{{- end -}}
+        {{- $_ := set $catalogs $alias $ids -}}
+      {{- end -}}
+    {{- end -}}
+    {{- if eq $agent "omp" -}}
+      {{- $roles = default dict (index $cfg "default_models") -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $out := dict -}}
+  {{- range $name := list "message" "commit" "ship" -}}
+    {{- $spec := index $actions $name -}}
+    {{- $chosen := "" -}}
+    {{- if kindIs "slice" $spec -}}
+      {{- if eq (len $spec) 0 -}}
+        {{- fail (printf "git_llm: %s.%s candidate list must not be empty" $agent $name) -}}
+      {{- end -}}
+      {{- range $raw := $spec -}}
+        {{- if not (kindIs "string" $raw) -}}
+          {{- fail (printf "git_llm: %s.%s candidate must be a string" $agent $name) -}}
+        {{- end -}}
+        {{- if or (eq $raw "") (regexMatch `\s` $raw) (hasPrefix "-" $raw) -}}
+          {{- fail (printf "git_llm: invalid %s.%s selector %q" $agent $name $raw) -}}
+        {{- end -}}
+        {{- if and (eq $agent "pi") (hasPrefix "@" $raw) -}}
+          {{- fail (printf "git_llm: OMP role %q cannot be used with pi (%s.%s)" $raw $agent $name) -}}
+        {{- end -}}
+        {{- $cand := $raw -}}
+        {{- if eq $cand "local" -}}
+          {{- $cand = $localModel -}}
+        {{- else -}}
+          {{- $cand = includeTemplate "llm/resolve-model-alias" (dict "model" $cand "aliases" $aliases) -}}
+        {{- end -}}
+        {{- if $cand -}}
+          {{- if or (regexMatch `\s` $cand) (hasPrefix "-" $cand) -}}
+            {{- fail (printf "git_llm: invalid resolved %s.%s selector %q" $agent $name $cand) -}}
+          {{- end -}}
+          {{- if and (eq $agent "pi") (hasPrefix "@" $cand) -}}
+            {{- fail (printf "git_llm: OMP role %q cannot be used with pi (%s.%s)" $cand $agent $name) -}}
+          {{- end -}}
+          {{- if not $chosen -}}
+            {{- if hasPrefix "@" $cand -}}
+              {{- $role := trimPrefix "@" $cand -}}
+              {{- if and $role (or (eq $role "default") (hasKey $roles $role)) -}}
+                {{- $chosen = $cand -}}
+              {{- end -}}
+            {{- else -}}
+              {{- $picked := includeTemplate "llm/pick-model" (dict "models" (list $cand) "providers" $aliasSet "catalogs" $catalogs "strict" true) -}}
+              {{- if $picked -}}{{- $chosen = $picked -}}{{- end -}}
+            {{- end -}}
+          {{- end -}}
+        {{- end -}}
+      {{- end -}}
+    {{- else -}}
+      {{- if not (kindIs "string" $spec) -}}
+        {{- fail (printf "git_llm: %s.%s selector must be a string or list" $agent $name) -}}
+      {{- end -}}
+      {{- if $spec -}}
+        {{- if or (regexMatch `\s` $spec) (hasPrefix "-" $spec) -}}
+          {{- fail (printf "git_llm: invalid %s.%s selector %q" $agent $name $spec) -}}
+        {{- end -}}
+        {{- if and (eq $agent "pi") (hasPrefix "@" $spec) -}}
+          {{- fail (printf "git_llm: OMP role %q cannot be used with pi (%s.%s)" $spec $agent $name) -}}
+        {{- end -}}
+        {{- if eq $spec "local" -}}
+          {{- $chosen = $localModel -}}
+        {{- else -}}
+          {{- $chosen = includeTemplate "llm/resolve-model-alias" (dict "model" $spec "aliases" $aliases) -}}
+        {{- end -}}
+        {{- if $chosen -}}
+          {{- if or (regexMatch `\s` $chosen) (hasPrefix "-" $chosen) -}}
+            {{- fail (printf "git_llm: invalid resolved %s.%s selector %q" $agent $name $chosen) -}}
+          {{- end -}}
+          {{- if and (eq $agent "pi") (hasPrefix "@" $chosen) -}}
+            {{- fail (printf "git_llm: OMP role %q cannot be used with pi (%s.%s)" $chosen $agent $name) -}}
+          {{- end -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+    {{- $_ := set $out $name $chosen -}}
+  {{- end -}}
+  {{- $_ := set $resolved $agent $out -}}
+{{- end -}}
 #!/usr/bin/env python3
 """Generate a commit message, commit staged changes, or commit and push."""
 
@@ -16,7 +122,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-LOCAL_MODEL = {{ $localModel | toJson }}
+ACTION_MODELS = {{ $resolved | toJson }}
 BUN_DIR = {{ .path.tool.bun | quote }}
 MESSAGE_TIMEOUT = 15
 RETRY_TIMEOUT = 60
@@ -114,16 +220,13 @@ def resolve(argp, args):
         pinned = bool(chosen)
     if args.model is not None and not chosen:
         argp.error("model must not be empty")
+    if not chosen:
+        pinned = False
+        chosen = ACTION_MODELS[agent][args.action].strip()
     if chosen.startswith("-"):
         argp.error("model must not look like an option")
     if agent == "pi" and chosen.startswith("@"):
         argp.error("OMP roles cannot be used with pi")
-    if not chosen:
-        pinned = False
-        if agent == "pi":
-            chosen = LOCAL_MODEL if args.action == "message" and LOCAL_MODEL else ""
-        else:
-            chosen = "@tiny" if args.action == "message" else "@smol"
     return agent, chosen or None, pinned
 
 

@@ -11,7 +11,7 @@ import tempfile
 import textwrap
 from pathlib import Path
 
-from _testlib import context_overlay, render
+from _testlib import capture, context_overlay, render
 
 root = Path(sys.argv[1]).resolve()
 hf_template = (
@@ -511,11 +511,63 @@ assert render(root, handy_tmpl, prefix=pi_prefix_work, env={"CI": "true"}) == ""
 
 # Exercise Worktrunk message --stdin and gitwatch message without contacting providers.
 commit_tmpl = (root / "home/bin/executable_git-llm.tmpl").read_text()
-commit_src_llm = render_script(commit_tmpl)
-commit_src_work = render_script(commit_tmpl, roles=("work",))
+ci_env = {"CI": "true", "GITHUB_ACTIONS": "true"}
+commit_src_llm = render_script(commit_tmpl, env=ci_env)
+commit_src_work = render_script(commit_tmpl, roles=("work",), env=ci_env)
 ast.parse(commit_src_llm)
 ast.parse(commit_src_work)
 local_model = "mlx/LiquidAI/LFM3-1.7B-MLX-4bit"
+
+
+def render_git_llm(agents, *, host_env="personal", roles=("llm",), os_name="darwin", arch="arm64", expect_error=None):
+    prefix = (
+        '{{- $_ := set .llm.git_llm "agents" (fromJson ' + json.dumps(json.dumps(agents)) + ") -}}\n"
+        '{{- $_ := set . "host_env" ' + json.dumps(host_env) + " -}}\n"
+        '{{- $_ := set . "roles" (fromJson ' + json.dumps(json.dumps(list(roles))) + ") -}}\n"
+        '{{- $_ := set .chezmoi "os" ' + json.dumps(os_name) + " -}}\n"
+        '{{- $_ := set .chezmoi "arch" ' + json.dumps(arch) + " -}}\n"
+    )
+    result = capture(root, ["execute-template"], stdin=prefix + commit_tmpl, env=ci_env)
+    if expect_error:
+        assert result.returncode != 0 and expect_error in result.stderr, (expect_error, result.stderr)
+        return ""
+    assert result.returncode == 0, result.stderr
+    ast.parse(result.stdout)
+    return result.stdout
+
+
+# Render-time validation rejects invalid selectors across scalar and candidate-list forms.
+base_omp = {"message": "@tiny", "commit": "@smol", "ship": "@smol"}
+base_pi = {"message": "local", "commit": "", "ship": ""}
+for bad_agents, needle in (
+    ({"omp": base_omp, "pi": {**base_pi, "message": "@tiny"}}, "OMP role"),
+    ({"omp": base_omp, "pi": {**base_pi, "message": ["local", "@tiny"]}}, "OMP role"),
+    ({"omp": {**base_omp, "commit": "-x"}, "pi": base_pi}, "invalid omp.commit"),
+    ({"omp": base_omp, "pi": {**base_pi, "ship": ["local", "--push"]}}, "invalid pi.ship"),
+    ({"omp": {**base_omp, "message": "   "}, "pi": base_pi}, "invalid omp.message"),
+    ({"omp": base_omp, "pi": {**base_pi, "commit": "foo bar"}}, "invalid pi.commit"),
+    ({"omp": {**base_omp, "commit": "iv/${missing_alias}"}, "pi": base_pi}, "unknown alias"),
+    ({"omp": base_omp, "pi": {**base_pi, "message": ["local", "iv/${missing_alias}"]}}, "unknown alias"),
+    ({"omp": base_omp, "pi": {**base_pi, "commit": []}}, "must not be empty"),
+):
+    render_git_llm(bad_agents, expect_error=needle)
+
+candidate_agents = {
+    "omp": {
+        "message": ["@tiny"],
+        "commit": "iv-codex/${gpt.luna}:medium",
+        "ship": ["@spark", "@smol"],
+    },
+    "pi": {
+        "message": ["local", "iv/${qwen}", "magpie/grok/${grok}:low"],
+        "commit": ["iv-codex/${gpt.luna}:medium", "magpie/cursor/${composer}"],
+        "ship": "",
+    },
+}
+configured_personal_llm = render_git_llm(candidate_agents, host_env="personal", roles=("llm",))
+configured_personal_daily = render_git_llm(candidate_agents, host_env="personal", roles=("daily",))
+configured_iv_work = render_git_llm(candidate_agents, host_env="iv", roles=("work",))
+configured_ci = render_git_llm(candidate_agents, host_env="ci", roles=("work",))
 
 with tempfile.TemporaryDirectory() as tmp2:
     tdir = Path(tmp2)
@@ -1203,6 +1255,65 @@ with tempfile.TemporaryDirectory() as tmp2:
     assert_model(calls()[0], "pi", None)
     result = run(["commit", "--agent", "pi"], cwd=repo)
     assert result.returncode != 0 and "Nothing staged" in result.stderr
+    assert calls() == []
+
+    # Configured ${alias} expansion and host-aware candidate lists at runtime.
+    helper.write_text(configured_personal_llm)
+    result = run(["message", "--stdin", "--agent", "pi"], input="Write\n", fail_first=1, case="body")
+    assert result.returncode == 0, result.stderr
+    assert len(calls()) == 2
+    assert_model(calls()[0], "pi", local_model)
+    assert_model(calls()[1], "pi", None)
+
+    helper.write_text(configured_personal_daily)
+    result = run(["message", "--stdin", "--agent", "pi"], input="Write\n", fail_first=1, case="body")
+    assert result.returncode == 0, result.stderr
+    assert len(calls()) == 2
+    assert_model(calls()[0], "pi", "magpie/grok/grok-4.7:low")
+    assert_model(calls()[1], "pi", None)
+    make_repo()
+    cfg_bare = tdir / "remote-cfg.git"
+    subprocess.run([real_git, "init", "-q", "--bare", "-b", "main", str(cfg_bare)], check=True)
+    subprocess.run([real_git, "remote", "add", "origin", str(cfg_bare)], cwd=repo, check=True)
+    subprocess.run([real_git, "push", "-q", "-u", "origin", "HEAD"], cwd=repo, check=True)
+    stage("one.org", "one\n")
+    result = run(["commit", "--agent", "pi"], cwd=repo, reply="feat: pi candidate")
+    assert result.returncode == 0, result.stderr
+    assert_model(calls()[0], "pi", "magpie/cursor/composer-2.5")
+    stage("two.org", "two\n")
+    result = run(["ship", "--agent", "pi"], cwd=repo, reply="feat: pi empty")
+    assert result.returncode == 0, result.stderr
+    assert_model(calls()[0], "pi", None)
+    stage("three.org", "three\n")
+    result = run(["commit"], cwd=repo)
+    assert result.returncode == 0, result.stderr
+    assert_model(calls()[0], "omp", "iv-codex/gpt-6-luna:medium")
+    result = run(["ship"], cwd=repo)
+    assert result.returncode == 0, result.stderr
+    assert_model(calls()[0], "omp", "@spark")
+
+    helper.write_text(configured_iv_work)
+    result = run(["message", "--stdin", "--agent", "pi"], input="Write\n", case="body")
+    assert result.returncode == 0, result.stderr
+    assert_model(calls()[0], "pi", "iv/qwen4-35b-a3b")
+    result = run(["commit", "--agent", "pi"], cwd=repo, reply="feat: iv candidate")
+    assert result.returncode == 0, result.stderr
+    assert_model(calls()[0], "pi", "iv-codex/gpt-6-luna:medium")
+
+    helper.write_text(configured_ci)
+    result = run(["message", "--stdin", "--agent", "pi"], input="Write\n", fail_first=1)
+    assert result.returncode != 0 and result.stdout == ""
+    assert len(calls()) == 1
+    assert_model(calls()[0], "pi", None)
+    stage("four.org", "four\n")
+    result = run(["commit", "--agent", "pi"], cwd=repo, reply="feat: ci fallback")
+    assert result.returncode == 0, result.stderr
+    assert_model(calls()[0], "pi", None)
+
+    # Runtime resolve() still rejects a leading-dash selector coming from ACTION_MODELS.
+    helper.write_text(commit_src_work.replace('"@tiny"', '"--push"', 1))
+    result = run(["message", "--stdin"], input="Write\n")
+    assert result.returncode == 2 and "option" in result.stderr
     assert calls() == []
 
 print("ok llm-local: backend gating, serve resolution, consumers, and HF/Ollama sync")

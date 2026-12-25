@@ -159,6 +159,8 @@ all changes, including untracked files. Non-interactive calls stop there.
 Use =-a= or =--all= to stage everything without prompting, including unstaged edits
 to partially staged files, or =--staged= to require a nonempty index.
 =--agent= and =--model= override =LLM_COMMIT_AGENT= and =LLM_COMMIT_MODEL=.
+Unset, each agent's per-action selector is
+[[file:home/.chezmoidata/llm/git-llm.yaml][git-llm.yaml]].
 
 =git ship= (see [[file:home/bin/executable_git-ship][git-ship]] on PATH) is the same
 as =git llm ship=. OMP and Pi also expose =/ship=. In OMP, =/commit= selects this
