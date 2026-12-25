@@ -270,7 +270,7 @@ def url_slug(url: str) -> str:
 
 
 def parse_github_source(source: str) -> tuple[str, str, str] | None:
-    if source.startswith(("http://", "https://", "file://", "/", "xcrun://", "rex://")):
+    if source.startswith("/") or "://" in source:
         return None
     parts = [p for p in source.strip("/").split("/") if p]
     if len(parts) < 2:
@@ -658,6 +658,19 @@ def provider_matches_filter(provider: dict, store: Path, names: set[str]) -> boo
     return False
 
 
+def local_source_dir(source: str) -> Path | None:
+    if source.startswith("terminal-browser://"):
+        variant = source.removeprefix("terminal-browser://")
+        if variant not in {"default", "codex"}:
+            raise ValueError(f"Unknown terminal-browser skill variant: {variant}")
+        # Homebrew repoints the launcher during upgrades, after manifest rendering.
+        launcher = shutil.which("terminal-browser")
+        if not launcher:
+            return None
+        return Path(launcher).resolve(strict=True).parent.parent / "skills" / variant
+    return Path(source.removeprefix("file://"))
+
+
 def cached_source_dir(store: Path, source: str) -> Path | None:
     if source == "xcrun://agent-plugin/codex/skills":
         return store / "snapshots" / "xcode"
@@ -665,9 +678,8 @@ def cached_source_dir(store: Path, source: str) -> Path | None:
         return store / "snapshots" / "rex"
     if source.startswith(("http://", "https://")):
         return store / "url" / url_slug(source)
-    if source.startswith(("file://", "/")):
-        raw = source[7:] if source.startswith("file://") else source
-        return Path(raw)
+    if source.startswith(("file://", "/", "terminal-browser://")):
+        return local_source_dir(source)
     gh = parse_github_source(source)
     if gh:
         owner, repo, subpath = gh
@@ -853,9 +865,10 @@ def run_sync(
                     root_dir = fetch_well_known_url(store, source, should_update, fetched_urls)
                 available = discover_skills(root_dir, full_depth=full_depth)
                 selected = match_patterns(available, patterns, excluded)
-            elif source.startswith(("file://", "/")):
-                raw = source[7:] if source.startswith("file://") else source
-                local_dir = Path(raw)
+            elif source.startswith(("file://", "/", "terminal-browser://")):
+                local_dir = local_source_dir(source)
+                if local_dir is None:
+                    raise FileNotFoundError("terminal-browser not found on PATH")
                 if not local_dir.is_dir():
                     raise ValueError(f"Local skill source does not exist: {local_dir}")
                 snap_key = f"local-{hashlib.sha256(str(local_dir.resolve()).encode()).hexdigest()[:12]}"

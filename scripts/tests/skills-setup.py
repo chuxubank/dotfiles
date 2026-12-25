@@ -436,6 +436,99 @@ with tempfile.TemporaryDirectory() as tmp:
             assert (amp_dir / "rex").is_symlink() == enabled
             assert (home / ".local/share/skills-store/snapshots/rex").exists() == enabled
             assert ("snapshot rex://skill" in res.stdout) == enabled
+
+        # Keep the same manifest across the simulated Homebrew upgrade.
+        def tb_manifest(os_name="darwin", owner=True):
+            tool = "(dict)" if owner else '(dict "when" (dict "enabled" false))'
+            prefix = (
+                '{{- $_ := set .chezmoi "os" "%s" -}}' % os_name
+                + '{{- $_ := set . "host_env" "personal" -}}'
+                + '{{- $kept := list -}}'
+                + '{{- range includeTemplate "skills/providers" . | fromJson -}}'
+                + '{{- if hasPrefix "terminal-browser://" .source -}}'
+                + '{{- $kept = append $kept . -}}{{- end -}}{{- end -}}'
+                + '{{- $_ := set .skills "provider_groups" (dict "local" $kept) -}}'
+                + '{{- $_ := set .skills "agents" (list '
+                + '(dict "name" "claude-code" "dir" ".tb-claude/skills") '
+                + '(dict "name" "codex" "dir" ".tb-codex/skills") '
+                + '(dict "name" "pi" "dir" ".tb-pi/skills")) -}}'
+                + '{{- $_ := set .tools "claude-code" (dict) -}}'
+                + '{{- $_ := set .tools "codex" (dict) -}}'
+                + '{{- $_ := set .tools "pi" (dict) -}}'
+                + '{{- $_ := set .tools "terminal-browser" %s -}}' % tool
+            )
+            return json.loads(render(manifest_template, prefix=prefix))
+
+        routed = tb_manifest()
+        by_source = {row["source"]: row for row in routed["providers"]}
+        assert set(by_source) == {"terminal-browser://default", "terminal-browser://codex"}
+        assert by_source["terminal-browser://default"]["agents"] == ["claude-code", "pi"]
+        assert by_source["terminal-browser://default"]["patterns"] == ["terminal-browser"]
+        assert by_source["terminal-browser://codex"]["agents"] == ["codex"]
+        assert by_source["terminal-browser://codex"]["patterns"] == ["terminal-browser"]
+        assert tb_manifest(os_name="linux")["providers"] == []
+        assert tb_manifest(owner=False)["providers"] == []
+
+        def stage_cask(version: str, default_body: str, codex_body: str) -> Path:
+            cask = sandbox / "Caskroom" / "terminal-browser" / version / "terminal-browser"
+            launcher = cask / "bin" / "terminal-browser"
+            launcher.parent.mkdir(parents=True, exist_ok=True)
+            launcher.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            launcher.chmod(0o755)
+            make_skill(cask / "skills" / "default", "terminal-browser", body=default_body)
+            make_skill(cask / "skills" / "codex", "terminal-browser", body=codex_body)
+            return cask
+
+        def point_cli(cask: Path) -> None:
+            link = bins / "terminal-browser"
+            if link.is_symlink() or link.exists():
+                link.unlink()
+            link.symlink_to(cask / "bin" / "terminal-browser")
+
+        def linked_skill(agent_dir: Path) -> Path:
+            link = agent_dir / "terminal-browser"
+            assert link.is_symlink(), agent_dir
+            target = link.resolve(strict=True)
+            assert target.is_relative_to(home.resolve() / ".local/share/skills-store/snapshots"), target
+            skill_md = target / "SKILL.md"
+            assert skill_md.is_file() and not skill_md.is_symlink()
+            return target
+
+        claude_dir = home / ".tb-claude" / "skills"
+        codex_dir = home / ".tb-codex" / "skills"
+        pi_dir = home / ".tb-pi" / "skills"
+        old_cask = stage_cask("0.1.0", "default-v1", "codex-v1")
+        point_cli(old_cask)
+        res = run_sync("apply", manifest_obj=routed)
+        assert res.returncode == 0, res.stderr
+        assert "default-v1" in linked_skill(claude_dir).joinpath("SKILL.md").read_text()
+        assert "default-v1" in linked_skill(pi_dir).joinpath("SKILL.md").read_text()
+        assert linked_skill(pi_dir) == linked_skill(claude_dir)
+        assert "codex-v1" in linked_skill(codex_dir).joinpath("SKILL.md").read_text()
+        assert linked_skill(codex_dir) != linked_skill(pi_dir)
+
+        # Upgrade repoints the CLI symlink and deletes the old cask. The
+        # snapshot is a copy, so it stays readable until the next apply.
+        new_cask = stage_cask("0.2.0", "default-v2", "codex-v2")
+        point_cli(new_cask)
+        shutil.rmtree(old_cask)
+        assert not old_cask.exists()
+        assert "default-v1" in linked_skill(pi_dir).joinpath("SKILL.md").read_text()
+        assert "codex-v1" in linked_skill(codex_dir).joinpath("SKILL.md").read_text()
+
+        res = run_sync("apply", manifest_obj=routed)
+        assert res.returncode == 0, res.stderr
+        assert "default-v2" in linked_skill(pi_dir).joinpath("SKILL.md").read_text()
+        assert "default-v2" in linked_skill(claude_dir).joinpath("SKILL.md").read_text()
+        assert "codex-v2" in linked_skill(codex_dir).joinpath("SKILL.md").read_text()
+        assert "default-v1" not in linked_skill(pi_dir).joinpath("SKILL.md").read_text()
+        assert "codex-v1" not in linked_skill(codex_dir).joinpath("SKILL.md").read_text()
+        assert new_cask.is_dir()
+
+        res = run_sync("apply", manifest_obj=tb_manifest(owner=False))
+        assert res.returncode == 0, res.stderr
+        for directory in (pi_dir, claude_dir, codex_dir):
+            assert not os.path.lexists(directory / "terminal-browser")
     finally:
         server.shutdown()
         server.server_close()

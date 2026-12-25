@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../../schemas/skills.schema.json
 skills:
-  # Skills managed by the skills CLI. Group keys preserve traversal order;
+  # Skills managed by skills-sync. Group keys preserve traversal order;
   # they are not separate installation or retry boundaries.
   provider_groups:
     00-xcode:
@@ -20,6 +20,23 @@ skills:
         when:
           enabled:
             tool: [amp, claude-code, codex, opencode, pi]
+
+      - name: terminal-browser
+        source: terminal-browser://default
+        owner: terminal-browser
+        when:
+          enabled:
+            os: darwin
+          disabled:
+            tool: codex
+
+      - name: terminal-browser
+        source: terminal-browser://codex
+        owner: terminal-browser
+        when:
+          enabled:
+            os: darwin
+            tool: codex
 
       - name: find-skills
         source: vercel-labs/skills

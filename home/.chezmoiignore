@@ -19,6 +19,7 @@ Documents/WindowsPowerShell
 .wakeup
 Library
 .config/immersive-translate
+.local/state/terminal-browser
 .config/raycast
 .codex/marketplaces/xcode
 .claude/marketplaces/xcode

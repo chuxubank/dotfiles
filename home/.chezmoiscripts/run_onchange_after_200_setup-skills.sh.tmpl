@@ -1,12 +1,25 @@
 #!/usr/bin/env zsh
+set -e
 
 echo "{{ template "time/week" . }} 󰯁 Setup skills"
 
-# Re-run whenever the resolved manifest or skills-sync runner changes.
+{{ $terminalBrowser := and (eq .chezmoi.os "darwin") (includeTemplate "tool/enabled" (merge (dict "tool" "terminal-browser") .) | fromJson) -}}
+{{ if $terminalBrowser }}
+# {{ includeTemplate "brew/cask-version" (dict "cask" "terminal-browser" "path" (pick .path "usr")) }}
+{{ end -}}
 # manifest: {{ includeTemplate "skills/manifest" . | sha256sum }}
 # runner: {{ include (joinPath .chezmoi.sourceDir "bin/executable_skills-sync") | sha256sum }}
 
 export PATH="$HOME/bin:$HOME/.local/bin:$HOME/{{ .path.tool.bun }}/bin:$PATH"
 
 skills_manifest=${SKILLS_SYNC_MANIFEST:-"$HOME/.config/skills-sync/manifest.json"}
-exec python3 "$HOME/bin/skills-sync" apply --update --manifest "$skills_manifest"
+python3 "$HOME/bin/skills-sync" apply --update --manifest "$skills_manifest"
+{{ if $terminalBrowser }}
+# The old installer recorded links it can later unlink, including our replacements.
+rm -f "$HOME/.local/state/terminal-browser/skills.links"
+# Gemini's legacy directory is outside the managed Antigravity skills tree.
+legacy="$HOME/.gemini/skills/terminal-browser"
+if [[ -L "$legacy" && $(readlink "$legacy") == */Caskroom/terminal-browser/*/terminal-browser/skills/default/terminal-browser ]]; then
+  rm "$legacy"
+fi
+{{ end -}}

@@ -59,10 +59,16 @@ store no agent scans) and links each skill only into the dedicated global
 directory declared for each allowed agent in
 `home/.chezmoidata/skills/agents.yaml`. Reconciliation is strictly declarative:
 on a clean apply, any undeclared non-dot entry in an agent directory or
-`~/.agents/skills` that is not protected by `home/.chezmoidata/skills/external.yaml`
+`~/.agents/skills` that is not protected by the optional `skills.external` list
 is removed (unlinking symlinks without following them into external targets),
 while dot-prefixed built-in directories such as `~/.codex/skills/.system` stay
 untouched.
+
+On macOS, `skills-sync` follows the Homebrew `terminal-browser` launcher to
+snapshot the installed skills. Codex gets its own variant. Other enabled agents
+get the default. The snapshot survives a cask upgrade until the next sync.
+Chezmoi disables the CLI's automatic skill registration. If you run
+`terminal-browser setup` manually, decline skill installation to keep these links.
 
 Rex embeds its skill in the CLI. `skills-sync` asks Rex to export it into a
 cached project using its hook-free OpenCode target, then copies that snapshot
