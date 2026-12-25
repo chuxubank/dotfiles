@@ -20,7 +20,7 @@ llm:
           - magpie/codex/${gpt.astra}:high
         slow:
           - iv-codex/${gpt.astra}:high
-          - magpie/codex/${gpt.astra}:medium
+          - magpie/codex/${gpt.astra}:high
         task:
           - iv-codex/${gpt.terra}:medium
           - magpie/grok/${grok}-build-fast

@@ -24,10 +24,10 @@ selection rules and does not copy the table. Verifying the non-IV tier needs
 an explicit render (`chezmoi execute-template` with `host_env` overridden),
 because the working host only exercises one branch.
 
-Effort is part of the tier, not a global. IV entries may spend it, and a
-personal fallback stays lower, so the same role can name a higher level on IV
-than on a personal host. Effort levels are per model. A fallback cannot assume
-the level its IV sibling uses. Read the model's own levels before copying one.
+Effort is part of the tier, not a global. A role may name a higher level on IV
+than on a personal host, or the same level when that model supports it.
+Effort levels are per model. A fallback cannot assume the level its IV sibling
+uses. Read the model's own levels before copying one.
 
 Leave a role unset when its native fallback already gives the intended model
 and effort. An explicit assignment earns its place by changing the model or
