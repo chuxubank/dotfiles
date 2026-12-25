@@ -120,7 +120,7 @@
   {{- end -}}
 {{- end -}}
 
-{{- range $entry := default (list) .skills.external -}}
+{{- range $entry := dig "external" (list) (default dict .skills) -}}
   {{- if eq (kindOf $entry) "map" -}}
     {{- $owner := dig "owner" "" $entry -}}
     {{- if and $owner (not (hasKey $declared $owner)) -}}
