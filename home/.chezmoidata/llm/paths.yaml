@@ -11,6 +11,7 @@ llm:
     - paths:
         - [personal, emacs]
         - [workspace, personal]
+        - [workspace, asahiart]
         - [workspace, xz]
         - [workspace, opentactic]
         - [workspace, oss]
