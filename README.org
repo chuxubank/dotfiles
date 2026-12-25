@@ -153,7 +153,11 @@ deliberately unset, and subagent overrides are in
 [[file:docs/llm/model-roles.md][docs/llm/model-roles.md]]; concrete assignments
 stay in =omp.yaml=.
 
-=git llm commit= commits staged changes. =git llm ship= also pushes. With
+=git llm commit= commits staged changes. =git llm ship= also pushes, and rebases
+onto upstream when that push is rejected because the remote has commits the
+local branch does not. A conflicting rebase is aborted and the local commit
+stays. If restoring unstaged changes conflicts after that rebase, ship stops
+before the second push. With
 nothing staged, the terminal and the OMP and Pi commands ask before staging
 all changes, including untracked files. Non-interactive calls stop there.
 Use =-a= or =--all= to stage everything without prompting, including unstaged edits

@@ -400,14 +400,65 @@ def prepare_index(args):
     return 0 if code == 1 else code
 
 
+def has_upstream():
+    proc = run_cmd(["git", "rev-parse", "--abbrev-ref", "@{upstream}"], timeout=5)
+    return proc is not None and proc.returncode == 0 and bool(proc.stdout.strip())
+
+
+def upstream_ahead():
+    proc = run_cmd(["git", "rev-list", "--count", "HEAD..@{upstream}"], timeout=10)
+    if proc is None or proc.returncode != 0:
+        return False
+    return proc.stdout.strip() not in ("", "0")
+
+
+def rebase_marker():
+    found = False
+    for name in ("rebase-merge", "rebase-apply"):
+        proc = run_cmd(["git", "rev-parse", "--git-path", name], timeout=5)
+        if proc is not None and proc.returncode == 0 and Path(proc.stdout.strip()).exists():
+            found = True
+    return found
+
+
+def unmerged():
+    proc = run_cmd(["git", "ls-files", "-u"], timeout=5)
+    if proc is None or proc.returncode != 0:
+        return True
+    return bool(proc.stdout.strip())
+
+
+def push_ship():
+    # A rejected push is the signal that the remote moved. Rebase only after
+    # fetch shows upstream commits the local branch does not have. Abort only a
+    # rebase this call started. Autostash can apply with conflicts after the
+    # rebase itself succeeds and exits 0; do not push that worktree.
+    code = run_exit(["git", "push"])
+    if code == 0 or not has_upstream():
+        return code
+    if run_exit(["git", "fetch", "--quiet"]) != 0 or not upstream_ahead():
+        return code
+    started = rebase_marker()
+    code = run_exit(["git", "pull", "--rebase", "--autostash"])
+    if code != 0:
+        if not started and rebase_marker():
+            run_exit(["git", "rebase", "--abort"])
+        return code
+    if unmerged():
+        write_err("git llm: rebase finished, but restoring unstaged changes left conflicts")
+        return 1
+    return run_exit(["git", "push"])
+
+
 def run_omp(model, push):
     cmd = ["omp", "commit"]
     if model:
         cmd.extend(["--model", model])
     cmd.append("--no-changelog")
-    if push:
-        cmd.append("--push")
-    return run_exit(cmd)
+    code = run_exit(cmd)
+    if code != 0 or not push:
+        return code
+    return push_ship()
 
 
 def run_pi(model, push):
@@ -426,7 +477,7 @@ def run_pi(model, push):
     code = run_exit(["git", "commit", "-F", "-"], input_text=reply.rstrip("\n") + "\n")
     if code != 0 or not push:
         return code
-    return run_exit(["git", "push"])
+    return push_ship()
 
 
 def main():

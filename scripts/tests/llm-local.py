@@ -737,6 +737,15 @@ with tempfile.TemporaryDirectory() as tmp2:
     def subject():
         return git("log", "-1", "--format=%s").stdout.strip()
 
+    def publish():
+        bare = tdir / "upstream.git"
+        if bare.exists():
+            shutil.rmtree(bare)
+        subprocess.run([real_git, "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+        subprocess.run([real_git, "remote", "remove", "origin"], cwd=repo, check=False, stderr=subprocess.DEVNULL)
+        subprocess.run([real_git, "remote", "add", "origin", str(bare)], cwd=repo, check=True)
+        subprocess.run([real_git, "push", "-q", "-u", "origin", "HEAD"], cwd=repo, check=True)
+
     def make_repo():
         if repo.exists():
             shutil.rmtree(repo)
@@ -945,17 +954,19 @@ with tempfile.TemporaryDirectory() as tmp2:
     result = run(["ship"], cwd=repo)
     assert calls()[0]["bin"] == "omp"
     assert selected_model(calls()[0]) == "@smol"
-    assert "--no-changelog" in calls()[0]["argv"] and "--push" in calls()[0]["argv"]
+    assert "--no-changelog" in calls()[0]["argv"] and "--push" not in calls()[0]["argv"]
+    assert result.returncode != 0
     assert head() == before
-    assert_no_git_writes()
+    assert "push" in git_cmds() and "fetch" not in git_cmds() and "pull" not in git_cmds()
+    publish()
     ship_bin = tdir / "git-ship"
     ship_bin.write_text((root / "home/bin/executable_git-ship").read_text())
     ship_bin.chmod(0o755)
     result = run([], subcommand="ship", cwd=repo)
     assert result.returncode == 0, result.stderr
     assert calls()[0]["bin"] == "omp"
-    assert "--push" in calls()[0]["argv"] and "--no-changelog" in calls()[0]["argv"]
-    assert_no_git_writes()
+    assert "--push" not in calls()[0]["argv"] and "--no-changelog" in calls()[0]["argv"]
+    assert git_cmds().count("push") == 1 and "pull" not in git_cmds()
     assert head() == before
     result = run(
         ["ship", "--agent", "omp", "--model", "pin/model"],
@@ -967,7 +978,8 @@ with tempfile.TemporaryDirectory() as tmp2:
     assert len(calls()) == 1
     assert calls()[0]["bin"] == "omp"
     assert selected_model(calls()[0]) == "pin/model"
-    assert "--push" in calls()[0]["argv"]
+    assert "--push" not in calls()[0]["argv"]
+    assert git_cmds().count("push") == 1 and "pull" not in git_cmds()
     result = run(["ship"], cwd=repo, mock_code=7)
     assert result.returncode == 7
     assert head() == before
@@ -1066,6 +1078,125 @@ with tempfile.TemporaryDirectory() as tmp2:
     assert "UNSTAGED_TOKEN" in (repo / "inbox.org").read_text()
     assert git_cmds().count("push") == 1 and "add" not in git_cmds()
 
+    def clone_of(bare):
+        other = tdir / "other"
+        if other.exists():
+            shutil.rmtree(other)
+        subprocess.run([real_git, "clone", "-q", str(bare), str(other)], check=True)
+        subprocess.run([real_git, "config", "user.email", "test@example.com"], cwd=other, check=True)
+        subprocess.run([real_git, "config", "user.name", "Test"], cwd=other, check=True)
+        subprocess.run([real_git, "config", "commit.gpgsign", "false"], cwd=other, check=True)
+        return other
+
+    def remote_log(bare):
+        return subprocess.run(
+            [real_git, "--git-dir", str(bare), "log", "--format=%s"],
+            capture_output=True, text=True, check=True,
+        ).stdout.splitlines()
+
+    # Remote gained a commit after our upstream was current: rebase, then push.
+    make_repo()
+    stage("base.org", "base\n")
+    git("commit", "-q", "-m", "base")
+    ahead = tdir / "ahead.git"
+    subprocess.run([real_git, "init", "-q", "--bare", "-b", "main", str(ahead)], check=True)
+    subprocess.run([real_git, "remote", "add", "origin", str(ahead)], cwd=repo, check=True)
+    subprocess.run([real_git, "push", "-q", "-u", "origin", "HEAD"], cwd=repo, check=True)
+    other = clone_of(ahead)
+    (other / "remote.org").write_text("from remote\n")
+    subprocess.run([real_git, "add", "remote.org"], cwd=other, check=True)
+    subprocess.run([real_git, "commit", "-q", "-m", "remote commit"], cwd=other, check=True)
+    subprocess.run([real_git, "push", "-q"], cwd=other, check=True)
+    dirty("inbox.org", "* TODO initial\nUNSTAGED_TOKEN\n")
+    stage("local.org", "from local\n")
+    result = run(["ship", "--agent", "pi"], cwd=repo, reply="feat: local")
+    assert result.returncode == 0, result.stderr
+    assert subject() == "feat: local"
+    assert remote_log(ahead)[:2] == ["feat: local", "remote commit"]
+    assert "pull" in git_cmds() and git_cmds().count("push") == 2
+    shown = subprocess.run(
+        [real_git, "--git-dir", str(ahead), "show", "HEAD:local.org"],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    assert shown == "from local\n"
+    remote_inbox = subprocess.run(
+        [real_git, "--git-dir", str(ahead), "show", "HEAD:inbox.org"],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    assert "UNSTAGED_TOKEN" not in remote_inbox
+    assert "UNSTAGED_TOKEN" in (repo / "inbox.org").read_text()
+
+    # Rebase applies; the autostash then conflicts. pull exits 0 with unmerged
+    # paths, so ship must not push again and must not abort the new commit.
+    make_repo()
+    stage("f.txt", "base\n")
+    git("commit", "-q", "-m", "base")
+    stash_bare = tdir / "stash.git"
+    subprocess.run([real_git, "init", "-q", "--bare", "-b", "main", str(stash_bare)], check=True)
+    subprocess.run([real_git, "remote", "add", "origin", str(stash_bare)], cwd=repo, check=True)
+    subprocess.run([real_git, "push", "-q", "-u", "origin", "HEAD"], cwd=repo, check=True)
+    other = clone_of(stash_bare)
+    (other / "f.txt").write_text("remote-line\n")
+    subprocess.run([real_git, "add", "f.txt"], cwd=other, check=True)
+    subprocess.run([real_git, "commit", "-q", "-m", "remote"], cwd=other, check=True)
+    subprocess.run([real_git, "push", "-q"], cwd=other, check=True)
+    stage("g.txt", "local\n")
+    dirty("f.txt", "local-dirty\n")
+    result = run(["ship", "--agent", "pi"], cwd=repo, reply="feat: beside")
+    assert result.returncode != 0, result.stderr
+    assert "restoring unstaged changes left conflicts" in result.stderr
+    assert subject() == "feat: beside"
+    assert remote_log(stash_bare)[0] == "remote"
+    assert git_cmds().count("push") == 1 and "pull" in git_cmds()
+    assert ["rebase", "--abort"] not in git_argv()
+    assert "local-dirty" in (repo / "f.txt").read_text() or "remote-line" in (repo / "f.txt").read_text()
+    unmerged = subprocess.run([real_git, "ls-files", "-u"], cwd=repo, capture_output=True, text=True, check=True)
+    assert unmerged.stdout.strip()
+    rebase = subprocess.run([real_git, "rev-parse", "-q", "--verify", "REBASE_HEAD"], cwd=repo, capture_output=True, text=True)
+    assert rebase.returncode != 0
+
+    # Upstream is current, but the push is rejected: fetch, do not rebase.
+    make_repo()
+    stage("keep.org", "keep\n")
+    git("commit", "-q", "-m", "base")
+    hook_bare = tdir / "hook.git"
+    subprocess.run([real_git, "init", "-q", "--bare", "-b", "main", str(hook_bare)], check=True)
+    subprocess.run([real_git, "remote", "add", "origin", str(hook_bare)], cwd=repo, check=True)
+    subprocess.run([real_git, "push", "-q", "-u", "origin", "HEAD"], cwd=repo, check=True)
+    hook = hook_bare / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    stage("extra.org", "extra\n")
+    result = run(["ship", "--agent", "pi"], cwd=repo, reply="feat: rejected")
+    assert result.returncode != 0, result.stderr
+    assert subject() == "feat: rejected"
+    assert remote_log(hook_bare)[:2] == ["base", "init"]
+    assert "fetch" in git_cmds() and "pull" not in git_cmds() and "rebase" not in git_cmds()
+    assert git_cmds().count("push") == 1
+
+    # Overlapping remote edit: abort the rebase and keep the local commit.
+    make_repo()
+    stage("same.org", "base\n")
+    git("commit", "-q", "-m", "base")
+    clash = tdir / "clash.git"
+    subprocess.run([real_git, "init", "-q", "--bare", "-b", "main", str(clash)], check=True)
+    subprocess.run([real_git, "remote", "add", "origin", str(clash)], cwd=repo, check=True)
+    subprocess.run([real_git, "push", "-q", "-u", "origin", "HEAD"], cwd=repo, check=True)
+    other = clone_of(clash)
+    (other / "same.org").write_text("remote\n")
+    subprocess.run([real_git, "add", "same.org"], cwd=other, check=True)
+    subprocess.run([real_git, "commit", "-q", "-m", "remote edit"], cwd=other, check=True)
+    subprocess.run([real_git, "push", "-q"], cwd=other, check=True)
+    stage("same.org", "local\n")
+    result = run(["ship", "--agent", "pi"], cwd=repo, reply="feat: local edit")
+    assert result.returncode != 0, result.stderr
+    assert remote_log(clash)[0] == "remote edit"
+    assert "pull" in git_cmds() and ["rebase", "--abort"] in git_argv() and git_cmds().count("push") == 1
+    assert subject() == "feat: local edit"
+    assert git("status", "--porcelain").stdout == ""
+    rebase = subprocess.run([real_git, "rev-parse", "-q", "--verify", "REBASE_HEAD"], cwd=repo, capture_output=True, text=True)
+    assert rebase.returncode != 0
+
     # --all / --staged: index scope, non-TTY refusal, and agent confirm digest.
     for args, sub in (
         (["message", "-a"], "llm"),
@@ -1134,11 +1265,11 @@ with tempfile.TemporaryDirectory() as tmp2:
     stage("more.org", "MORE\n")
     staged_head = head()
     result = run(["ship", "--staged", "--model", "pin/model"], cwd=repo)
-    assert result.returncode == 0, result.stderr
+    assert result.returncode != 0
     assert calls()[0]["bin"] == "omp" and selected_model(calls()[0]) == "pin/model"
-    assert "--push" in calls()[0]["argv"] and "--no-changelog" in calls()[0]["argv"]
+    assert "--push" not in calls()[0]["argv"] and "--no-changelog" in calls()[0]["argv"]
     assert head() == staged_head and git("diff", "--cached", "--name-only").stdout == "more.org\n"
-    assert "add" not in git_cmds() and "push" not in git_cmds()
+    assert "add" not in git_cmds() and "push" in git_cmds() and "pull" not in git_cmds()
     assert "DIRTY" in (repo / "inbox.org").read_text() and not (repo / "gone.org").exists()
     assert (repo / "extra.org").read_text() == "EXTRA\n"
 
