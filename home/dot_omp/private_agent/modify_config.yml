@@ -3,8 +3,8 @@
 {{- /* OMP settings — schema: https://github.com/can1357/oh-my-pi/blob/main/docs/settings.md
        Preserve settings written by `omp config` and `/settings` while managing
        model roles and the subagent execution policy declaratively.
-       steeringTarget steer: Enter while a turn runs steers, matching
-       upstream. Pi is unchanged. */ -}}
+       steeringTarget aside: Enter while a turn runs answers on the side;
+       a double Enter still steers. Pi is unchanged. */ -}}
 
 {{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "omp") .) | fromJson -}}
 {{- $effort := default "high" (index $cfg "reasoning_effort") -}}
@@ -113,7 +113,7 @@
   )
   "disabledProviders" $disabledProviders
   "defaultThinkingLevel" $effort
-  "steeringTarget" "steer"
+  "steeringTarget" "aside"
   "modelRoles" $roles
   "cycleOrder" (default (list "smol" "default" "slow") (index $cfg "cycle_order"))
   "enabledModels" (default (list) (index $cfg "enabled_models"))
