@@ -29,8 +29,10 @@ The replacements must be letters: OMP lists a rebound `alt+<symbol>` in
 `Alt+P` is OMP's own `selectTemporary`, moved to `Alt+Shift+M` beside
 `model.select` on `Alt+M`.
 
-`steeringTarget` is `steer` (`modify_config.yml`), upstream's default.
-While a turn runs, `Enter` steers. Idle `Enter` submits. Pi does the same.
+`steeringTarget` is `aside` (`modify_config.yml`), not upstream's `steer`.
+While a turn runs, `Enter` answers on the side and steers only when that
+answer must act; a double `Enter` sends straight to the agent. Idle `Enter`
+submits. Pi still steers on one `Enter`.
 
 Follow-up and dequeue match Pi. `Alt+Enter` queues a follow-up while a turn
 is running; with nothing running it submits like `Enter`. Upstream treats an
