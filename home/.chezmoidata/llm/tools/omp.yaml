@@ -17,10 +17,10 @@ llm:
       default_models:
         plan:
           - iv-codex/${gpt.astra}:xhigh
-          - magpie/auto/${gpt.astra}:high
+          - magpie/codex/${gpt.astra}:high
         slow:
           - iv-codex/${gpt.astra}:high
-          - magpie/auto/${gpt.astra}:medium
+          - magpie/codex/${gpt.astra}:medium
         task:
           - iv-codex/${gpt.terra}:medium
           - magpie/grok/${grok}-build-fast
