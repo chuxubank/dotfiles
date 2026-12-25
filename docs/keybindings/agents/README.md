@@ -111,13 +111,13 @@ visible at the line end, in prose as well as in `!` bash mode. See
 until this remap; a newline is `Shift+Enter` or `Ctrl+J` on both. Idle
 `Alt+Enter` on OMP submits like `Enter`.
 
-`Enter` does not. Pi steers the running turn. OMP sets `steeringTarget` to
-`aside` in `home/dot_omp/private_agent/modify_config.yml`: while a turn runs,
-`Enter` answers on the side and only steers when that answer must act, and a
-double `Enter` sends straight to the agent. Idle `Enter` submits on both.
+`Enter` matches on both. While a turn runs it steers; idle `Enter` submits.
+OMP sets `steeringTarget` to `steer` in
+`home/dot_omp/private_agent/modify_config.yml`, which is also upstream's
+default.
 
 | Keys | Pi | OMP |
 | --- | --- | --- |
-| `Enter` | Submit; while working, steer | Submit; while working, aside (double `Enter` steers) |
+| `Enter` | Submit; while working, steer | Submit; while working, steer |
 | `Alt+Enter` | While working, follow-up | While working, follow-up; idle submit |
 | `Alt+Q` | Dequeue the last queued message | Dequeue the last queued message |

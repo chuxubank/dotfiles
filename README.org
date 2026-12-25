@@ -73,7 +73,7 @@ defaults are in the per-tool files.
 | =Alt+M=                  | Open model selector                                  |
 | =Alt+N= / =Alt+P=        | Next/previous scoped model                          |
 | =Alt+D/T/U/L/A=          | /tree filter: default/no-tools/user/labeled/all     |
-| =Enter=                  | Submit; Pi steers, OMP aside (double =Enter= steers) |
+| =Enter=                  | Submit; while working, steer                        |
 | =Alt+Enter=              | Follow-up while working                             |
 | =Alt+Q=                  | Dequeue the last queued message                     |
 
