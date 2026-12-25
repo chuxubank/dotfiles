@@ -30,7 +30,9 @@ global = [
   { name = "@github/copilot", owner = "github-copilot" },
   { name = "@infinity/infinity-api-mcp", url = "git+ssh://git@git.infinityparadise.com/luorenyu/infinity-api-mcp.git", when.enabled.host_env = ["iv"] },
   { name = "@larksuite/cli", when.enabled.host_env = ["iv"] },
-  { name = "@lark-project/cli", owner = "lark-project-cli", trust = true },
+  # Leave this untrusted. Its only postinstall registers skills through the
+  # retired skills CLI.
+  { name = "@lark-project/cli", owner = "lark-project-cli" },
   { name = "@lark-project/meegle", owner = "meegle-cli" },
   { name = "@chuxubank/inshellisense", url = "github:chuxubank/inshellisense#bun", owner = "inshellisense" },
   { name = "@monid-ai/cli" },
