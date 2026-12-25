@@ -187,6 +187,12 @@ repositories:
     when: *personal_only
 
   - path: [workspace, xz]
+    dest: RobotDroidShadow
+    url: https://github.com/OpenXingZhi/RobotDroidShadow
+    refresh_period: 48h
+    when: *personal_only
+
+  - path: [workspace, xz]
     dest: license-library
     url: https://github.com/OpenXingZhi/license-library
     refresh_period: 48h
