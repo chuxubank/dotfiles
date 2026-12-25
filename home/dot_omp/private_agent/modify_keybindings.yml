@@ -10,10 +10,16 @@
        alt+<letter> and alt+shift+<letter> only — a rebound alt+<symbol> such
        as alt+. registers in /hotkeys yet never fires, so the chords must be
        letters. M-p is OMP's own selectTemporary by default, moved to M-S-m
-       next to model.select on M-m. Session rename is C-M-r so Ctrl+R stays
-       reverse search. Leave app.exit unset. Ctrl+D is upstream's exit
-       chord, and the same chord on deleteCharForward deletes while the
-       draft has text, so an empty composer still exits. A leftover
+       next to model.select on M-m. alt+enter is a named key, not alt+<symbol>,
+       so it matches. Session rename is C-M-r so Ctrl+R stays reverse search.
+       Follow-up and dequeue match Pi: Alt+Enter queues a follow-up while a
+       turn is running (idle, it submits like Enter) and Alt+Q pulls the last
+       queued message back. A remap replaces the defaults, so Ctrl+Q /
+       Ctrl+Enter and Alt+Up / Shift+Up are no longer those actions.
+       Alt+Enter is upstream's extra newline only while unbound; Shift+Enter
+       and Ctrl+J stay the newline chords. Leave app.exit unset. Ctrl+D is
+       upstream's exit chord, and the same chord on deleteCharForward
+       deletes while the draft has text, so an empty composer still exits. A leftover
        app.exit: [] would stop that. omit drops the literal key;
        config/merge remove cannot, because dots are nested paths. Double
        Ctrl+C still exits. /tree filter chords (M-d/t/u/l/a) are hardcoded in the
@@ -36,6 +42,8 @@
     "app.model.cycleBackward" "alt+p"
     "app.model.selectTemporary" "alt+shift+m"
     "app.session.rename" "ctrl+alt+r"
+    "app.message.followUp" "alt+enter"
+    "app.message.dequeue" "alt+q"
   )
 ) | fromYaml -}}
 {{- omit $merged "app.exit" | toYaml -}}

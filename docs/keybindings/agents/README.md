@@ -89,7 +89,6 @@ still cycle the filter on both agents.
 | `Alt+P` | Previous scoped model |
 | `Alt+M` | Open the model selector |
 | `Alt+Shift+M` | Pick a temporary model (OMP) |
-| `Alt+Q` | Dequeue a queued message (Pi; was `Alt+Up`) |
 
 In Pi these four chords are shadowed while a `pi-autosuggestions` ghost is
 visible at the line end, in prose as well as in `!` bash mode. See
@@ -106,9 +105,19 @@ visible at the line end, in prose as well as in `!` bash mode. See
 | `Alt+A` | All entries |
 | `Ctrl+O` / `Ctrl+Shift+O` | Cycle tree filter forward / backward |
 
-## Message queue (Pi)
+## Message queue
 
-| Keys | Current assignment |
-| --- | --- |
-| `Enter` | Submit; while working, steer |
-| `Alt+Enter` | While working, follow-up |
+`Alt+Enter` and `Alt+Q` match on both. `Alt+Enter` was OMP's extra newline
+until this remap; a newline is `Shift+Enter` or `Ctrl+J` on both. Idle
+`Alt+Enter` on OMP submits like `Enter`.
+
+`Enter` does not. Pi steers the running turn. OMP sets `steeringTarget` to
+`aside` in `home/dot_omp/private_agent/modify_config.yml`: while a turn runs,
+`Enter` answers on the side and only steers when that answer must act, and a
+double `Enter` sends straight to the agent. Idle `Enter` submits on both.
+
+| Keys | Pi | OMP |
+| --- | --- | --- |
+| `Enter` | Submit; while working, steer | Submit; while working, aside (double `Enter` steers) |
+| `Alt+Enter` | While working, follow-up | While working, follow-up; idle submit |
+| `Alt+Q` | Dequeue the last queued message | Dequeue the last queued message |
