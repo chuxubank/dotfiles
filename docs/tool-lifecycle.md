@@ -52,13 +52,20 @@ credentials; cleanup requires an explicit declaration below.
 `scripts/tests/tool-setup.py` exercises the shared executor with offline secret
 readers and CLI stubs. Validation must not configure real accounts.
 
-## Local skill snapshots
+## Skills
 
 `skills-sync` stores fetched skills in `~/.local/share/skills-store` (a private
 store no agent scans) and links each skill only into the dedicated global
 directory declared for each allowed agent in
-`home/.chezmoidata/skills/agents.yaml`. Reconciliation is strictly declarative:
-on a clean apply, any undeclared non-dot entry in an agent directory or
+`home/.chezmoidata/skills/agents.yaml`. `setup-skills` refreshes remote skills
+weekly. If one source times out or matches no patterns, the next apply retries
+that source and skips sources that already succeeded that week. Managed links
+are repaired either way. Undeclared entries are removed only after every source
+succeeds. `skills-sync update` and `apply --update` refresh on demand. A new
+week, a provider config change, or a missing cache refreshes that source.
+Local, Xcode, and Rex snapshots are copied on every setup run. A filtered
+update refreshes only the selected skill's snapshot.
+On a clean apply, any undeclared non-dot entry in an agent directory or
 `~/.agents/skills` that is not protected by the optional `skills.external` list
 is removed (unlinking symlinks without following them into external targets),
 while dot-prefixed built-in directories such as `~/.codex/skills/.system` stay

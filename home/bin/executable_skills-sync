@@ -284,14 +284,8 @@ def parse_github_source(source: str) -> tuple[str, str, str] | None:
     return owner, repo, subpath
 
 
-def fetch_github_repo(
-    store: Path, owner: str, repo: str, update: bool, fetched: set[tuple[str, str]]
-) -> Path:
+def fetch_github_repo(store: Path, owner: str, repo: str, update: bool) -> Path:
     dest = store / "repos" / owner / repo
-    key = (owner, repo)
-    if key in fetched:
-        return dest
-
     git_url = f"https://github.com/{owner}/{repo}.git"
     if not (dest / ".git").exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -323,17 +317,13 @@ def fetch_github_repo(
             timeout=GIT_TIMEOUT,
         )
 
-    fetched.add(key)
     return dest
 
 
-def fetch_direct_skill_url(
-    store: Path, url: str, patterns: list[str], update: bool, fetched: set[str]
-) -> Path:
+def fetch_direct_skill_url(store: Path, url: str, patterns: list[str], update: bool) -> Path:
     slug = url_slug(url)
     dest = store / "url" / slug
-    if slug in fetched or (dest.is_dir() and not update):
-        fetched.add(slug)
+    if dest.is_dir() and not update:
         return dest
 
     data = http_get(url)
@@ -354,7 +344,6 @@ def fetch_direct_skill_url(
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
-    fetched.add(slug)
     return dest
 
 
@@ -385,11 +374,10 @@ def extract_archive_bytes(data: bytes, target_dir: Path) -> None:
             out.write_bytes(src.read())
 
 
-def fetch_well_known_url(store: Path, url: str, update: bool, fetched: set[str]) -> Path:
+def fetch_well_known_url(store: Path, url: str, update: bool) -> Path:
     slug = url_slug(url)
     dest = store / "url" / slug
-    if slug in fetched or (dest.is_dir() and not update):
-        fetched.add(slug)
+    if dest.is_dir() and not update:
         return dest
 
     base = url.rstrip("/")
@@ -444,7 +432,6 @@ def fetch_well_known_url(store: Path, url: str, update: bool, fetched: set[str])
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
-    fetched.add(slug)
     return dest
 
 
@@ -538,6 +525,69 @@ def cleanup_shared_agents_dir(home: Path, external: set[str]) -> int:
         else:
             lock_path.unlink(missing_ok=True)
     return removed
+
+
+REFRESH_STATE_NAME = ".refresh.json"
+
+
+REFRESH_STATE_NAME = ".refresh.json"
+
+
+def remote_task_key(source: str) -> tuple | None:
+    """Prefetch identity. URL key is the cache slug of the full address."""
+    if source.startswith(("http://", "https://")):
+        return ("url", url_slug(source))
+    gh = parse_github_source(source)
+    if not gh:
+        return None
+    owner, repo, _subpath = gh
+    return ("repo", owner, repo)
+
+
+def refresh_state_key(task_key: tuple) -> str:
+    if task_key[0] == "url":
+        return "url:" + task_key[1]
+    return f"repo:{task_key[1]}/{task_key[2]}"
+
+
+def group_remote_providers(providers: list[dict]) -> dict[tuple, list[dict]]:
+    groups: dict[tuple, list[dict]] = {}
+    for provider in providers:
+        if not (provider.get("agents") or []):
+            continue
+        task_key = remote_task_key(provider.get("source") or "")
+        if task_key is not None:
+            groups.setdefault(task_key, []).append(provider)
+    return groups
+
+
+def source_digest(period: str, providers: list[dict]) -> str:
+    rows = sorted(providers, key=lambda row: json.dumps(row, sort_keys=True))
+    payload = json.dumps({"period": period, "rows": rows}, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def load_refresh_state(store: Path) -> dict[str, str]:
+    try:
+        data = json.loads((store / REFRESH_STATE_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {key: value for key, value in data.items() if isinstance(key, str) and isinstance(value, str)}
+
+
+def save_refresh_state(store: Path, state: dict[str, str]) -> None:
+    path = store / REFRESH_STATE_NAME
+    fd, name = tempfile.mkstemp(prefix=".refresh-", dir=store)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(state, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+        os.replace(name, path)
+    except OSError:
+        Path(name).unlink(missing_ok=True)
+        raise
 
 
 def gc_store(
@@ -694,60 +744,49 @@ def prefetch_remote_sources(
     update: bool,
     filter_set: set[str],
     workers: int = MAX_FETCH_WORKERS,
-) -> tuple[set[tuple[str, str]], set[str], dict[tuple, Exception]]:
+    fresh: set[tuple] | None = None,
+) -> dict[tuple, Exception]:
     tasks: dict[tuple, dict] = {}
     for provider in providers:
         if not (provider.get("agents") or []):
             continue
         source = provider["source"]
+        task_key = remote_task_key(source)
+        if task_key is None:
+            continue
         should_update = update
+        if fresh and task_key in fresh:
+            should_update = False
         if filter_set and not provider_matches_filter(provider, store, filter_set):
             should_update = False
 
-        if source.startswith(("http://", "https://")):
-            slug = url_slug(source)
-            key = ("url", slug)
+        if task_key[0] == "url":
+            slug = task_key[1]
             exists = (store / "url" / slug).is_dir()
-            if not exists or should_update:
-                prev = tasks.get(key)
-                if prev is None:
-                    tasks[key] = {
-                        "kind": "url",
-                        "source": source,
-                        "slug": slug,
-                        "patterns": list(provider.get("patterns") or []),
-                        "update": should_update,
-                        "action": "update" if exists else "fetch",
-                        "label": source,
-                    }
-                else:
-                    prev["update"] = prev["update"] or should_update
+            label = source
+            action = "update" if exists else "fetch"
         else:
-            gh = parse_github_source(source)
-            if gh:
-                owner, repo, _subpath = gh
-                key = ("repo", owner, repo)
-                exists = (store / "repos" / owner / repo / ".git").exists()
-                if not exists or should_update:
-                    prev = tasks.get(key)
-                    if prev is None:
-                        tasks[key] = {
-                            "kind": "repo",
-                            "owner": owner,
-                            "repo": repo,
-                            "update": should_update,
-                            "action": "update" if exists else "clone",
-                            "label": f"{owner}/{repo}",
-                        }
-                    else:
-                        prev["update"] = prev["update"] or should_update
+            _kind, owner, repo = task_key
+            exists = (store / "repos" / owner / repo / ".git").exists()
+            label = f"{owner}/{repo}"
+            action = "update" if exists else "clone"
+        if not exists or should_update:
+            prev = tasks.get(task_key)
+            if prev is None:
+                tasks[task_key] = {
+                    "source": source,
+                    "patterns": list(provider.get("patterns") or []),
+                    "update": should_update,
+                    "action": action,
+                    "label": label,
+                }
+            else:
+                prev["update"] = prev["update"] or should_update
 
-    fetched_repos: set[tuple[str, str]] = set()
-    fetched_urls: set[str] = set()
     fetch_errors: dict[tuple, Exception] = {}
     total = len(tasks)
     if total == 0:
-        return fetched_repos, fetched_urls, fetch_errors
+        return fetch_errors
 
     lock = threading.Lock()
     done = 0
@@ -756,24 +795,18 @@ def prefetch_remote_sources(
         nonlocal done
         err: Exception | None = None
         try:
-            if task["kind"] == "repo":
-                fetch_github_repo(store, task["owner"], task["repo"], task["update"], set())
+            if key[0] == "repo":
+                fetch_github_repo(store, key[1], key[2], task["update"])
             elif task["source"].lower().endswith("/skill.md"):
-                fetch_direct_skill_url(
-                    store, task["source"], task["patterns"], task["update"], set()
-                )
+                fetch_direct_skill_url(store, task["source"], task["patterns"], task["update"])
             else:
-                fetch_well_known_url(store, task["source"], task["update"], set())
+                fetch_well_known_url(store, task["source"], task["update"])
         except Exception as exc:
             err = exc
 
         with lock:
             done += 1
             if err is None:
-                if task["kind"] == "repo":
-                    fetched_repos.add((task["owner"], task["repo"]))
-                else:
-                    fetched_urls.add(task["slug"])
                 print(f"[{done}/{total}] {task['action']} {task['label']}", flush=True)
             else:
                 fetch_errors[key] = err
@@ -785,7 +818,7 @@ def prefetch_remote_sources(
         for fut in futures:
             fut.result()
 
-    return fetched_repos, fetched_urls, fetch_errors
+    return fetch_errors
 
 
 def run_sync(
@@ -793,6 +826,7 @@ def run_sync(
     update: bool = False,
     filter_names: list[str] | None = None,
     jobs: int = MAX_FETCH_WORKERS,
+    refresh_period: str | None = None,
 ) -> int:
     home = Path.home()
     store = resolve_home_path(home, manifest["store"])
@@ -811,9 +845,31 @@ def run_sync(
     matched_filter_skills: set[str] = set()
     cleanup_enabled = not filter_set
     had_errors = False
+    # Period gating applies only to an actual refresh. A bare --refresh-period
+    # must not record sources that were not fetched.
+    period = refresh_period if update and refresh_period else None
+    refresh_state: dict[str, str] = {}
+    expected: dict[tuple, str] = {}
+    if period:
+        refresh_state = load_refresh_state(store)
+        expected = {
+            key: source_digest(period, rows)
+            for key, rows in group_remote_providers(providers).items()
+        }
+    fresh = {
+        key
+        for key, digest in expected.items()
+        if refresh_state.get(refresh_state_key(key)) == digest
+    }
+    failed_keys: set[str] = set()
 
-    fetched_repos, fetched_urls, fetch_errors = prefetch_remote_sources(
-        store, providers, update=update, filter_set=filter_set, workers=jobs
+    fetch_errors = prefetch_remote_sources(
+        store,
+        providers,
+        update=update,
+        filter_set=filter_set,
+        workers=jobs,
+        fresh=fresh,
     )
 
     for provider in providers:
@@ -855,14 +911,12 @@ def run_sync(
             elif source.startswith(("http://", "https://")):
                 slug = url_slug(source)
                 active_urls.add(slug)
-                if ("url", slug) in fetch_errors:
-                    raise fetch_errors[("url", slug)]
-                if source.lower().endswith("/skill.md"):
-                    root_dir = fetch_direct_skill_url(
-                        store, source, patterns, should_update, fetched_urls
-                    )
-                else:
-                    root_dir = fetch_well_known_url(store, source, should_update, fetched_urls)
+                fetch_error = fetch_errors.get(("url", slug))
+                if fetch_error is not None:
+                    raise fetch_error
+                root_dir = store / "url" / slug
+                if not root_dir.is_dir():
+                    raise FileNotFoundError(f"Skill source was not fetched: {source}")
                 available = discover_skills(root_dir, full_depth=full_depth)
                 selected = match_patterns(available, patterns, excluded)
             elif source.startswith(("file://", "/", "terminal-browser://")):
@@ -884,9 +938,12 @@ def run_sync(
                     raise ValueError(f"Unsupported skill source: {source}")
                 owner, repo, subpath = gh
                 active_repos.add((owner, repo))
-                if ("repo", owner, repo) in fetch_errors:
-                    raise fetch_errors[("repo", owner, repo)]
-                repo_dir = fetch_github_repo(store, owner, repo, should_update, fetched_repos)
+                fetch_error = fetch_errors.get(("repo", owner, repo))
+                if fetch_error is not None:
+                    raise fetch_error
+                repo_dir = store / "repos" / owner / repo
+                if not (repo_dir / ".git").exists():
+                    raise FileNotFoundError(f"Skill source was not fetched: {owner}/{repo}")
                 search_root = repo_dir / subpath if subpath else repo_dir
                 if not search_root.is_dir() or not is_within(search_root, repo_dir):
                     raise ValueError(f"Subpath {subpath!r} not found in {owner}/{repo}")
@@ -904,6 +961,30 @@ def run_sync(
         except Exception as exc:
             eprint(f"Could not reconcile skills from {source}: {exc}")
             cleanup_enabled = False
+            had_errors = True
+            task_key = remote_task_key(source)
+            if task_key is not None:
+                failed_keys.add(refresh_state_key(task_key))
+
+    state_to_save: dict[str, str] | None = None
+    if period:
+        success = {
+            refresh_state_key(key): digest
+            for key, digest in expected.items()
+            if refresh_state_key(key) not in failed_keys
+        }
+        if success != refresh_state:
+            state_to_save = success
+    elif failed_keys:
+        refresh_state = load_refresh_state(store)
+        kept = {key: value for key, value in refresh_state.items() if key not in failed_keys}
+        if kept != refresh_state:
+            state_to_save = kept
+    if state_to_save is not None:
+        try:
+            save_refresh_state(store, state_to_save)
+        except OSError as exc:
+            eprint(f"Could not record skill refresh state: {exc}")
             had_errors = True
 
     if filter_set:
@@ -989,6 +1070,10 @@ def main(argv: list[str] | None = None) -> int:
     p_apply = sub.add_parser("apply", help="Reconcile skills from manifest")
     p_apply.add_argument("--manifest", type=Path, default=default_manifest_path())
     p_apply.add_argument("--update", action="store_true", help="Refresh remote sources")
+    p_apply.add_argument(
+        "--refresh-period",
+        help="With --update, skip remotes already refreshed for this period and config. Ignored without --update",
+    )
     p_apply.add_argument("--jobs", type=int, default=MAX_FETCH_WORKERS, help="Concurrent fetches")
 
     p_update = sub.add_parser("update", help="Update all or selected skills")
@@ -1009,7 +1094,12 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if args.command == "apply":
-        return run_sync(manifest, update=args.update, jobs=args.jobs)
+        return run_sync(
+            manifest,
+            update=args.update,
+            jobs=args.jobs,
+            refresh_period=args.refresh_period,
+        )
     if args.command == "update":
         return run_sync(manifest, update=True, filter_names=args.skills or None, jobs=args.jobs)
     if args.command == "list":

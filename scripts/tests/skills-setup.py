@@ -60,10 +60,17 @@ def make_skill(parent: Path, folder: str, name: str | None = None, body: str = "
     return d
 
 
+http_hits: list[str] = []
+
+
 def start_http_fixture(web_root: Path):
     class QuietHandler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(web_root), **kwargs)
+
+        def do_GET(self):
+            http_hits.append(self.path)
+            super().do_GET()
 
         def log_message(self, format, *args):  # noqa: A002
             pass
@@ -529,6 +536,186 @@ with tempfile.TemporaryDirectory() as tmp:
         assert res.returncode == 0, res.stderr
         for directory in (pi_dir, claude_dir, codex_dir):
             assert not os.path.lexists(directory / "terminal-browser")
+
+        # Weekly setup retries one failed remote, repairs links, then cleans up.
+        period_manifest = home / ".config" / "skills-sync" / "period.json"
+        period_manifest.parent.mkdir(parents=True, exist_ok=True)
+        period_manifest.write_text(json.dumps(base_manifest), encoding="utf-8")
+        direct_skill = web_root / "direct" / "SKILL.md"
+        wk_file = wk_dir / "sentry-test" / "references" / "cli.md"
+        saved_wk = wk_file.read_text(encoding="utf-8")
+        wk_file.unlink()
+        http_hits.clear()
+
+        def run_setup():
+            return subprocess.run(
+                [shutil.which("zsh"), "-s"],
+                input=live_setup,
+                text=True,
+                capture_output=True,
+                env={**env, "SKILLS_SYNC_MANIFEST": str(period_manifest)},
+            )
+
+        def direct_text():
+            return (dir_a / "download" / "SKILL.md").read_text(encoding="utf-8")
+
+        def hit_count(prefix: str) -> int:
+            return sum(path.startswith(prefix) for path in http_hits)
+
+        res = run_setup()
+        assert res.returncode != 0, res.stderr
+        assert direct_text().strip().endswith("v2")
+        assert hit_count("/direct/") == 1
+        assert hit_count("/wk/") == 4
+        direct_skill.write_text(
+            "---\nname: download\ndescription: direct url\n---\nv3\n", encoding="utf-8"
+        )
+        (dir_a / "download").unlink()
+        make_skill(dir_a, "junk-week")
+        res = run_setup()
+        assert res.returncode != 0, res.stderr
+        assert (dir_a / "download").is_symlink()
+        assert direct_text().strip().endswith("v2")
+        assert hit_count("/direct/") == 1
+        assert hit_count("/wk/") == 8
+        assert (dir_a / "junk-week").is_dir()
+
+        wk_file.write_text(saved_wk, encoding="utf-8")
+        (src_direct / "direct" / "SKILL.md").write_text(
+            "---\nname: direct\ndescription: test\n---\nlocal-week\n", encoding="utf-8"
+        )
+        res = run_setup()
+        assert res.returncode == 0, res.stderr
+        assert direct_text().strip().endswith("v2")
+        assert hit_count("/direct/") == 1
+        assert hit_count("/wk/") == 12
+        assert "local-week" in (dir_a / "direct" / "SKILL.md").read_text(encoding="utf-8")
+        assert not (dir_a / "junk-week").exists()
+        assert (dir_a / "sentry-test" / "references" / "cli.md").read_text(encoding="utf-8") == saved_wk
+
+        def write_download(body: str) -> None:
+            direct_skill.write_text(
+                f"---\nname: download\ndescription: direct url\n---\n{body}\n", encoding="utf-8"
+            )
+
+        write_download("v4")
+        res = run_sync("apply", "--update", "--refresh-period", "P1", manifest_obj=base_manifest)
+        assert res.returncode == 0, res.stderr
+        assert direct_text().strip().endswith("v4")
+        held_hits = hit_count("/direct/")
+        write_download("v4-skipped")
+        res = run_sync("apply", "--update", "--refresh-period", "P1", manifest_obj=base_manifest)
+        assert res.returncode == 0, res.stderr
+        assert direct_text().strip().endswith("v4")
+        assert hit_count("/direct/") == held_hits
+        write_download("v5")
+        res = run_sync("apply", "--update", "--refresh-period", "P2", manifest_obj=base_manifest)
+        assert res.returncode == 0, res.stderr
+        assert direct_text().strip().endswith("v5")
+
+        configured = json.loads(json.dumps(base_manifest))
+        configured["providers"][4]["full_depth"] = True
+        write_download("v6")
+        res = run_sync("apply", "--update", "--refresh-period", "P2", manifest_obj=configured)
+        assert res.returncode == 0, res.stderr
+        assert direct_text().strip().endswith("v6")
+        configured["providers"][4]["full_depth"] = False
+        write_download("v7")
+        res = run_sync("apply", "--update", "--refresh-period", "P2", manifest_obj=configured)
+        assert res.returncode == 0, res.stderr
+        assert direct_text().strip().endswith("v7")
+
+        direct_skill.write_text(
+            "---\nname: other\ndescription: direct url\n---\nv7\n", encoding="utf-8"
+        )
+        res = run_sync("apply", "--update", "--refresh-period", "P3", manifest_obj=base_manifest)
+        assert res.returncode != 0
+        assert "No skills matched" in res.stderr
+        write_download("v8")
+        res = run_sync("apply", "--update", "--refresh-period", "P3", manifest_obj=base_manifest)
+        assert res.returncode == 0, res.stderr
+        assert direct_text().strip().endswith("v8")
+
+        write_download("v9")
+        res = run_sync("update", "download", manifest_obj=base_manifest)
+        assert res.returncode == 0, res.stderr
+        assert direct_text().strip().endswith("v9")
+        write_download("v10")
+        res = run_sync("apply", "--update", manifest_obj=base_manifest)
+        assert res.returncode == 0, res.stderr
+        assert direct_text().strip().endswith("v10")
+        kept_hits = hit_count("/direct/")
+        write_download("v10-skipped")
+        res = run_sync("apply", "--update", "--refresh-period", "P3", manifest_obj=base_manifest)
+        assert res.returncode == 0, res.stderr
+        assert direct_text().strip().endswith("v10")
+        assert hit_count("/direct/") == kept_hits
+
+        shutil.rmtree((dir_a / "download").resolve().parent)
+        write_download("v11")
+        res = run_sync("apply", "--update", "--refresh-period", "P3", manifest_obj=base_manifest)
+        assert res.returncode == 0, res.stderr
+        assert direct_text().strip().endswith("v11")
+
+        gh_repo = sandbox / "gh-src"
+        make_skill(gh_repo / "skills-a", "skill-a", body="ga1")
+        make_skill(gh_repo / "skills-b", "skill-b", body="gb1")
+        git_env = {
+            "PATH": os.environ["PATH"],
+            "HOME": str(sandbox / "git-home"),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+        }
+        (sandbox / "git-home").mkdir()
+        git = ["git", "-C", str(gh_repo)]
+        subprocess.run([*git, "init", "-b", "main"], check=True, env=git_env, capture_output=True)
+        subprocess.run([*git, "config", "user.email", "t@example.com"], check=True, env=git_env)
+        subprocess.run([*git, "config", "user.name", "t"], check=True, env=git_env)
+        subprocess.run([*git, "config", "commit.gpgsign", "false"], check=True, env=git_env)
+        subprocess.run([*git, "add", "."], check=True, env=git_env)
+        subprocess.run([*git, "commit", "-m", "init"], check=True, env=git_env, capture_output=True)
+        for key in [name for name in env if name.startswith("GIT_")]:
+            del env[key]
+        env["GIT_CONFIG_NOSYSTEM"] = "1"
+        env["GIT_CONFIG_GLOBAL"] = "/dev/null"
+        env["GIT_ALLOW_PROTOCOL"] = "file"
+        env["GIT_CONFIG_COUNT"] = "1"
+        env["GIT_CONFIG_KEY_0"] = f"url.{gh_repo.resolve().as_uri()}/.insteadOf"
+        env["GIT_CONFIG_VALUE_0"] = "https://github.com/fixtureowner/fixturerepo.git"
+
+        def gh_row(sub: str, pattern: str, full_depth: bool = False) -> dict:
+            return {
+                "source": f"fixtureowner/fixturerepo/{sub}",
+                "patterns": [pattern],
+                "except": [],
+                "full_depth": full_depth,
+                "agents": ["agent-a"],
+            }
+
+        gh_manifest = {
+            "store": ".local/share/skills-store",
+            "agents": [{"name": "agent-a", "dir": ".agent-a/skills", "enabled": True}],
+            "external": [],
+            "providers": [gh_row("skills-a", "skill-a"), gh_row("skills-b", "skill-b")],
+        }
+        res = run_sync("apply", "--update", "--refresh-period", "P2", manifest_obj=gh_manifest)
+        assert res.returncode == 0, res.stderr + res.stdout
+        assert res.stdout.count("clone fixtureowner/fixturerepo") == 1
+        assert "ga1" in (dir_a / "skill-a" / "SKILL.md").read_text(encoding="utf-8")
+        assert (dir_a / "skill-b").is_symlink()
+        res = run_sync("apply", "--update", "--refresh-period", "P2", manifest_obj=gh_manifest)
+        assert res.returncode == 0, res.stderr
+        assert "fixtureowner/fixturerepo" not in res.stdout
+        (gh_repo / "skills-a" / "skill-a" / "SKILL.md").write_text(
+            "---\nname: skill-a\ndescription: test\n---\nga2\n", encoding="utf-8"
+        )
+        subprocess.run([*git, "add", "."], check=True, env=git_env)
+        subprocess.run([*git, "commit", "-m", "upd"], check=True, env=git_env, capture_output=True)
+        gh_manifest["providers"][1]["full_depth"] = True
+        res = run_sync("apply", "--update", "--refresh-period", "P2", manifest_obj=gh_manifest)
+        assert res.returncode == 0, res.stderr + res.stdout
+        assert res.stdout.count("update fixtureowner/fixturerepo") == 1
+        assert "ga2" in (dir_a / "skill-a" / "SKILL.md").read_text(encoding="utf-8")
     finally:
         server.shutdown()
         server.server_close()

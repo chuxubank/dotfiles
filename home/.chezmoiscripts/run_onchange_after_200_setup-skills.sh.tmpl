@@ -1,7 +1,8 @@
 #!/usr/bin/env zsh
 set -e
 
-echo "{{ template "time/week" . }} 󰯁 Setup skills"
+{{- $week := includeTemplate "time/week" . }}
+echo "{{ $week }} 󰯁 Setup skills"
 
 {{ $terminalBrowser := and (eq .chezmoi.os "darwin") (includeTemplate "tool/enabled" (merge (dict "tool" "terminal-browser") .) | fromJson) -}}
 {{ if $terminalBrowser }}
@@ -13,7 +14,7 @@ echo "{{ template "time/week" . }} 󰯁 Setup skills"
 export PATH="$HOME/bin:$HOME/.local/bin:$HOME/{{ .path.tool.bun }}/bin:$PATH"
 
 skills_manifest=${SKILLS_SYNC_MANIFEST:-"$HOME/.config/skills-sync/manifest.json"}
-python3 "$HOME/bin/skills-sync" apply --update --manifest "$skills_manifest"
+python3 "$HOME/bin/skills-sync" apply --update --refresh-period "{{ $week }}" --manifest "$skills_manifest"
 {{ if $terminalBrowser }}
 # The old installer recorded links it can later unlink, including our replacements.
 rm -f "$HOME/.local/state/terminal-browser/skills.links"
