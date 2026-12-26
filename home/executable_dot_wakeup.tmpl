@@ -1,4 +1,8 @@
 #!/bin/sh
 "{{ .path.data.squirrel }}" --sync
-
+{{- $ollama := dig "backends" "ollama" "enabled" false (includeTemplate "llm/local-resolve" . | fromJson) }}
+{{ if $ollama -}}
 launchctl setenv OLLAMA_HOST "0.0.0.0:11434"
+{{- else -}}
+launchctl unsetenv OLLAMA_HOST
+{{- end }}

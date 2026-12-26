@@ -40,6 +40,12 @@
 {{- if not (hasKey $cfg.providers "openai-codex") -}}
   {{- $disabledProviders = append $disabledProviders "openai-codex" -}}
 {{- end -}}
+{{- /* Bundled ollama probes OLLAMA_HOST on startup. Disable it unless the
+       local backend is on: host condition and at least one model. */ -}}
+{{- $local := includeTemplate "llm/local-resolve" . | fromJson -}}
+{{- if not (dig "backends" "ollama" "enabled" false $local) -}}
+  {{- $disabledProviders = append $disabledProviders "ollama" -}}
+{{- end -}}
 
 {{- /* Extended Context stays on. Off clamps every non-xai-oauth model to
        cost.longContext.inputThreshold, and Cursor's bundled grok-4.7*-fast
