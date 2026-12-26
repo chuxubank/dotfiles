@@ -26,6 +26,8 @@ llm:
         - iv-anthropic/claude-fable-*
         - iv/qwen*
         - iv/gemini-*
+        # Codenames, not gemini-4. A star glob is rewritten to that floor.
+        - magpie/gemini-web/gemini-{auto,helium,neon}
         - iv/deepseek-v*
         - iv/glm-*
         - iv/kimi/kimi-k*

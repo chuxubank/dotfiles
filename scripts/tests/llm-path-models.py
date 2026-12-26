@@ -130,6 +130,8 @@ for host in ("iv", "personal"):
     personal_overlay = rendered["personal"]
     assert any(model.startswith(("iv/", "iv-")) for model in enabled_models), (host, enabled_models)
     assert any(model.startswith("magpie/") for model in enabled_models), (host, enabled_models)
+    assert "magpie/gemini-web/gemini-{auto,helium,neon}" in enabled_models, (host, enabled_models)
+    assert "magpie/gemini-web/gemini-{auto,helium,neon}" in personal_overlay["enabledModels"], (host, personal_overlay["enabledModels"])
     assert "enabledModels" not in iv_overlay, (host, iv_overlay)
     assert personal_overlay.get("enabledModels"), (host, personal_overlay)
     assert all(not model.startswith(("iv/", "iv-")) for model in personal_overlay["enabledModels"]), (host, personal_overlay)
@@ -141,6 +143,14 @@ for host in ("iv", "personal"):
     assert all(not split_qualified(model.rsplit(":", 1)[0])[0].startswith("iv") for model in personal_roles), (host, personal_roles)
     assert "spark" not in iv_overlay["modelRoles"], (host, iv_overlay["modelRoles"])
     assert personal_overlay["modelRoles"]["spark"] == "magpie/agy-tui/gemini-4-neon", (host, personal_overlay["modelRoles"])
+
+pi_enabled = json.loads(run(
+    '{{- $ctx := mergeOverwrite (deepCopy .) (dict "host_env" "personal" "tool" "pi") -}}'
+    '{{- $_ := set $ctx.llm.providers.magpie "base_url" "https://magpie.example" -}}'
+    '{{- range $name := list "iv" "magpie" -}}{{- $_ := set (index $ctx.llm.providers $name) "models" false -}}{{- end -}}'
+    '{{- (includeTemplate "llm/tool-config" $ctx | fromJson).enabled_models | toJson -}}'
+))
+assert "magpie/gemini-web/gemini-{auto,helium,neon}" in pi_enabled, pi_enabled
 
 rules = configured_path_models()
 personal = model_for(rules, ["workspace", "personal"])

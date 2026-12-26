@@ -64,6 +64,8 @@ llm:
         - iv-codex/gpt-*
         - xai-oauth/grok-*
         - openai-codex/gpt-*
+        # Codenames, not gemini-4. A star glob is rewritten to that floor.
+        - magpie/gemini-web/gemini-{auto,helium,neon}
         # cursor/* globs come from llm.providers.cursor.
       profiles:
         personal:
