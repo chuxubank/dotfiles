@@ -65,6 +65,15 @@
     {{- $_ := set $s "envs" dict -}}
   {{- end }}
 
+  {{- /* Probe the bridge with the same developer directory as the server.
+         The system default may only contain Command Line Tools. */ -}}
+  {{- if and $enabled (eq $s.type "stdio") (eq $s.cmd "xcrun") $s.args -}}
+    {{- $found := output "sh" "-c" `
+      if [ -n "$1" ]; then export DEVELOPER_DIR="$1"; fi
+      if xcrun --find "$2" >/dev/null 2>&1; then printf yes; fi
+    ` "sh" (default "" (index $s.envs "DEVELOPER_DIR")) (first $s.args) -}}
+    {{- $_ := set $s "enabled" (eq $found "yes") -}}
+  {{- end -}}
   {{- $out = append $out $s -}}
 {{- end -}}
 {{- toJson $out -}}

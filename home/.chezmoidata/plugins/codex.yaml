@@ -5,8 +5,8 @@ plugins:
   # the same as elsewhere.
   codex:
     marketplaces:
-      - name: mindreset-dot-skill
-        source: https://github.com/MindReset/dot_skill.git
+      - name: mindreset-dot-assistant
+        source: https://github.com/MindReset/dot_assistant.git
         source_type: git
 
       - name: sentry-plugin-marketplace
@@ -73,9 +73,9 @@ plugins:
       - name: documents
         source: documents@openai-primary-runtime
 
-      - name: dot-skill
+      - name: dot-assistant
         description: Dot. device control and Canvas layout skills
-        source: dot-skill@mindreset-dot-skill
+        source: dot-assistant@mindreset-dot-assistant
 
       - name: presentations
         source: presentations@openai-primary-runtime

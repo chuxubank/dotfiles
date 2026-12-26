@@ -106,7 +106,8 @@
     "status_line" $statusLine
   )
 -}}
-{{- $remove := list -}}
+{{- /* Dot Assistant replaced the old marketplace and retired its stdio server. */ -}}
+{{- $remove := list "marketplaces.mindreset-dot-skill" "plugins.dot-skill@mindreset-dot-skill" -}}
 {{- /* Explicit `[features].multi_agent` warns on startup and only selects
        the V1 fallback, which stays on by default. Merge never drops an
        omitted key, so delete the stale one. */ -}}

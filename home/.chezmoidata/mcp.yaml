@@ -355,6 +355,8 @@ mcp:
         type: stdio
         cmd: xcrun
         args: [mcpbridge]
+        envs:
+          DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
         timeout: 20
     - name: Pencil
       owner: pen
