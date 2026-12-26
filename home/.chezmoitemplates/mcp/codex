@@ -30,7 +30,7 @@
   {{- if gt $s.timeout 0 }}
     {{- $_ := set $server "startup_timeout_sec" $s.timeout -}}
   {{- end }}
-  {{- $_ := set $server "enabled" (and $s.enabled (ne $s.name_snake "figma_remote")) -}}
+  {{- $_ := set $server "enabled" $s.enabled -}}
 
   {{- if gt (len $s.envs) 0 }}
     {{- $_ := set $server "env" $s.envs -}}
