@@ -122,6 +122,7 @@ brews = [
   "sshpass",
   "starship",
   "stylua",
+  { name = "supabase/tap/supabase", owner = "supabase" },
   "swagger-codegen",
   "switchaudio-osx",
   # sing-box joins the tailnet on hosts that install it.

@@ -204,6 +204,13 @@ skills:
           disabled:
             tool: [claude-code, cursor, antigravity-cli]
 
+    15-supabase:
+      - name:
+          - supabase
+          - supabase-postgres-best-practices
+        source: supabase/agent-skills
+        owner: supabase
+
     20-android:
       - name: android-project
         source: cat-emacs/android-project

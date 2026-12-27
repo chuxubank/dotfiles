@@ -18,6 +18,7 @@ taps = [
   # { name = "railwaycat/emacsmacport", trusted = { formula = "emacs-mac" } },
   { name = "sikarugir-app/sikarugir", trusted = { cask = "sikarugir" }, when.enabled = { host_env = ["personal"], roles = ["game"] } },
   { name = "stablyai/orca", trusted = { cask = "orca" }, owner = "orca" },
+  { name = "supabase/tap", trusted = { formula = "supabase" }, owner = "supabase" },
   { name = "termio-sh/tap", trusted = { cask = "termio" }, owner = "termio" },
   { name = "theseal/ssh-askpass", trusted = { formula = "ssh-askpass" } },
   { name = "tranvuongquocdat/sidescreen", trusted = { cask = "sidescreen" }, owner = "sidescreen" },

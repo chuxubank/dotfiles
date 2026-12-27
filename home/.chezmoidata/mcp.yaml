@@ -310,6 +310,15 @@ mcp:
           NOTION_TOKEN:
             path: Personal/Tech/Notion
             field: asahi-art-token
+    - name: Supabase
+      owner: supabase
+      description: >
+        Hosted Supabase MCP. OAuth on first use; no personal access token.
+        Writes SQL, migrations, and Edge Functions. Not scoped to one project.
+      execution:
+        type: http
+        uri: https://mcp.supabase.com/mcp
+        timeout: 30
     - name: Tavily
       description: Real-time web search and intelligent data extraction capabilities.
       when:
