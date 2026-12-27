@@ -142,7 +142,35 @@ for host in ("iv", "personal"):
     assert all(split_qualified(model.rsplit(":", 1)[0])[0].startswith(("iv", "mlx")) for model in iv_roles), (host, iv_roles)
     assert all(not split_qualified(model.rsplit(":", 1)[0])[0].startswith("iv") for model in personal_roles), (host, personal_roles)
     assert "spark" not in iv_overlay["modelRoles"], (host, iv_overlay["modelRoles"])
-    assert personal_overlay["modelRoles"]["spark"] == "magpie/agy-tui/gemini-4-neon", (host, personal_overlay["modelRoles"])
+    assert "spark" in personal_overlay["modelRoles"], (host, personal_overlay["modelRoles"])
+
+# Spark's model is not in this published list, so the role is omitted.
+# The id stays in omp.yaml; do not pin it here.
+unavailable = json.loads(run(
+    '{{- $ctx := mergeOverwrite (deepCopy .) (dict "host_env" "personal" "tool" "omp") -}}'
+    '{{- $_ := set $ctx.llm.providers.magpie "base_url" "https://magpie.example" -}}'
+    '{{- $_ := set $ctx.llm.providers.magpie "models" (list "not-the-spark-model") -}}'
+    '{{- $personal := includeTemplate "llm/omp-profile" (mergeOverwrite (deepCopy $ctx) (dict "profile" "personal")) | fromYaml -}}'
+    '{{- $cfg := includeTemplate "llm/tool-config" (mergeOverwrite (deepCopy $ctx) (dict "profile" "")) | fromJson -}}'
+    '{{- dict "personal" (index $personal "modelRoles") "global" $cfg.default_models | toJson -}}'
+))
+assert "spark" not in unavailable["personal"], unavailable["personal"]
+assert "spark" not in unavailable["global"], unavailable["global"]
+
+# The same candidate, taken from omp.yaml, is selected when the list contains it.
+available = json.loads(run(
+    '{{- $ctx := mergeOverwrite (deepCopy .) (dict "host_env" "personal" "tool" "omp") -}}'
+    '{{- $raw := index (index $ctx.llm.tools.omp.default_models "spark") 0 -}}'
+    '{{- $spark := includeTemplate "llm/resolve-model-alias" (dict "model" $raw "aliases" $ctx.llm.models) -}}'
+    '{{- $id := join "/" (slice (splitList "/" $spark) 1) -}}'
+    '{{- $_ := set $ctx.llm.providers.magpie "base_url" "https://magpie.example" -}}'
+    '{{- $_ := set $ctx.llm.providers.magpie "models" (list $id) -}}'
+    '{{- $personal := includeTemplate "llm/omp-profile" (mergeOverwrite (deepCopy $ctx) (dict "profile" "personal")) | fromYaml -}}'
+    '{{- $cfg := includeTemplate "llm/tool-config" (mergeOverwrite (deepCopy $ctx) (dict "profile" "")) | fromJson -}}'
+    '{{- dict "spark" $spark "personal" (index $personal "modelRoles") "global" $cfg.default_models | toJson -}}'
+))
+assert available["personal"].get("spark") == available["spark"], available
+assert available["global"].get("spark") == available["spark"], available
 
 pi_enabled = json.loads(run(
     '{{- $ctx := mergeOverwrite (deepCopy .) (dict "host_env" "personal" "tool" "pi") -}}'

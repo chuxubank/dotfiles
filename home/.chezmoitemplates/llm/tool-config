@@ -637,13 +637,15 @@
 {{- end -}}
 
 {{- /* Resolve default_models roles: string → use as-is, list → pick the
-       first candidate this tool can select. */ -}}
+       first candidate this tool can select. A published list that misses
+       every candidate omits the role; writing that miss pins a model the
+       picker cannot select. A missing cache is not a published list. */ -}}
 {{- if hasKey $toolCfg "default_models" -}}
   {{- $roles := dict -}}
   {{- range $role, $spec := $toolCfg.default_models -}}
     {{- $picked := $spec -}}
     {{- if eq (kindOf $spec) "slice" -}}
-      {{- $picked = includeTemplate "llm/pick-model" (dict "models" (index $roleCandidates $role) "providers" $defaultAliases "catalogs" $modelLists "strict" (eq $profile "iv")) -}}
+      {{- $picked = includeTemplate "llm/pick-model" (dict "models" (index $roleCandidates $role) "providers" $defaultAliases "catalogs" $modelLists "strict" true) -}}
     {{- else -}}
       {{- $picked = includeTemplate "llm/resolve-model-alias" (dict "model" $picked "aliases" $modelAliases) -}}
     {{- end -}}

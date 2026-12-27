@@ -32,10 +32,10 @@ llm:
         smol:
           - iv-codex/${gpt.luna}:medium
           - magpie/cursor/${composer}
-        # Extra cycle stop for a different, more inventive model. IV profiles cannot
+        # gemini-web codename, not ${gemini.neon} (that is gemini-4). IV cannot
         # select magpie, so the role is omitted there.
         spark:
-          - magpie/agy-tui/${gemini.neon}
+          - magpie/gemini-web/gemini-neon
         tiny:
           - mlx/LiquidAI/LFM3-1.7B-MLX-4bit
           - iv/${qwen}
