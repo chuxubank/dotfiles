@@ -754,6 +754,10 @@ tools:
   sim-use:
     when: *disabled
 
+  # Android tablet as a Mac display. The cask and its tap follow this switch.
+  sidescreen:
+    when: *disabled
+
   # Stencil's neoterminal, from omp's author. Closed beta: no public
   # package. tern.build is a different product and is not this switch.
   tern:

@@ -41,7 +41,7 @@
 
 {{- /* BetterCast publishes a DMG. chezmoi archives are tar or zip, so the
        filter mounts that image and writes a tar of the app.
-       Same 50 GB free-space bar as the sidescreen cask. */ -}}
+       Install only when at least 50 GB is free. */ -}}
 {{- $bettercastReady := includeTemplate "when/context" (merge (dict "item" (dict "when" (dict "enabled" (dict "disk_available_gb" (dict "min" 50))))) .) | fromJson -}}
 {{- if $bettercastReady -}}
 {{- $bettercastURL := includeTemplate "github/release-asset-url" (dict "repo" "StephenLovino/BetterCast" "pattern" "BetterCast.dmg") | trim -}}
