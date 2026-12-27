@@ -988,7 +988,7 @@ with tempfile.TemporaryDirectory() as tmp2:
     result = run(["commit", "--agent", "pi"], cwd=repo, reply="feat: staged only")
     assert result.returncode == 0, result.stderr
     assert len(calls()) == 1
-    assert_model(calls()[0], "pi", None)
+    assert_model(calls()[0], "pi", "magpie/cursor/composer-2.5")
     assert "STAGED_TOKEN" in calls()[0]["stdin"] and "UNSTAGED_TOKEN" not in calls()[0]["stdin"]
     assert "STAGED_TOKEN" not in " ".join(calls()[0]["argv"])
     assert subject() == "feat: staged only"
@@ -1035,7 +1035,7 @@ with tempfile.TemporaryDirectory() as tmp2:
     assert head() == before
     assert "commit" not in git_cmds() and "push" not in git_cmds() and "add" not in git_cmds()
     assert len(calls()) == 1
-    assert_model(calls()[0], "pi", None)
+    assert_model(calls()[0], "pi", "magpie/cursor/composer-2.5")
 
     hook = repo / ".git/hooks/pre-commit"
     hook.write_text("#!/bin/sh\nexit 1\n")
@@ -1368,7 +1368,7 @@ with tempfile.TemporaryDirectory() as tmp2:
     assert "later.org" not in git("ls-files").stdout
     assert (repo / "later.org").read_text() == "LATER\n"
 
-    # Host without a local model: Pi gets no selector; omp message stays @tiny.
+    # Host without a local model: Pi message falls back; omp message stays @tiny.
     helper.write_text(commit_src_work)
     make_repo()
     dirty("inbox.org", "* TODO initial\n* TODO buy milk\n")
@@ -1377,13 +1377,15 @@ with tempfile.TemporaryDirectory() as tmp2:
     assert_model(calls()[0], "omp", "@tiny")
     result = run(["message"], cwd=repo, env_model="mlx/test", expect="buy milk", case="subject")
     assert_model(calls()[0], "omp", "mlx/test")
-    result = run(["message", "--stdin", "--agent", "pi"], input="Write\n", fail_first=1)
-    assert result.returncode != 0 and result.stdout == ""
-    assert len(calls()) == 1
-    assert_model(calls()[0], "pi", None)
+    result = run(["message", "--stdin", "--agent", "pi"], input="Write\n", fail_first=1, case="body")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "feat: title\n\nbody line\n"
+    assert len(calls()) == 2
+    assert_model(calls()[0], "pi", "magpie/grok/grok-4.7:low")
+    assert_model(calls()[1], "pi", None)
     result = run(["message", "--agent", "pi"], cwd=repo, expect="buy milk", case="subject")
     assert result.stdout == "docs(org): update daily notes\n"
-    assert_model(calls()[0], "pi", None)
+    assert_model(calls()[0], "pi", "magpie/grok/grok-4.7:low")
     result = run(["commit", "--agent", "pi"], cwd=repo)
     assert result.returncode != 0 and "Nothing staged" in result.stderr
     assert calls() == []

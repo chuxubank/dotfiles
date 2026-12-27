@@ -13,6 +13,13 @@ llm:
         commit: "@smol"
         ship: "@smol"
       pi:
-        message: local
-        commit: ""
-        ship: ""
+        message:
+          - local
+          - iv/${qwen}
+          - magpie/grok/${grok}:low
+        commit:
+          - iv-codex/${gpt.luna}:medium
+          - magpie/cursor/${composer}
+        ship:
+          - iv-codex/${gpt.luna}:medium
+          - magpie/cursor/${composer}
