@@ -1,166 +1,128 @@
 # Repository instructions
 
-## Keyboard documentation
+## Host environment safety
 
-When changing keyboard shortcuts in the Ghostty, WezTerm, Herdr, or Zellij
-configuration, update the terminal/mux summary in `README.org` and the
-matching detailed reference in `docs/keybindings/` in the same change.
-When changing Pi or OMP keybindings, update the in-pane summary in
-`README.org`, the shared Emacs set in `docs/keybindings/agents/README.md`, and
-the tool file (`agents/pi.md` / `agents/omp.md`). Include both the tool default
-and the current assignment, and mark deliberate changes prominently. Treat the
-configuration files as the source of truth and keep the summary concise.
+**Apply changes to the live host only when the user explicitly requests it.**
+A request to verify changes never authorizes deployment. This covers
+`chezmoi apply`, `chezmoi update`, `chezmoi init --apply`, `make apply`,
+`make update`, bare `./install.sh`, `./install.sh --apply` and equivalents.
+Do not bypass this rule with environment variables, a PTY, disabled hooks
+or direct execution of managed scripts.
 
-Run `make verify` after modifying keyboard configuration or its documentation.
+Validate with `make verify`, `make plan`, `chezmoi cat`, `chezmoi diff`,
+`chezmoi execute-template` or `chezmoi apply --dry-run`. During validation,
+leave host packages, externals and live trust settings untouched.
 
 ## Documentation and comments
 
-Documentation describes workflows, rules, responsibilities, constraints, and
-non-obvious reasons. Keep mutable configuration values in their owning data
-or config files; point readers there instead of copying model assignments,
-prices, versions, parameter values, or deployment details. Use placeholders
-when an example is needed to explain syntax.
+Document workflows, constraints and non-obvious reasons once. Link to the
+owning files for mutable values and use placeholders in examples. Remove
+stale snapshots and repetition. Comment only on hidden constraints, ordering
+or intent. Update docs when rules or workflows change.
 
-Keep each explanation in one authoritative place and link to it elsewhere.
-Leave a comment out unless it says something the next lines do not: a local
-constraint, an ordering rule, or why a call exists. When editing a document
-or comment, remove redundant explanations and stale snapshots instead of
-appending another layer. Update documentation when the process or rule
-changes, not merely when a configured value changes.
+Keep `README.org` a short map of behaviors and links. Apps or packages using
+an existing install path need no separate heading.
 
-## README
+## Keyboard documentation
 
-`README.org` stays a short map. When a summary is required, such as a
-keybinding change, name the behavior and point at the file that owns it.
-Leave filters, refresh periods, trust scopes, and version notes in that
-file. An app or package that follows an existing install path does not get
-its own heading.
+Update `README.org` and the detailed references alongside shortcut changes.
+Use the configuration as the source of truth. Show defaults and current
+bindings in the references and highlight deliberate changes.
 
-## Template boundaries
+- Ghostty, WezTerm, Herdr, Zellij — update the terminal/mux summary and
+  matching file in `docs/keybindings/`.
+- Pi, OMP — update the in-pane summary, `docs/keybindings/agents/README.md`
+  (shared Emacs set) and the corresponding `pi.md` or `omp.md` there.
 
-Inline single-consumer rendering and transformation logic in its target
-file, including `modify_` templates. Extract an `includeTemplate` only when it
-serves multiple consumers or owns an independent contract worth testing. A
-template that only forwards arguments, performs one local filter, or lightly
-reshapes data for one target belongs at the call site.
+Run `make verify` after keyboard configuration or documentation changes.
 
-## Chezmoi script retry boundaries
+## Templates and scripts
 
-A `run_onchange` script is chezmoi's success-recording and retry unit. Split
-independently retryable work into separate scripts by ecosystem or transaction
-domain; keep ordered or dependent commands together. Put foundational, stable
-work before slower or failure-prone work, because a failed script can prevent
-later scripts from running in that apply. Prefer these native script boundaries
-over custom checkpoint state. Validate changes by rendering each affected
-template, checking its shell syntax and success/failure exit status, and running
-`make verify`; do not invoke the real operations during validation.
+Inline single-consumer logic in the target, including `modify_` templates.
+Extract an `includeTemplate` only for reuse or a separately testable contract.
 
-## Homebrew tap trust
+Each `run_onchange` script is a unit of success and retry in chezmoi. Split
+independent work by ecosystem or transaction and keep dependent commands
+together. Prefer script boundaries over custom checkpoints. Run stable
+prerequisites first because a failure can block later scripts.
 
-When adding a third-party formula or cask, declare its tap and scoped trust in
-`home/.chezmoidata/packages/brew/taps.toml` in the same change, even when the
-fully qualified package name would auto-tap it. Trust only the required items:
-use `trusted.formula` / `trusted.cask` for one item, or `trusted.formulae` /
-`trusted.casks` for multiple items; keep `schemas/packages.schema.json` aligned
-with any newly used trust keys. Whole-tap trust requires an explicit reason.
-Verify the rendered Brewfile includes both the package and its tap trust, then
-run `make verify`; validation must not install packages or modify live trust.
+Render each affected script, check shell syntax and both success and failure
+exit statuses without running real operations, then run `make verify`.
 
-## Tool-owned casks
+## Homebrew
 
-A cask with `owner` follows that `tools.yaml` switch. The entry is the package
-name and its owner. Host, disk, and OS limits belong on the tool. A cask with
-no owner keeps its own `when`.
+- Declare third-party taps and scoped trust in
+  `home/.chezmoidata/packages/brew/taps.toml` alongside the package, even
+  for auto-taps. Use `trusted.formula` or `trusted.cask` for one item and
+  `trusted.formulae` or `trusted.casks` for several. Keep new keys in sync
+  with `schemas/packages.schema.json`. Justify any whole-tap trust.
+- A tool-owned cask lists only its name and `owner`. Put host, disk and OS
+  limits on the tool in `tools.yaml`. Unowned casks keep their own `when`.
 
-Verify the rendered Brewfile includes the cask only while that tool is enabled,
-then run `make verify`; validation must not install packages.
+Check the rendered Brewfile for the package and its tap trust. Verify owned
+casks appear only with their tool enabled. Then run `make verify`.
 
 ## macOS app externals
 
-Install a macOS app that Homebrew does not ship by adding an entry to
-`home/Applications/.chezmoiexternal.toml.tmpl`, inside the existing darwin
-block that excludes `host_env=ci`. chezmoi unpacks tar and zip archives into
-`~/Applications`. When the upstream release is a DMG, mount it in that
-entry's `filter` and emit a tar with `format = "tar"`. Use
-`COPYFILE_DISABLE=1 tar` so symlinks stay symlinks and macOS does not add
-pax headers. Following symlinks turns a framework into both a framework and
-an app, and macOS then refuses to open the bundle. Set `exact` on a notarized
-bundle: a refresh otherwise leaves removed paths in place and breaks the seal.
-An external stays source state, so every apply restores the cached archive and
-`exact` removes paths that archive lacks. When the app updates itself, render
-the entry only while its bundle is absent. A weekly `refreshPeriod` then covers
-a later reinstall, not the installed app. When chezmoi should keep replacing
-the bundle, leave the entry unconditional and set a weekly `refreshPeriod`.
-Render the external and run `make verify`; do not apply it while validating.
+For apps unavailable in Homebrew, use the non-CI darwin block in
+`home/Applications/.chezmoiexternal.toml.tmpl`. Never install them via `run_`.
 
-Do not add a `run_` script that downloads, mounts, or copies the app.
+- Tar and zip archives unpack into `~/Applications`. For DMGs, mount in the
+  entry's `filter` and emit `format = "tar"` with `COPYFILE_DISABLE=1 tar`.
+  Preserve framework symlinks and avoid macOS pax headers.
+- Set `exact` on notarized bundles so stale files cannot break the seal.
+  Each apply restores the cached archive. Render self-updating apps only
+  while absent. Leave other entries unconditional for managed replacement.
+  Use a weekly `refreshPeriod` in both cases.
+- Add apps to `home/.chezmoiscripts/darwin/run_onchange_after_200_remove-quarantine.sh.tmpl`
+  only for confirmed Gatekeeper quarantine blocks. Unlike Homebrew casks,
+  these externals arrive without quarantine. Recursive `xattr` can fail on
+  read-only bundle contents.
 
-Only add an app to
-`home/.chezmoiscripts/darwin/run_onchange_after_200_remove-quarantine.sh.tmpl` when
-Gatekeeper blocks it with quarantine. Homebrew casks land in `/Applications`
-and receive `com.apple.quarantine`. Application externals land in
-`~/Applications` without quarantine, and recursive `xattr` fails on bundles
-with read-only files such as `TuxGuitar.app`'s bundled JRE.
+Render the external and run `make verify`.
 
-## External repo definitions
+## External repositories
 
-`home/.chezmoidata/path.toml` owns path strings only.
-`home/.chezmoidata/repositories.yaml` maps those paths to git clone metadata;
-add every managed git repository there rather than writing another external
-template. `home/.chezmoiexternals/repositories.toml.tmpl` is the single
-renderer. Keep entries in `path.toml` namespace/key order. Platform-, app-, or
-file-specific non-git externals remain in their existing specialized files.
-The rationale is in
-`docs/adr/0004-repository-metadata.md`.
+Keep paths in `home/.chezmoidata/path.toml` and all managed Git clone metadata
+in `home/.chezmoidata/repositories.yaml`, ordered by path namespace and key.
+Use `home/.chezmoiexternals/repositories.toml.tmpl` as the sole Git renderer.
+Keep non-Git externals in their specialized files.
 
-Private or host-specific repositories need a `when` condition that excludes
-inapplicable hosts. The renderer uses the shared host-condition evaluator, so
-use the same `when.enabled` / `when.disabled` schema as other data files.
-chezmoi merges all externals into one namespace and a duplicated destination
-is silently last-wins, so verify the rendered destinations are unique.
+Scope private and host-specific repositories with `when.enabled` or
+`when.disabled`. Verify unique rendered destinations across all externals.
+Duplicates silently overwrite earlier entries. See [ADR 0004](docs/adr/0004-repository-metadata.md).
 
 ## LLM provider aliases
 
-Pi and OMP name IV token surfaces the same way Codex and Hermes do.
-`iv-codex` is the codex token, `iv-cc` is the cc token, and `iv` is the
-default token's OpenAI surface. `iv-anthropic` is that same default token
-on the Anthropic protocol and only serves `claude.fable`. The bundled
-names `openai` and `anthropic` stay free for `/login`. `iv-codex` and
-`iv-cc` are not bundled providers: each catalog is the enumerated IV list
-plus models-dev metadata. OpenCode, Craft, and Claude Code use those same aliases. OpenCode and
-Craft write their own provider objects. Claude Code has one endpoint, so
-the selected alias is `iv-cc` or Magpie, not a registry. None of them
-share Pi's `auth.json`.
-An alias the tool does not ship has no bundled card to inherit.
+- Use `iv-codex` and `iv-cc` for their respective tokens. Build both catalogs
+  from enumerated IV models and models.dev metadata. Custom aliases inherit
+  no bundled cards. Reserve `openai` and `anthropic` for `/login`.
+- The default token uses `iv` for OpenAI and `iv-anthropic` for Anthropic
+  (`claude.fable` only). OpenCode and Craft write separate provider objects.
+  Claude Code selects one endpoint (`iv-cc` or Magpie). Keep their auth
+  separate from Pi's `auth.json`.
+- Catalogs merge. Qualify ambiguous IDs and all role and default references.
+  Pin OMP picker providers. Keep Pi picker families unprefixed to show every
+  copy. `llm.models` defines family minimum releases independently of globs.
+- Omit OpenRouter from Pi, OMP, Hermes and OpenCode. `models: false` still
+  injects the key and enables bundled models. Keep it for tools that route
+  through it, including Goose and gptel.
 
-Because our entries merge into the bundled catalog instead of replacing it, one
-model id can exist on several providers and a bare id resolves against the
-union, reaching a different provider with no error. Pin the provider on any id
-more than one alias can serve. Pi's picker families stay unprefixed so every
-copy stays in the picker. OMP pins the provider. The minimum release for a
-family is its `llm.models` line, not the digits on the tool glob. Role and default
-model refs stay qualified. Omit OpenRouter on pi, omp,
-hermes, and opencode: `models: false` still injects the API key and enables
-the bundled catalog, so a bare id can resolve there instead of IV or the
-subscription fallback. Tools that actually route through it (goose, gptel)
-keep the alias. The rationale is in
-`docs/adr/0005-llm-provider-aliases.md` and
-`docs/adr/0010-iv-codex-iv-cc.md`.
+See [ADR 0005](docs/adr/0005-llm-provider-aliases.md) and [ADR 0010](docs/adr/0010-iv-codex-iv-cc.md).
 
 ## OMP model roles
 
-`home/.chezmoidata/llm/tools/omp.yaml` owns the global role table and the
-personal directory profile. `home/dot_omp/private_agent/modify_config.yml`
-renders the global roles; the personal overlay is loaded by the OMP wrapper
-for paths selected in `paths.yaml`. Global candidates lead with IV and fall
-back to subscriptions; the personal profile excludes IV even on an IV host.
-Role targets must also be listed in `enabled_models`, or the role resolves to
-a model the picker cannot select.
+`home/.chezmoidata/llm/tools/omp.yaml` owns both profiles. Global roles render
+through `home/dot_omp/private_agent/modify_config.yml` and prefer IV before
+subscriptions. The wrapper loads the personal profile for `paths.yaml`
+matches and excludes IV even on IV hosts.
 
-`docs/llm/model-roles.md` explains role responsibilities and selection rules;
-keep concrete assignments in the data file. Update that document only when
-those rules change. Verify the non-`iv` tier explicitly — the working host
-only exercises one branch:
+List role targets in `enabled_models`. Assign a role only to change the
+fallback model or effort. Check each model's supported efforts separately.
+Keep assignments in data and selection rules in [model roles](docs/llm/model-roles.md).
+See [ADR 0006](docs/adr/0006-omp-model-role-tiers.md).
+
+Explicitly verify the non-IV tier with this render.
 
 ```sh
 chezmoi execute-template '{{- $c := includeTemplate "llm/tool-config" (mergeOverwrite (deepCopy .) (dict "tool" "omp" "host_env" "personal")) | fromJson -}}
@@ -168,41 +130,22 @@ chezmoi execute-template '{{- $c := includeTemplate "llm/tool-config" (mergeOver
 {{ end }}'
 ```
 
-Prefer leaving a role unset over assigning what its fallback chain would reach
-anyway; an assignment earns its place by changing the model or the effort.
-Effort levels are per model, so a fallback cannot assume its IV sibling's level.
-The rationale is in `docs/adr/0006-omp-model-role-tiers.md`.
-
 ## OMP catalog overlays
 
-When `models: false`, OMP copies the models.dev card onto the exact model
-id through `model-config/omp` (SuperGrok today). Keep list prices visible on
-subscriptions: the catalog numbers are still the comparison the role table
-uses. Do not add a field-allowlist or a $0 special case for subscriptions.
-Effort-sibling copies take `cost`, so a live name or window is not replaced
-by the first-party stem.
+For `models: false`, `model-config/omp` copies the full models.dev card onto
+the exact ID. Keep subscription list prices for role comparisons. Copy only
+`cost` across effort siblings to preserve live names and context windows.
 
-OMP's Cursor provider gets no overlay: its bundled catalog plus live
-discovery already price every served id, including Fast lanes and context
-SKUs (`grok-4.7-500k-fast`, `claude-opus-5-1m`). Overlaying models.dev
-there replaced Cursor's windows with the vendor API's. Pi's `pi-cursor-sdk`
-prices everything at $0, so `llm.catalogs.cursor`
-(`home/.chezmoidata/llm/catalogs/cursor.yaml`) carries the Cursor rates Pi projects
-onto its ids; Fast rates come only from `fast`. Cursor picker globs live on
-`llm.providers.cursor.enabled_models`. Pi registers that alias only while
-the plugin is enabled, so a disabled plugin writes neither the projected
-ids nor those globs. The rationale is in
-`docs/adr/0009-omp-models-dev-overlays.md`.
+Skip overlays for OMP Cursor. Its bundled catalog and discovery supply prices
+and windows. Pi's Cursor SDK reports zero prices, so project rates from
+`home/.chezmoidata/llm/catalogs/cursor.yaml` and Fast rates only from `fast`.
+Emit the Pi alias, projected IDs and `llm.providers.cursor.enabled_models`
+globs only when the plugin is enabled. See [ADR 0009](docs/adr/0009-omp-models-dev-overlays.md).
 
-## Cursor Cloud specific instructions
+## Cursor Cloud
 
-`CI=true make verify` is the check on a cloud agent. `safe/pass` skips the
-password store when `host_env` is `ci` or `cloud`, or when `CI` or
-`GITHUB_ACTIONS` is set; GitHub Actions sets that, and a cloud VM does not.
-Non-interactive `chezmoi init` records
-`host_env=ci`, `device_type=server`, and `roles=["automation"]`. Render a
-target with `chezmoi cat`. `make plan` calls `difft`, which this repo
-installs with Homebrew; on Linux pass `--use-builtin-diff` to
-`chezmoi apply --dry-run`. Leave `./install.sh` on `--install-only` and
-leave `make apply` unused while validating: both install host packages and
-externals.
+Run `CI=true make verify`. `safe/pass` skips secret lookup on `ci` and `cloud`
+hosts or when `CI` or `GITHUB_ACTIONS` is set. For bootstrap use only
+`./install.sh --install-only`. Non-interactive `chezmoi init` records
+`host_env=ci`, `device_type=server` and `roles=["automation"]`. On Linux
+without `difft`, use `chezmoi apply --dry-run --use-builtin-diff` for preview.
