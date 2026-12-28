@@ -19,6 +19,8 @@ defaults:
   itsycal:
     domain: com.mowglii.ItsycalApp
     keys:
+      HighlightedDOWs: 65 # Sun (1) + Sat (64)
+      MenuBarIconType: 1 # outlined date
       ShowDayOfWeekInIcon: true
       ShowEventDays: 7
       ShowEventPopoverOnHover: true
