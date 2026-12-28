@@ -105,6 +105,9 @@
   "advisor" (dict
     "enabled" true
   )
+  "computer" (dict
+    "enabled" true
+  )
   "async" (dict
     "enabled" true
   )
