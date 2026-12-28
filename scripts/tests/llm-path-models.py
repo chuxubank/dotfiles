@@ -230,12 +230,99 @@ show
 show --cwd /tmp
 ''' + f"show --cwd {shlex.quote(iv_prefix)}\n" + r'''
 show --model explicit/model
+''' + f"show --profile iv --cwd {shlex.quote(chezmoi_prefix)}\n"
+    + f"show --profile=personal --cwd {shlex.quote(iv_prefix)}\n"
+    + r'''show --profile work
+show models --profile iv
 ''',
 ).splitlines()
 assert profile_selection[0].endswith("/.omp/agent/personal-profile.yml"), profile_selection
 assert profile_selection[1] == "none", profile_selection
 assert profile_selection[2].endswith("/.omp/agent/iv-profile.yml"), profile_selection
 assert profile_selection[3] == profile_selection[0], profile_selection
+assert profile_selection[4] == profile_selection[2], profile_selection
+assert profile_selection[5] == profile_selection[0], profile_selection
+assert profile_selection[6] == profile_selection[0], profile_selection
+assert profile_selection[7] == profile_selection[0], profile_selection
+stripped = zsh_eval(
+    omp,
+    f"cd {shlex.quote(chezmoi_prefix)}\n" + r'''
+run() {
+  unset PI_CONFIG_FILES
+  path_model_omp_profile "$@"
+  path_model_plan "$@"
+  if (( $#PLAN_ARGS )); then print -rl -- "${PLAN_ARGS[@]}"; fi
+  print -rl -- --- "${PI_CONFIG_FILES:-none}"
+  print -r -- '==='
+}
+run --profile iv --model keep
+run models --profile iv
+run --profile=personal
+run --profile work
+run -- --profile iv
+run launch --profile iv
+run acp --profile=iv
+run grep --profile iv
+run --api-key --profile=iv
+run --provider --profile=iv
+run --session --profile iv
+run --plan --profile iv
+''',
+).splitlines()
+personal_overlay = profile_selection[0]
+iv_overlay = profile_selection[2]
+sections = []
+current = []
+for line in stripped:
+    if line == "===":
+        sections.append(current)
+        current = []
+    else:
+        current.append(line)
+assert sections == [
+    ["--model", "keep", "---", iv_overlay],
+    ["models", "--profile", "iv", "---", personal_overlay],
+    ["---", personal_overlay],
+    ["--profile", "work", "---", personal_overlay],
+    ["--", "--profile", "iv", "---", personal_overlay],
+    ["launch", "---", iv_overlay],
+    ["acp", "---", iv_overlay],
+    ["grep", "--profile", "iv", "---", personal_overlay],
+    ["--api-key", "--profile=iv", "---", personal_overlay],
+    ["--provider", "--profile=iv", "---", personal_overlay],
+    ["--session", "---", iv_overlay],
+    ["--plan", "---", iv_overlay],
+], sections
+help_after = zsh_eval(
+    omp,
+    r'''
+gate() {
+  if path_model_omp_should_passthrough "$@"; then
+    print -r -- pass
+  else
+    print -r -- plan
+  fi
+  if (( $#PATH_MODEL_OMP_ARGS )); then print -rl -- "${PATH_MODEL_OMP_ARGS[@]}"; fi
+  print -r -- '==='
+}
+gate help
+gate --profile iv help
+gate --profile work help
+''',
+).splitlines()
+help_sections = []
+help_current = []
+for line in help_after:
+    if line == "===":
+        help_sections.append(help_current)
+        help_current = []
+    else:
+        help_current.append(line)
+assert help_sections == [
+    ["pass", "help"],
+    ["pass", "help"],
+    ["plan", "--profile", "work", "help"],
+], help_sections
 chosen = zsh_eval(
     pi,
     "show() { local found; found=$(path_model_for \"$1\"); print -r -- \"[$found]\"; }\n"

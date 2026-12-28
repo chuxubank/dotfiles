@@ -115,6 +115,11 @@ PATH_MODEL_PROFILES=(
 {{- end }}
 )
 typeset -r PATH_MODEL_PROFILE_DIR={{ joinPath .chezmoi.homeDir ".omp/agent" | quote }}
+typeset -ra PATH_MODEL_OMP_PROFILE_NAMES=(
+{{- range $name, $_ := index $.llm.tools.omp "profiles" }}
+  {{ $name | quote }}
+{{- end }}
+)
 {{- end }}
 {{- if eq $tool "pi" }}
 PATH_MODEL_COMMAND_FALLBACK=(install remove uninstall update list config auth mcp)
@@ -635,10 +640,15 @@ path_model_goose_plan() {
 
 path_model_plan() {
   PLAN_SKIP=0
-  PLAN_ARGS=("$@")
   if [[ $PATH_MODEL_TOOL == omp ]]; then
+    if (( ${+PATH_MODEL_OMP_ARGS} )); then
+      PLAN_ARGS=("${PATH_MODEL_OMP_ARGS[@]}")
+    else
+      PLAN_ARGS=("$@")
+    fi
     return 0
   fi
+  PLAN_ARGS=("$@")
   PATH_MODEL_COPILOT_ALIAS=""
   PATH_MODEL_COPILOT_ID=""
   PATH_MODEL_AGY_ALIAS=""
@@ -841,26 +851,101 @@ path_model_apply_defaults() {
 }
 
 {{- if eq $tool "omp" }}
+path_model_omp_named_profile() {
+  [[ -n ${PATH_MODEL_OMP_PROFILE_NAMES[(r)$1]} ]]
+}
+
+# `--profile iv|personal` selects the chezmoi overlay and is removed so OMP's
+# own agent-state profile (the same flag) does not also switch directories.
+# Any other value is left on argv. Scanning stops at a subcommand: `omp grep
+# --profile …` is a search, matching upstream's bootstrap.
 path_model_omp_profile() {
-  local dir=${PWD:A} arg prefix profile="" best_len=0 i=1
-  local -a args=("$@")
+  local dir=${PWD:A} arg prefix profile="" explicit="" best_len=0 i=1
+  local -a args=("$@") kept=()
   while (( i <= $#args )); do
     arg=$args[i]
-    [[ $arg == -- ]] && break
+    if [[ $arg == -- ]]; then
+      kept+=("${(@)args[i,-1]}")
+      break
+    fi
+    if path_model_is_command "$arg"; then
+      kept+=("${(@)args[i,-1]}")
+      break
+    fi
     case $arg in
-      --cwd=*) dir=${${arg#--cwd=}:A} ;;
-      --cwd) (( i < $#args )) && { (( i++ )); dir=${args[i]:A}; } ;;
-      --config|--model|-m|--thinking|--models|--mode|--smol|--slow|--plan|--system-prompt|--append-system-prompt|--system-prompt-template|--tools|--exclude-tools|--extension|-e|--skill|--theme|--prompt-template|--session-dir|--name|-n|--profile|--alias|--add-dir|--goal|--prewalk-into|--plan-yolo-into|--max-time|--warn-cost|--max-cost|--use-theme|--tui-mode|--approve|-a|-t|-xt|-s|--prompt|--agent|--port|--hostname|--log-level|--replay-limit) (( i++ )) ;;
+      --profile=*)
+        if path_model_omp_named_profile "${arg#--profile=}"; then
+          explicit=${arg#--profile=}
+        else
+          kept+=("$arg")
+        fi
+        ;;
+      --profile)
+        if (( i < $#args )) && path_model_omp_named_profile "${args[i+1]}"; then
+          (( i++ ))
+          explicit=$args[i]
+        else
+          kept+=("$arg")
+          if (( i < $#args )); then
+            (( i++ ))
+            kept+=("$args[i]")
+          fi
+        fi
+        ;;
+      --cwd=*)
+        dir=${${arg#--cwd=}:A}
+        kept+=("$arg")
+        ;;
+      --cwd)
+        kept+=("$arg")
+        if (( i < $#args )); then
+          (( i++ ))
+          dir=${args[i]:A}
+          kept+=("$args[i]")
+        fi
+        ;;
+      --fork|--provider|--service-tier|--spinner-interval|--max-fps|--motion|--api-key|--provider-session-id|--prompt-cache-key|--export|--hook|--trusted-extension|--plugin-dir|--skills|--approval-mode|--config|--model|-m|--thinking|--models|--mode|--smol|--slow|--system-prompt|--append-system-prompt|--system-prompt-template|--tools|--exclude-tools|--extension|-e|--skill|--theme|--prompt-template|--session-dir|--name|-n|--alias|--add-dir|--goal|--prewalk-into|--plan-yolo-into|--max-time|--warn-cost|--max-cost|--use-theme|--tui-mode|--approve|-a|-t|-xt|-s|--prompt|--agent|--port|--hostname|--log-level|--replay-limit)
+        # STRING_SETTERS: the next token is a value even when it looks like a flag.
+        kept+=("$arg")
+        if (( i < $#args )); then
+          (( i++ ))
+          kept+=("$args[i]")
+        fi
+        ;;
+      --plan)
+        # bV is checked before string flags: a following flag is not the value.
+        kept+=("$arg")
+        if (( i < $#args )) && [[ ${args[i+1]} != -* ]]; then
+          (( i++ ))
+          kept+=("$args[i]")
+        fi
+        ;;
+      --resume|-r|--restore|--session)
+        # Optional, and rejectEmpty: a flag or an empty word stays a flag.
+        kept+=("$arg")
+        if (( i < $#args )) && [[ -n ${args[i+1]} && ${args[i+1]} != -* ]]; then
+          (( i++ ))
+          kept+=("$args[i]")
+        fi
+        ;;
+      *)
+        kept+=("$arg")
+        ;;
     esac
     (( i++ ))
   done
-  for (( i = 1; i <= $#PATH_MODEL_PREFIXES; i++ )); do
-    prefix=$PATH_MODEL_PREFIXES[i]
-    if [[ $dir == $prefix || $dir == $prefix/* ]] && (( ${#prefix} > best_len )); then
-      profile=$PATH_MODEL_PROFILES[i]
-      best_len=${#prefix}
-    fi
-  done
+  typeset -ga PATH_MODEL_OMP_ARGS=("${kept[@]}")
+  if [[ -z $explicit ]]; then
+    for (( i = 1; i <= $#PATH_MODEL_PREFIXES; i++ )); do
+      prefix=$PATH_MODEL_PREFIXES[i]
+      if [[ $dir == $prefix || $dir == $prefix/* ]] && (( ${#prefix} > best_len )); then
+        profile=$PATH_MODEL_PROFILES[i]
+        best_len=${#prefix}
+      fi
+    done
+  else
+    profile=$explicit
+  fi
   if [[ -n $profile ]]; then
     export PI_CONFIG_FILES=${PI_CONFIG_FILES:+$PI_CONFIG_FILES:}$PATH_MODEL_PROFILE_DIR/$profile-profile.yml
   fi
@@ -875,14 +960,24 @@ path_model_omp_profile() {
 path_model_omp_passthrough() {
   [[ $1 == help ]]
 }
+
+# Selector removal can reveal bare `help` (`omp --profile iv help`). Check
+# after the filter; a leading --approval-mode would miss upstream's shortcut.
+path_model_omp_should_passthrough() {
+  if path_model_omp_passthrough "$@"; then
+    typeset -ga PATH_MODEL_OMP_ARGS=("$@")
+    return 0
+  fi
+  path_model_omp_profile "$@"
+  path_model_omp_passthrough "${PATH_MODEL_OMP_ARGS[@]}"
+}
 {{- end }}
 
 path_model_main() {
 {{- if eq $tool "omp" }}
-  if path_model_omp_passthrough "$@"; then
-    exec "$PATH_MODEL_BIN" "$@"
+  if path_model_omp_should_passthrough "$@"; then
+    exec "$PATH_MODEL_BIN" "${PATH_MODEL_OMP_ARGS[@]}"
   fi
-  path_model_omp_profile "$@"
 {{- end }}
   path_model_plan "$@"
   path_model_copilot_export
