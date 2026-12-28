@@ -772,10 +772,18 @@ tools:
   sidescreen:
     when: *disabled
 
-  # Stencil's neoterminal, from omp's author. Closed beta: no public
-  # package. tern.build is a different product and is not this switch.
+  # Stencil's neoterminal, from omp's author. Official homebrew/cask
+  # `stencil-tern`; the app self-updates. macOS 13+, both architectures.
+  # tern.build is a different product and is not this switch. Zap paths
+  # stay in the cask.
   tern:
-    when: *disabled
+    when:
+      enabled:
+        os:
+          type: darwin
+          version: ">=13"
+      disabled:
+        host_env: [ci]
 
   termio:
     when: *disabled
