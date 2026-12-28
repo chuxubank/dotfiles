@@ -293,6 +293,11 @@ skills:
       - name: mono-color
         source: yanliudesign/mono-color-skill
 
+      # Root SKILL.md is the install unit. Line and duotone rules live under
+      # styles/ inside that tree, so they are not separate skills.
+      - name: kubai-icons
+        source: kubai087/kubai-icons
+
       - name:
           - writing-dna-skill
           - lieflat-less-ai-tone
