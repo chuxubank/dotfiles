@@ -748,13 +748,15 @@ tools:
       disabled:
         host_env: [ci]
 
-  # CLI is the darwin Brewfile formula `supabase/tap/supabase` only.
-  # Linux and Windows get the hosted MCP and the skills without a package:
-  # this repo's Scoop installer cannot add the custom bucket URL, and there
-  # is no Linux formula list. Login stays manual. Local MCP is the URL
-  # printed by `supabase status` after `supabase start`.
+  # Personal hosts only. The CLI is the darwin Brewfile formula
+  # `supabase/tap/supabase`. Other OSes get the hosted MCP and the skills
+  # without a package: Scoop cannot add the custom bucket URL, and there is
+  # no Linux formula list. Login stays manual. Local MCP is the URL printed
+  # by `supabase status` after `supabase start`.
   supabase:
-    when: *non_ci
+    when:
+      enabled:
+        host_env: [personal]
 
   sentry:
     when: *iv_only

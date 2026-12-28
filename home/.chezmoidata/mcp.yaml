@@ -249,10 +249,7 @@ mcp:
         uri: http://localhost:64342/sse
         timeout: 20
       when:
-        enabled:
-          host_env: iv
-        disabled:
-          tool: ["goose"]
+        disabled: true
     - name: MarkItDown
       owner: markitdown
       description: Python tool for converting files and office documents to Markdown.
