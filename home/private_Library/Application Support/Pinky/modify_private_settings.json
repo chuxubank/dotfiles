@@ -2,9 +2,14 @@
 {{- /* chezmoi:modify-template */ -}}
 {{- /* The desktop app owns this store (recording, credentials, blocked
        apps, and the API key for each pilot service). The OpenAI-compatible
-       slot is the exception: its model and URL come from llm/tools/pinky.yaml.
-       Other services in PilotModels and PilotURLs stay. */ -}}
+       slot and the per-task limits come from llm/tools/pinky.yaml. Other
+       services in PilotModels and PilotURLs stay. A later apply puts the
+       limits back; the settings page cannot raise them past these values. */ -}}
 {{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "pinky") .) | fromJson -}}
+{{- $limits := index (index .llm.tools "pinky") "limits" -}}
+{{- if or (not $limits) (not (index $limits "steps")) (not (index $limits "minutes")) (not (hasKey $limits "cost")) -}}
+  {{- fail "pinky: llm.tools.pinky.limits needs steps, minutes, and cost" -}}
+{{- end -}}
 {{- $alias := $cfg.model_provider -}}
 {{- $ep := index (default dict $cfg.providers) $alias -}}
 {{- if or (not $alias) (not $ep) -}}
@@ -12,22 +17,27 @@
 {{- end -}}
 {{- $endpoint := includeTemplate "llm/model-endpoint" (dict "type" $ep.type "base_url" $ep.base_url) | fromJson -}}
 {{- /* safe/pass leaves the Magpie origin empty when CI skips the domain.
-       A fresh render must still succeed; do not write a blank URL. */ -}}
+       Still write the limits; do not write a blank URL. */ -}}
 {{- $skip := or (eq .host_env "ci") (eq .host_env "cloud") (eq (env "CI") "true") (eq (env "CI") "1") (eq (env "GITHUB_ACTIONS") "true") -}}
+{{- if and (not $endpoint.api_base_url) (not $skip) -}}
+  {{- fail "pinky: selected provider has no base URL" -}}
+{{- end -}}
+{{- $replace := dict
+  "PilotMaxSteps" $limits.steps
+  "PilotMaxMinutes" $limits.minutes
+  "PilotMaxCost" $limits.cost
+-}}
 {{- if $endpoint.api_base_url -}}
+  {{- $replace = mergeOverwrite $replace (dict
+    "PilotService" "openai-compatible"
+    "PilotModels.openai-compatible" $cfg.model_id
+    "PilotURLs.openai-compatible" $endpoint.api_base_url
+  ) -}}
+{{- end -}}
 {{- includeTemplate "config/merge" (dict
   "format" "json"
   "input" (dig "stdin" "" .chezmoi)
   "managed" (dict)
-  "replace" (dict
-    "PilotService" "openai-compatible"
-    "PilotModels.openai-compatible" $cfg.model_id
-    "PilotURLs.openai-compatible" $endpoint.api_base_url
-  )
+  "replace" $replace
 ) -}}
-{{- else if not $skip -}}
-  {{- fail "pinky: selected provider has no base URL" -}}
-{{- else -}}
-{{- dig "stdin" "" .chezmoi -}}
-{{- end -}}
 {{- end -}}

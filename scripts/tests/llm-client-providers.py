@@ -701,7 +701,11 @@ def check_pinky(home):
         "providers": {
             "gateway": {"base_url": "https://gateway.example", "models": ["vendor/model"]},
         },
-        "tools": {"pinky": {"model": ["gateway/vendor/model"], "supported_provider_types": ["openai-completions"]}},
+        "tools": {"pinky": {
+            "model": ["gateway/vendor/model"],
+            "supported_provider_types": ["openai-completions"],
+            "limits": {"steps": 500, "minutes": 60, "cost": 10},
+        }},
     }
     prior = json.dumps({
         "KeepDays": 30,
@@ -719,6 +723,9 @@ def check_pinky(home):
     assert merged["PilotURLs"]["other"] == "https://example.invalid"
     assert merged["KeepDays"] == 30
     assert merged["PilotProvider"] == "anthropic"
+    assert merged["PilotMaxSteps"] == 500
+    assert merged["PilotMaxMinutes"] == 60
+    assert merged["PilotMaxCost"] == 10
     assert render(
         "home/private_Library/Application Support/Pinky/modify_private_settings.json",
         pinky_llm, home,
@@ -733,10 +740,15 @@ def check_pinky(home):
         "public_domain": {"path": "Test/Host", "field": "domain"},
         "models": ["vendor/model"],
     }
-    assert render(
+    skipped_out = json.loads(render(
         "home/private_Library/Application Support/Pinky/modify_private_settings.json",
         skipped, home, stdin=prior,
-    ) == prior
+    ))
+    assert skipped_out["PilotModels"]["openai-compatible"] == "old"
+    assert "PilotService" not in skipped_out
+    assert skipped_out["PilotMaxSteps"] == 500
+    assert skipped_out["PilotMaxMinutes"] == 60
+    assert skipped_out["PilotMaxCost"] == 10
 
 
 def check_craft(home):
