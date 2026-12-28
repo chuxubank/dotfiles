@@ -685,7 +685,9 @@ tools:
 
   # Cask plus pinkyctl. auto_updates, so brew upgrade leaves a current copy
   # alone. The cask requires macOS 13. Zap paths are the cask's; Preferences
-  # is shared, so the plist is an exact path.
+  # is shared, so the plist is an exact path. Ask Pinky's OpenAI-compatible
+  # model and URL come from llm/tools/pinky.yaml; the app keeps the key and
+  # every other settings key.
   pinky:
     when:
       enabled:
@@ -694,6 +696,8 @@ tools:
           version: ">=13"
       disabled:
         host_env: [ci]
+    remove:
+      - "Library/Application Support/Pinky/settings.json"
     purge:
       - "Library/Application Support/Pinky/**"
       - "Library/Caches/app.pinky.desktop/**"

@@ -176,6 +176,14 @@ repos owned by another enabled tool from cache pruning without pulling them.
   the file; the next apply restores the generated map. The app has no
   managed default-model field, so the candidate list is resolved by
   `llm/tool-config` and is not written into this file.
+- **Pinky** keeps the phone-safety settings in the app.
+  `llm/tools/pinky.yaml` selects one `openai-completions` model.
+  `~/Library/Application Support/Pinky/settings.json` is a modify template:
+  `PilotService`, `PilotModels.openai-compatible`, and
+  `PilotURLs.openai-compatible` are replaced; every other key stays,
+  including the API key, which is not in that file. The candidate is the
+  Magpie alias already stored against that service name. Another origin
+  would keep the Magpie key and fail.
 - **Grok Build** enumerates each compatible provider into local
   `model.<alias/upstream-id>` rows. `model_providers.<alias>` owns the endpoint
   and backend; named `auth_provider.<alias>` helpers call `pass-field` without

@@ -289,6 +289,9 @@ for host in ("iv", "personal", "ci"):
         aliases = set(cfg["providers"])
         if tool == "pen" and host != "ci":
             assert cfg["model_provider"] == ("iv-codex" if host == "iv" else "magpie"), (host, cfg)
+        if tool == "pinky" and host != "ci":
+            # The saved key is for the Magpie service, so IV is never selected.
+            assert cfg["model_provider"] == "magpie", (host, cfg)
         if host == "ci":
             assert not aliases, (host, tool, cfg)
             assert not any(p.startswith(("iv/", "iv-codex/", "iv-cc/", "iv-anthropic/")) for p in cfg["patterns"])
@@ -300,6 +303,9 @@ for host in ("iv", "personal", "ci"):
             expected = {"iv-cc", "iv-anthropic"}
         elif tool == "agy-api":
             expected = set()
+        elif tool == "pinky":
+            # openai-completions only, so the Anthropic IV aliases are dropped.
+            expected = {"iv", "iv-codex"}
         assert aliases == expected, (host, tool, cfg)
         if host == "personal":
             assert cfg["model_provider"] not in aliases, (host, tool, cfg)

@@ -1,0 +1,33 @@
+{{- if includeTemplate "tool/enabled" (merge (dict "tool" "pinky") .) | fromJson -}}
+{{- /* chezmoi:modify-template */ -}}
+{{- /* The desktop app owns this store (recording, credentials, blocked
+       apps, and the API key for each pilot service). The OpenAI-compatible
+       slot is the exception: its model and URL come from llm/tools/pinky.yaml.
+       Other services in PilotModels and PilotURLs stay. */ -}}
+{{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "pinky") .) | fromJson -}}
+{{- $alias := $cfg.model_provider -}}
+{{- $ep := index (default dict $cfg.providers) $alias -}}
+{{- if or (not $alias) (not $ep) -}}
+  {{- fail "pinky: no selectable model" -}}
+{{- end -}}
+{{- $endpoint := includeTemplate "llm/model-endpoint" (dict "type" $ep.type "base_url" $ep.base_url) | fromJson -}}
+{{- /* safe/pass leaves the Magpie origin empty when CI skips the domain.
+       A fresh render must still succeed; do not write a blank URL. */ -}}
+{{- $skip := or (eq .host_env "ci") (eq .host_env "cloud") (eq (env "CI") "true") (eq (env "CI") "1") (eq (env "GITHUB_ACTIONS") "true") -}}
+{{- if $endpoint.api_base_url -}}
+{{- includeTemplate "config/merge" (dict
+  "format" "json"
+  "input" (dig "stdin" "" .chezmoi)
+  "managed" (dict)
+  "replace" (dict
+    "PilotService" "openai-compatible"
+    "PilotModels.openai-compatible" $cfg.model_id
+    "PilotURLs.openai-compatible" $endpoint.api_base_url
+  )
+) -}}
+{{- else if not $skip -}}
+  {{- fail "pinky: selected provider has no base URL" -}}
+{{- else -}}
+{{- dig "stdin" "" .chezmoi -}}
+{{- end -}}
+{{- end -}}

@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=../../../../schemas/llm-policy.schema.json
+llm:
+  tools:
+    pinky:
+      # Ask Pinky has one OpenAI-compatible slot. The API key stays in the
+      # app, stored against that service name, so this file does not lead
+      # with an IV alias: a different origin would keep the Magpie key.
+      supported_provider_types:
+        - openai-completions
+      model:
+        - magpie/grok/${grok}-build-fast

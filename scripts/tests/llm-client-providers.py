@@ -692,6 +692,53 @@ command = "old"
     assert "magpie" not in disabled["auth_provider"]
     assert "grok-4.7-build-fast" not in both["model"]
 
+def check_pinky(home):
+    # Pinky owns one OpenAI-compatible slot. Sibling service entries and
+    # app-owned keys stay; the managed URL is the inference base, with /v1.
+    pinky_llm = {
+        "models": {},
+        "default_providers": ["gateway"],
+        "providers": {
+            "gateway": {"base_url": "https://gateway.example", "models": ["vendor/model"]},
+        },
+        "tools": {"pinky": {"model": ["gateway/vendor/model"], "supported_provider_types": ["openai-completions"]}},
+    }
+    prior = json.dumps({
+        "KeepDays": 30,
+        "PilotProvider": "anthropic",
+        "PilotModels": {"openai-compatible": "old", "other": "kept"},
+        "PilotURLs": {"other": "https://example.invalid"},
+    })
+    merged = json.loads(render(
+        "home/private_Library/Application Support/Pinky/modify_private_settings.json",
+        pinky_llm, home, stdin=prior,
+    ))
+    assert merged["PilotService"] == "openai-compatible"
+    assert merged["PilotModels"] == {"openai-compatible": "vendor/model", "other": "kept"}, merged
+    assert merged["PilotURLs"]["openai-compatible"] == "https://gateway.example/v1", merged
+    assert merged["PilotURLs"]["other"] == "https://example.invalid"
+    assert merged["KeepDays"] == 30
+    assert merged["PilotProvider"] == "anthropic"
+    assert render(
+        "home/private_Library/Application Support/Pinky/modify_private_settings.json",
+        pinky_llm, home,
+        tools={"pinky": {"when": {"enabled": False}}},
+    ) == ""
+    # CI skips the Magpie domain lookup. The render must succeed and leave
+    # the existing settings in place instead of writing an empty URL.
+    skipped = copy.deepcopy(pinky_llm)
+    skipped["providers"]["gateway"] = {
+        "public_scheme": "https",
+        "public_prefix": "magpie",
+        "public_domain": {"path": "Test/Host", "field": "domain"},
+        "models": ["vendor/model"],
+    }
+    assert render(
+        "home/private_Library/Application Support/Pinky/modify_private_settings.json",
+        skipped, home, stdin=prior,
+    ) == prior
+
+
 def check_craft(home):
     # Craft takes the protocol path from the provider type. The alias name
     # does not decide whether /v1 is appended.
@@ -1007,6 +1054,7 @@ def main():
         check_grok(home)
         check_agy_api(home)
         check_craft(home)
+        check_pinky(home)
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp)
         check_model_cache(home)
