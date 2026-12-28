@@ -99,6 +99,8 @@
 {{- end -}}
 {{- /* update.auto installs through the PATH launcher and would replace the
        ~/bin/omp wrapper. docs/llm/model-roles.md */ -}}
+{{- /* prewalk: judge-confident tasks plan on @slow, then hand back to the
+       model the task started on. Unconditional prewalk stays off. */ -}}
 {{- $managed := dict
   "extendedContext" true
   "update" (dict "auto" false)
@@ -124,6 +126,11 @@
   "defaultThinkingLevel" $effort
   "steeringTarget" "steer"
   "modelRoles" $roles
+  "prewalk" (dict
+    "auto" "escalate"
+    "from" "@slow"
+    "autoTarget" "@initial"
+  )
   "cycleOrder" (default (list "smol" "default" "slow") (index $cfg "cycle_order"))
   "enabledModels" (default (list) (index $cfg "enabled_models"))
   "symbolPreset" "nerd"
