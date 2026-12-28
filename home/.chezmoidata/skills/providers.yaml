@@ -91,10 +91,17 @@ skills:
         owner: orca
 
       # pstack replaces this set. The sources stay declared so they remain off.
+      # handoff is the one skill still installed, and not on omp.
       - name: "*"
         source: mattpocock/skills/skills/productivity
         when:
           enabled: false
+
+      - name: handoff
+        source: mattpocock/skills/skills/productivity
+        when:
+          disabled:
+            tool: omp
 
       - name: "*"
         source: mattpocock/skills/skills/engineering
