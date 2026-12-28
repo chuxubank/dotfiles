@@ -714,7 +714,7 @@ def check_pinky(home):
         "PilotURLs": {"other": "https://example.invalid"},
     })
     merged = json.loads(render(
-        "home/private_Library/Application Support/Pinky/modify_private_settings.json",
+        "home/private_Library/Application Support/private_Pinky/modify_private_settings.json",
         pinky_llm, home, stdin=prior,
     ))
     assert merged["PilotService"] == "openai-compatible"
@@ -727,7 +727,7 @@ def check_pinky(home):
     assert merged["PilotMaxMinutes"] == 60
     assert merged["PilotMaxCost"] == 10
     assert render(
-        "home/private_Library/Application Support/Pinky/modify_private_settings.json",
+        "home/private_Library/Application Support/private_Pinky/modify_private_settings.json",
         pinky_llm, home,
         tools={"pinky": {"when": {"enabled": False}}},
     ) == ""
@@ -741,7 +741,7 @@ def check_pinky(home):
         "models": ["vendor/model"],
     }
     skipped_out = json.loads(render(
-        "home/private_Library/Application Support/Pinky/modify_private_settings.json",
+        "home/private_Library/Application Support/private_Pinky/modify_private_settings.json",
         skipped, home, stdin=prior,
     ))
     assert skipped_out["PilotModels"]["openai-compatible"] == "old"
