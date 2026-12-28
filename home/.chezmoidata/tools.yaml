@@ -104,6 +104,19 @@ tools:
   android-project:
     when: *non_ci
 
+  # The android-cli cask provides the android binary. packages/android.toml
+  # is the android sdk inventory under ~/Library/Android/sdk; this script is
+  # its own retry unit.
+  android-sdk:
+    when:
+      enabled:
+        os: [darwin]
+      disabled:
+        host_env: [ci]
+
+  android-studio:
+    when: *disabled
+
   # The example checkout, MCP entry, and launchers follow this switch.
   artemis:
     when: *disabled

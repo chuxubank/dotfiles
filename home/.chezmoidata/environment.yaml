@@ -91,7 +91,6 @@ environment:
           home: [Library, Android, sdk]
       path:
         - home: [Library, Android, sdk, platform-tools]
-        - home: [Library, Android, sdk, cmdline-tools, latest, bin]
 
     # The Homebrew cask links the NDK here, not under the SDK tree.
     - tool: android-ndk

@@ -1,0 +1,97 @@
+{{- if and (eq .chezmoi.os "darwin") (includeTemplate "tool/enabled" (merge (dict "tool" "android-sdk" "require" true) .) | fromJson) -}}
+#!/usr/bin/env zsh
+set -o pipefail
+
+echo "󰯁 Setup android sdk"
+
+if [[ -e $HOME/.zshenv ]] && ! source "$HOME/.zshenv"; then
+  print -u2 -- "Could not source $HOME/.zshenv"
+  exit 1
+fi
+
+if [[ -z ${ANDROID_HOME:-} || $ANDROID_HOME == "$HOME" || $ANDROID_HOME == / ]]; then
+  print -u2 -- "Refusing to use unsafe ANDROID_HOME: ${ANDROID_HOME:-<empty>}"
+  exit 1
+fi
+
+# ~/bin/android was an external chezmoi never recorded, so it stays after the
+# entry is dropped and shadows the Homebrew android-cli binary.
+if [[ -f $HOME/bin/android && ! -L $HOME/bin/android ]]; then
+  rm -- "$HOME/bin/android"
+fi
+if ! command -v android >/dev/null; then
+  print -u2 -- "android is not installed"
+  exit 1
+fi
+
+{{ includeTemplate "script/reconcile" }}
+
+install_sdk=(
+{{- template "package/list" (dict "ctx" . "path" (list "android")) }}
+)
+declared_sdk=("${install_sdk[@]}")
+installed_sdk=()
+cleanup_enabled=true
+had_errors=false
+
+mkdir -p -- "$ANDROID_HOME/licenses"
+printf '%s\n' "24333f8a63b6825ea9c5514f83c2829b004d1fee" \
+  > "$ANDROID_HOME/licenses/android-sdk-license"
+
+if (( ${#install_sdk} )); then
+  if ! android sdk install "${install_sdk[@]}" --sdk="$ANDROID_HOME"; then
+    had_errors=true
+  fi
+fi
+
+# compileSdk = 37 looks up platforms/android-37. android sdk installs
+# platforms;android-37.0 as platforms/android-37.0.
+platform_37="$ANDROID_HOME/platforms/android-37"
+platform_37_0="$ANDROID_HOME/platforms/android-37.0"
+if [[ -d $platform_37_0 && ! -e $platform_37 ]]; then
+  if ! ln -s android-37.0 "$platform_37"; then
+    had_errors=true
+  fi
+fi
+
+list_installed_sdk() {
+  local pkg
+  installed_sdk=()
+  if ! command -v android >/dev/null; then
+    print -u2 -- "Could not list installed android sdk packages; skipping undeclared cleanup"
+    cleanup_enabled=false
+    had_errors=true
+    return 1
+  fi
+  # zsh ties path to PATH. Naming the loop variable path clears PATH while
+  # android sdk list is still writing the process substitution.
+  while read -r pkg _; do
+    # android sdk list prints "build-tools/37.0.0"; declarations use ";".
+    pkg=${pkg//\//;}
+    [[ $pkg == *';'* || $pkg == platform-tools || $pkg == emulator ]] || continue
+    installed_sdk+=("$pkg")
+  done < <(android sdk list --sdk="$ANDROID_HOME")
+  if (( ${#installed_sdk} == 0 )); then
+    print -u2 -- "Could not list installed android sdk packages; skipping undeclared cleanup"
+    cleanup_enabled=false
+    had_errors=true
+    return 1
+  fi
+}
+
+sdk_uninstall() {
+  android sdk remove "$1" --sdk="$ANDROID_HOME"
+}
+
+list_installed_sdk || true
+remove_undeclared cleanup_enabled installed_sdk declared_sdk \
+  'android sdk package' sdk_uninstall
+
+if [[ -L $platform_37 && ! -d $platform_37 ]]; then
+  rm -- "$platform_37" || had_errors=true
+fi
+
+if $had_errors; then
+  exit 1
+fi
+{{- end -}}

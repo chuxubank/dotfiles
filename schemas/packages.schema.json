@@ -19,6 +19,7 @@
         "rust": { "$ref": "#/$defs/group" },
         "scoop": { "$ref": "#/$defs/group" },
         "winget": { "$ref": "#/$defs/group" },
+        "android": { "$ref": "#/$defs/list" },
         "sdkman": { "$ref": "#/$defs/list" },
         "go": { "$ref": "#/$defs/list" }
       }

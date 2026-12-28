@@ -1,0 +1,12 @@
+# android sdk package ids installed into ~/Library/Android/sdk.
+# platform-tools is the SDK copy; the Homebrew cask remains for Side Screen.
+# nowinandroid pins compileSdk = 37 (AGP 9.3.2). The repository id is
+# platforms;android-37.0, which android sdk extracts to platforms/android-37.0.
+# The setup script links platforms/android-37 at that directory so the
+# integer compileSdk hash resolves. No emulator or system image.
+[packages]
+android = [
+  "build-tools;37.0.0",
+  "platform-tools",
+  "platforms;android-37.0",
+]

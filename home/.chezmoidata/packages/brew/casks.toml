@@ -4,7 +4,8 @@ casks = [
   "android-ndk",
   # Side Screen looks here before the Android SDK copy.
   "android-platform-tools",
-  "android-studio",
+  { name = "android-cli", owner = "android-sdk" },
+  { name = "android-studio", owner = "android-studio" },
   "anki",
   { name = "antigravity-cli", owner = "agy" },
   "appcleaner",

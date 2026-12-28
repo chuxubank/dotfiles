@@ -75,6 +75,12 @@ fi
 if ! command -v brew >/dev/null 2>&1; then
 	echo "Homebrew is required for package installation" >&2
 	had_errors=true
+# android-cli conflicts with android-commandlinetools. Cleanup runs after
+# install, so the old cask has to go first or the new one never installs.
+elif brew list --cask android-commandlinetools >/dev/null 2>&1 &&
+	! brew uninstall --cask android-commandlinetools; then
+	echo "Could not uninstall android-commandlinetools" >&2
+	had_errors=true
 # Dropped casks are zapped only while purge_disabled_tools is on.
 # Casks that stay in the Brewfile are not zapped.
 elif ! brew bundle --quiet --force-cleanup --no-upgrade{{ if includeTemplate "policy/enabled" (merge (dict "policy" "purge_disabled_tools") .) | fromJson }} --zap{{ end }} --file=- <<'EOF'
