@@ -31,16 +31,17 @@ install_sdk=(
 )
 declared_sdk=("${install_sdk[@]}")
 installed_sdk=()
-cleanup_enabled=true
+cleanup_enabled={{ includeTemplate "policy/enabled" (merge (dict "policy" "prune_android_sdk") .) | fromJson }}
 had_errors=false
 
-mkdir -p -- "$ANDROID_HOME/licenses"
+mkdir -p -- "$ANDROID_HOME/licenses" || exit 1
 printf '%s\n' "24333f8a63b6825ea9c5514f83c2829b004d1fee" \
-  > "$ANDROID_HOME/licenses/android-sdk-license"
+  > "$ANDROID_HOME/licenses/android-sdk-license" || exit 1
 
 if (( ${#install_sdk} )); then
   if ! android sdk install "${install_sdk[@]}" --sdk="$ANDROID_HOME"; then
-    had_errors=true
+    print -u2 -- "Could not install declared android sdk packages; skipping undeclared cleanup"
+    exit 1
   fi
 fi
 
@@ -55,37 +56,49 @@ if [[ -d $platform_37_0 && ! -e $platform_37 ]]; then
 fi
 
 list_installed_sdk() {
-  local pkg
+  local listing pkg version
+  local in_installed=false
   installed_sdk=()
-  if ! command -v android >/dev/null; then
-    print -u2 -- "Could not list installed android sdk packages; skipping undeclared cleanup"
-    cleanup_enabled=false
-    had_errors=true
+  # A failed listing can still print valid-looking rows before exiting.
+  if ! listing=$(android sdk list --sdk="$ANDROID_HOME"); then
     return 1
   fi
-  # zsh ties path to PATH. Naming the loop variable path clears PATH while
-  # android sdk list is still writing the process substitution.
-  while read -r pkg _; do
+  # Only the installed section is eligible for removal.
+  while read -r pkg version _; do
+    if [[ $pkg == Installed && $version == packages: ]]; then
+      in_installed=true
+      continue
+    elif [[ $pkg == Available && $version == packages: ]]; then
+      break
+    fi
+    $in_installed || continue
     # android sdk list prints "build-tools/37.0.0"; declarations use ";".
     pkg=${pkg//\//;}
+    [[ $version == [0-9]* ]] || continue
     [[ $pkg == *';'* || $pkg == platform-tools || $pkg == emulator ]] || continue
     installed_sdk+=("$pkg")
-  done < <(android sdk list --sdk="$ANDROID_HOME")
-  if (( ${#installed_sdk} == 0 )); then
-    print -u2 -- "Could not list installed android sdk packages; skipping undeclared cleanup"
-    cleanup_enabled=false
-    had_errors=true
-    return 1
-  fi
+  done <<< "$listing"
+  $in_installed || return 1
+  # A successful install must be reflected in the inventory before pruning.
+  for pkg in "${declared_sdk[@]}"; do
+    (( ${installed_sdk[(Ie)$pkg]} )) || return 1
+  done
+  return 0
 }
 
 sdk_uninstall() {
   android sdk remove "$1" --sdk="$ANDROID_HOME"
 }
 
-list_installed_sdk || true
-remove_undeclared cleanup_enabled installed_sdk declared_sdk \
-  'android sdk package' sdk_uninstall
+if $cleanup_enabled && ! $had_errors; then
+  if ! list_installed_sdk; then
+    print -u2 -- "Could not verify installed android sdk packages; skipping undeclared cleanup"
+    had_errors=true
+  else
+    remove_undeclared cleanup_enabled installed_sdk declared_sdk \
+      'android sdk package' sdk_uninstall
+  fi
+fi
 
 if [[ -L $platform_37 && ! -d $platform_37 ]]; then
   rm -- "$platform_37" || had_errors=true

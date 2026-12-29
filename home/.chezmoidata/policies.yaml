@@ -11,6 +11,10 @@ policies:
   # `uninstall --full --yes` permanently removes owned files.
   purge_disabled_tools: true
 
+  # Android SDK is shared with projects outside this repository.
+  # Enable only on a host whose SDK is fully managed by these declarations.
+  prune_android_sdk: false
+
   # Zap Microsoft Edge / AutoUpdate leftovers. Off on aa (Brewfile installs
   # those casks) and ci. Not implied by host_env alone: set false to skip.
   uninstall_microsoft_edge:
