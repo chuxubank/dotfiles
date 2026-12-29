@@ -138,6 +138,49 @@ try:
         home.mkdir()
         xdg_data = sandbox / "xdg-data"
         xdg_state = sandbox / "xdg-state"
+        bins = sandbox / "bin"
+        bins.mkdir()
+        fake_app = sandbox / "Vicinae.app"
+        fake_app.mkdir()
+        proc_log = sandbox / "proc.log"
+        running_flag = sandbox / "vicinae.running"
+
+        def write_stub(name: str, body: str) -> None:
+            path = bins / name
+            path.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+            path.chmod(0o755)
+
+        write_stub(
+            "pgrep",
+            'printf "pgrep %s\\n" "$*" >> "$MOCK_PROC_LOG"\n'
+            'case "$*" in\n'
+            '  "-qx Vicinae") [ -f "$MOCK_RUNNING_FLAG" ] && exit 0 || exit 1 ;;\n'
+            '  "-qx WindowServer") exit "${MOCK_WINDOWSERVER:-0}" ;;\n'
+            '  *) exit 99 ;;\n'
+            "esac\n",
+        )
+        write_stub(
+            "pkill",
+            'printf "pkill %s\\n" "$*" >> "$MOCK_PROC_LOG"\n'
+            'rm -f "$MOCK_RUNNING_FLAG"\n'
+            "exit 0\n",
+        )
+        write_stub(
+            "launchctl",
+            'printf "launchctl %s\\n" "$*" >> "$MOCK_PROC_LOG"\n'
+            'exit "${MOCK_GUI_DOMAIN:-0}"\n',
+        )
+        write_stub(
+            "open",
+            'printf "open %s\\n" "$*" >> "$MOCK_PROC_LOG"\n'
+            'exit "${MOCK_OPEN_STATUS:-0}"\n',
+        )
+        write_stub(
+            "systemctl",
+            'printf "systemctl %s\\n" "$*" >> "$MOCK_PROC_LOG"\n'
+            'if [ "$2" = "is-active" ]; then [ -f "$MOCK_RUNNING_FLAG" ] && exit 0 || exit 3; fi\n'
+            'exit "${MOCK_SYSTEMCTL_STATUS:-0}"\n',
+        )
 
         ext_dir = (
             home / ".local/share/vicinae/extensions"
@@ -149,16 +192,24 @@ try:
         unmanaged.mkdir(parents=True)
         (unmanaged / "package.json").write_text('{"name":"local-user-ext"}', encoding="utf-8")
 
-        def run_sync(exts, *, extra_env=None, expected=0):
+        def run_sync(exts, *, extra_env=None, expected=0, running=False):
             script_file = sandbox / "sync.py"
             script_file.write_text(script_with_extensions(exts), encoding="utf-8")
+            proc_log.write_text("", encoding="utf-8")
+            if running:
+                running_flag.write_text("1", encoding="utf-8")
+            elif running_flag.exists():
+                running_flag.unlink()
             env = {
                 "HOME": str(home),
-                "PATH": os.environ.get("PATH", ""),
+                "PATH": f"{bins}{os.pathsep}/usr/bin{os.pathsep}/bin",
                 "XDG_DATA_HOME": str(xdg_data),
                 "XDG_STATE_HOME": str(xdg_state),
                 "VICINAE_API_BASE": f"{base}/v1",
                 "RAYCAST_API_BASE": f"{base}/raycast/v1",
+                "VICINAE_APP": str(fake_app),
+                "MOCK_PROC_LOG": str(proc_log),
+                "MOCK_RUNNING_FLAG": str(running_flag),
             }
             if extra_env:
                 env.update(extra_env)
@@ -171,7 +222,7 @@ try:
                 check=False,
             )
             assert res.returncode == expected, (res.returncode, res.stdout, res.stderr)
-            return res
+            return res, proc_log.read_text(encoding="utf-8").splitlines()
 
         # Configure mock releases for both Vicinae native and Raycast stores.
         state.vicinae_meta["/v1/store/tinkerbells/pass"] = {
@@ -204,16 +255,21 @@ try:
         run_sync(declared, extra_env={"CI": "true"})
         assert state.calls == [], state.calls
 
-        # 2. Fresh install of both stores.
-        run_sync(declared)
+        # 2. Fresh install of both stores while Vicinae is running triggers reload.
+        _, proc_calls = run_sync(declared, running=True)
         assert (ext_dir / "store.vicinae.pass/pass.js").read_text() == "console.log('v1');"
         assert (ext_dir / "store.raycast.tool/index.js").read_text() == "console.log('raycast-1001');"
         assert all(ua.startswith("vicinae/") for _, ua in state.calls), state.calls
         assert (unmanaged / "package.json").is_file()
+        if sys.platform == "darwin":
+            assert "pkill -x Vicinae" in proc_calls and f"open -a {fake_app}" in proc_calls, proc_calls
+        elif sys.platform.startswith("linux"):
+            assert "systemctl --user restart vicinae.service" in proc_calls, proc_calls
 
-        # 3. Second run with unchanged version skips zip downloads.
-        run_sync(declared)
+        # 3. Second run with unchanged version skips zip downloads and skips restart.
+        _, proc_calls = run_sync(declared, running=True)
         assert not any("download" in p or p.endswith(".zip") for p, _ in state.calls), state.calls
+        assert proc_calls == [], proc_calls
 
         # 4. Upstream version bump replaces extension in place.
         state.vicinae_meta["/v1/store/tinkerbells/pass"]["checksum"] = "v2-pass"
@@ -250,12 +306,16 @@ try:
         run_sync([declared[0]], expected=1)
         assert (ext_dir / "store.vicinae.pass/pass.js").read_text() == "console.log('v2');"
 
-        # 7. Clean run after fixing upstream prunes removed managed extension, keeps unmanaged.
+        # 7. Clean run after fixing upstream prunes removed managed extension, reloads running Vicinae, keeps unmanaged.
         state.vicinae_meta["/v1/store/tinkerbells/pass"]["checksum"] = "v2-pass"
-        run_sync([declared[0]])
+        _, proc_calls = run_sync([declared[0]], running=True)
         assert (ext_dir / "store.vicinae.pass/pass.js").read_text() == "console.log('v2');"
         assert not (ext_dir / "store.raycast.tool").exists()
         assert (unmanaged / "package.json").is_file()
+        if sys.platform == "darwin":
+            assert "pkill -x Vicinae" in proc_calls and f"open -a {fake_app}" in proc_calls, proc_calls
+        elif sys.platform.startswith("linux"):
+            assert "systemctl --user restart vicinae.service" in proc_calls, proc_calls
 finally:
     server.shutdown()
     server.server_close()

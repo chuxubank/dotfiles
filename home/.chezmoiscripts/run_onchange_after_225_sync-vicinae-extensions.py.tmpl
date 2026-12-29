@@ -26,6 +26,7 @@ import json
 import os
 import shutil
 import stat
+import subprocess
 import sys
 import time
 import urllib.error
@@ -172,6 +173,72 @@ def install_zip(ext_root: Path, ext_id: str, payload: bytes) -> None:
             shutil.rmtree(staging)
 
 
+def find_darwin_app() -> Path | None:
+    override = os.environ.get("VICINAE_APP")
+    if override is not None:
+        path = Path(override)
+        return path if path.is_dir() else None
+    for candidate in (Path("/Applications/Vicinae.app"), Path.home() / "Applications/Vicinae.app"):
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+def restart_vicinae() -> None:
+    # Vicinae's ExtensionRegistry only watches extension dirs that already
+    # existed at startup and does not unload removed extensions on fs delete,
+    # so reload a running instance after any install, update, or removal.
+    if sys.platform == "darwin":
+        if subprocess.run(["pgrep", "-qx", "Vicinae"], check=False).returncode != 0:
+            return
+        app = find_darwin_app()
+        if app is None:
+            return
+        uid = str(os.getuid())
+        if (
+            subprocess.run(["pgrep", "-qx", "WindowServer"], check=False).returncode != 0
+            or subprocess.run(
+                ["launchctl", "print", f"gui/{uid}"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            ).returncode
+            != 0
+        ):
+            print(
+                "  Vicinae extensions updated; restart Vicinae in a desktop session to reload",
+                file=sys.stderr,
+            )
+            return
+        print("  restarting Vicinae to reload extensions")
+        subprocess.run(["pkill", "-x", "Vicinae"], check=False)
+        for _ in range(20):
+            if subprocess.run(["pgrep", "-qx", "Vicinae"], check=False).returncode != 0:
+                break
+            time.sleep(0.25)
+        result = subprocess.run(["open", "-a", str(app)], check=False)
+        if result.returncode != 0:
+            raise RuntimeError(f"could not relaunch Vicinae: {app}")
+    elif sys.platform.startswith("linux"):
+        if not shutil.which("systemctl"):
+            return
+        if (
+            subprocess.run(
+                ["systemctl", "--user", "is-active", "--quiet", "vicinae.service"],
+                check=False,
+            ).returncode
+            != 0
+        ):
+            return
+        print("  restarting vicinae.service to reload extensions")
+        result = subprocess.run(
+            ["systemctl", "--user", "restart", "vicinae.service"],
+            check=False,
+        )
+        if result.returncode != 0:
+            raise RuntimeError("could not restart vicinae.service")
+
+
 def main() -> int:
     if os.environ.get("CI") in ("true", "1") or os.environ.get("GITHUB_ACTIONS") == "true":
         return 0
@@ -182,6 +249,7 @@ def main() -> int:
     next_state = dict(prev_state)
     desired_ids = {ext["id"] for ext in EXTENSIONS}
     had_errors = False
+    changed = False
 
     if not EXTENSIONS and not prev_state:
         return 0
@@ -206,6 +274,7 @@ def main() -> int:
             print(f"  installing {label} -> {ext_id}")
             payload = http_get(download_url)
             install_zip(ext_root, ext_id, payload)
+            changed = True
             next_state[ext_id] = {
                 "store": ext["store"],
                 "author": ext["author"],
@@ -220,6 +289,11 @@ def main() -> int:
         # Preserve progress for successful installs without pruning removed ones.
         if next_state != prev_state:
             save_state(s_path, next_state)
+        if changed:
+            try:
+                restart_vicinae()
+            except Exception as exc:
+                print(f"  failed to reload Vicinae: {exc}", file=sys.stderr)
         return 1
 
     # Fail-closed cleanup: only prune extensions previously installed by chezmoi.
@@ -228,10 +302,18 @@ def main() -> int:
         if old_dir.exists():
             print(f"  removing undeclared {old_id}")
             shutil.rmtree(old_dir)
+            changed = True
         next_state.pop(old_id, None)
 
     if next_state != prev_state or (desired_ids and not s_path.is_file()):
         save_state(s_path, next_state)
+
+    if changed:
+        try:
+            restart_vicinae()
+        except Exception as exc:
+            print(f"  failed to reload Vicinae: {exc}", file=sys.stderr)
+            return 1
 
     return 0
 
