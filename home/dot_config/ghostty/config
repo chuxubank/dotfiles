@@ -1,6 +1,7 @@
 macos-option-as-alt = true
 mouse-hide-while-typing = true
 shell-integration-features = ssh-terminfo,ssh-env
+env = LC_NERD_FONT=1
 font-size = 14
 theme = light:Gruvbox Light,dark:Gruvbox Dark
 window-decoration = none

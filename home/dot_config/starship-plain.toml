@@ -1,0 +1,137 @@
+"$schema" = 'https://starship.rs/config-schema.json'
+
+# Fallback prompt for terminals without Nerd Font or TrueColor support.
+# Uses ASCII symbols and standard ANSI colors only.
+format = """
+$username\
+$hostname\
+${env_var.MSYS2}\
+$directory\
+$git_branch\
+$git_status\
+$c\
+$rust\
+$golang\
+$nodejs\
+$php\
+$java\
+$kotlin\
+$haskell\
+$python\
+$docker_context\
+$cmd_duration\
+$time\
+$line_break$character"""
+
+continuation_prompt = "[.](bright-black) "
+
+[username]
+show_always = true
+style_user = "bold yellow"
+style_root = "bold red"
+format = "[$user]($style)"
+
+[hostname]
+ssh_only = true
+style = "bold yellow"
+format = "[@$hostname]($style)"
+trim_at = "."
+
+[env_var.MSYS2]
+variable = "MSYSTEM"
+style = "bold yellow"
+format = " [\\[$env_value\\]]($style)"
+
+[directory]
+style = "bold cyan"
+format = " [$path]($style)[$read_only]($read_only_style) "
+truncation_length = 3
+truncation_symbol = ".../"
+read_only = " [ro]"
+
+[git_branch]
+symbol = "git:"
+style = "bold green"
+format = "on [$symbol$branch]($style) "
+
+[git_status]
+style = "bold red"
+format = '([\[$all_status$ahead_behind\]]($style) )'
+ahead = ">"
+behind = "<"
+diverged = "<>"
+renamed = "r"
+deleted = "x"
+
+[c]
+symbol = "C "
+style = "bold blue"
+format = "[$symbol($version )]($style)"
+
+[rust]
+symbol = "rs "
+style = "bold blue"
+format = "[$symbol($version )]($style)"
+
+[golang]
+symbol = "go "
+style = "bold blue"
+format = "[$symbol($version )]($style)"
+
+[nodejs]
+symbol = "node "
+style = "bold blue"
+format = "[$symbol($version )]($style)"
+
+[php]
+symbol = "php "
+style = "bold blue"
+format = "[$symbol($version )]($style)"
+
+[java]
+symbol = "java "
+style = "bold blue"
+format = "[$symbol($version )]($style)"
+
+[kotlin]
+symbol = "kt "
+style = "bold blue"
+format = "[$symbol($version )]($style)"
+
+[haskell]
+symbol = "hs "
+style = "bold blue"
+format = "[$symbol($version )]($style)"
+
+[python]
+symbol = "py "
+style = "bold blue"
+format = '[$symbol($version )(\($virtualenv\) )]($style)'
+
+[docker_context]
+symbol = "docker "
+style = "blue"
+format = "[$symbol($context )]($style)"
+
+[cmd_duration]
+show_milliseconds = true
+style = "yellow"
+format = "[took $duration]($style) "
+
+[time]
+disabled = false
+time_format = "%R"
+style = "bright-black"
+format = "[$time]($style)"
+
+[line_break]
+disabled = false
+
+[character]
+disabled = false
+success_symbol = "[>](bold green)"
+error_symbol = "[>](bold red)"
+vimcmd_symbol = "[<](bold green)"
+vimcmd_replace_one_symbol = "[<](bold purple)"
+vimcmd_replace_symbol = "[<](bold purple)"
+vimcmd_visual_symbol = "[<](bold yellow)"

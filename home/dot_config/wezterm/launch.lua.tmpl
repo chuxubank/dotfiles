@@ -9,9 +9,12 @@ local set_environment_variables = {
   -- Prepend the static PATH from environment/static-paths. See:
   -- https://wezterm.org/faq.html#im-on-macos-and-wezterm-cannot-find-things-in-my-path
   PATH = {{ printf "%q" (printf "%s:" (join ":" $staticPaths)) }} .. os.getenv("PATH"),
+  LC_NERD_FONT = "1",
 }
 {{- else }}
-local set_environment_variables = {}
+local set_environment_variables = {
+  LC_NERD_FONT = "1",
+}
 {{- end }}
 
 wezterm.on("gui-startup", function(cmd)
@@ -64,6 +67,7 @@ if wezterm.target_triple == "x86_64-pc-windows-msvc" then
     MSYSTEM = "UCRT64",
     MSYS2_PATH_TYPE = "inherit",
     CHERE_INVOKING = "1",
+    LC_NERD_FONT = "1",
     TERM_PROGRAM = "WezTerm",
     -- This changes the default prompt for cmd.exe to report the
     -- current directory using OSC 7, show the current time and

@@ -1,7 +1,9 @@
 # chezmoi:template:line-endings=native
 
 {{- $zshrcHost := includeTemplate "when/inputs" . | fromJson -}}
-{{- includeTemplate "shell/zshrc-hooks" (merge (dict "at" "before-omz") $zshrcHost) -}}
+# Keep dumb terminals (e.g. Emacs TRAMP / M-x shell) free of ZLE, OMZ, and Starship noise.
+[[ "$TERM" == dumb ]] && { unsetopt zle; PS1='$ '; return; }
+{{- includeTemplate "shell/zshrc-hooks" (merge (dict "at" "before-omz") $zshrcHost) }}
 export ZSH="$HOME/.oh-my-zsh"
 # Login shells add completion directories in .zprofile. Sharing the dump
 # across different fpaths or zsh versions forces compinit to rebuild it.
@@ -48,9 +50,30 @@ plugins=(
     z
 )
 
+# Use the Nerd Font Starship config when the outer terminal advertises Nerd Font
+# support (via LC_NERD_FONT=1 or known terminal env vars); otherwise switch to
+# the ASCII-only starship-plain.toml so terminals like Apple Terminal and Emacs
+# vterm avoid missing-glyph boxes. Fall back to OMZ only when starship cannot run.
+_use_starship=0
+if command -v starship >/dev/null; then
+    _starship_plain_config="$HOME/.config/starship-plain.toml"
+    if [[ "${INSIDE_EMACS:-}" != vterm ]] && [[ "${LC_NERD_FONT:-}" == 1 \
+       || "$TERM_PROGRAM" =~ ^(WezTerm|ghostty|termio)$ \
+       || "$TERM" == xterm-ghostty \
+       || -n "${WT_SESSION:-}${WEZTERM_PANE:-}" ]]; then
+        [[ "${STARSHIP_CONFIG:-}" == "$_starship_plain_config" ]] && unset STARSHIP_CONFIG
+        _use_starship=1
+    elif [[ -f "$_starship_plain_config" ]]; then
+        : "${STARSHIP_CONFIG:=$_starship_plain_config}"
+        export STARSHIP_CONFIG
+        _use_starship=1
+    fi
+    unset _starship_plain_config
+fi
+
 # Starship replaces the prompt after Oh My Zsh loads, so skip the fallback
 # theme and prompt plugins it would override.
-if command -v starship >/dev/null; then
+if (( _use_starship )); then
     ZSH_THEME=""
 else
 {{ if eq .chezmoi.os "android" -}}
@@ -77,9 +100,10 @@ plugins+=(jira aws)
 zstyle ':omz:plugins:gpg-agent' ssh-support yes
 {{ end -}}
 source_if $ZSH/oh-my-zsh.sh
-if command -v starship >/dev/null && (( ! $+functions[prompt_starship_precmd] )); then
+if (( _use_starship )) && (( ! $+functions[prompt_starship_precmd] )); then
   eval "$(starship init zsh)"
 fi
+unset _use_starship
 
 zstyle ':omz:plugins:alias-finder' autoload yes
 
