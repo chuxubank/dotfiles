@@ -11,6 +11,7 @@ Documents/WindowsPowerShell
 {{- else }}
 .config/powershell
 .config/zellij
+.local/share/scripts
 {{- end }}
 
 {{- if ne .chezmoi.os "darwin" }}
@@ -20,7 +21,13 @@ Documents/WindowsPowerShell
 Library
 .config/immersive-translate
 .local/state/terminal-browser
-.config/raycast
+.local/share/scripts/clip-file
+.local/share/scripts/clip-image
+.local/share/scripts/install-anki-add-on
+.local/share/scripts/phoneshot
+.local/share/scripts/reset-launchpad
+.local/share/scripts/screen-record
+.local/share/scripts/send-imessage
 .codex/marketplaces/xcode
 .claude/marketplaces/xcode
 {{- end }}

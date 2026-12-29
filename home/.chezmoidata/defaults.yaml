@@ -52,33 +52,6 @@ defaults:
       RAM_widget: bar_chart
       SSD_bar_chart_label: true
 
-  raycast:
-    domain: com.raycast.macos
-    keys:
-      raycastGlobalHotkey: Command-49
-      raycastPreferredWindowMode: default
-      raycastShouldFollowSystemAppearance: true
-      raycastWindowEscapeKeyBehavior: 0
-      raycastWindowPresentationMode: 0
-      popToRootTimeout: 90
-      useHyperKeyIcon: false
-      showFavoritesInCompactMode: true
-      keepWindowVisibleOnResignKey: false
-      raycastAlternativeEscape: false
-      mainWindow_isMonitoringGlobalHotkeys: true
-      navigationCommandStyleIdentifierKey: macos
-      enforcedInputSourceIDOnOpen: com.apple.keylayout.ABC
-      quicklinks_enableQuickSearch: true
-      quicklinks_enableAutoFillLink: false
-      mainWindowCaptureCopyToClipboard: true
-      mainWindowCaptureOpenQuickAccessOverlay: false
-      mainWindowCaptureShowInFinder: false
-      faviconProvider: legacy
-      showGettingStartedLink: false
-      commandsPreferencesExpandedItemIds:
-        - builtin_package_windowManagement
-        - builtin_package_scriptCommands
-
   talkify:
     domain: com.tgomareli.Talkify
     owner: talkify

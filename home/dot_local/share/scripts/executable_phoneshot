@@ -1,5 +1,4 @@
 #!/bin/zsh
-{{- $deviceTypes := list "simulator" "usb" "wifi" }}
 
 # Required parameters:
 # @raycast.schemaVersion 1
@@ -9,12 +8,7 @@
 # Optional parameters:
 # @raycast.icon 📱
 # @raycast.packageName Mobile Development
-{{ includeTemplate "raycast/mobile-device-argument" (dict
-      "argument" 1
-      "platforms" (list "android" "ios")
-      "types" $deviceTypes
-      "chezmoi" .chezmoi
-    ) -}}
+# @raycast.argument1 { "type": "text", "placeholder": "Device (optional, blank to pick)", "optional": true }
 # @raycast.argument2 { "type": "text", "placeholder": "Filename (optional)", "optional": true }
 
 # Documentation:
@@ -27,7 +21,7 @@ copy_to_clipboard="${PHONESHOT_COPY:-true}"
 selection="${1:-}"
 filename="${2:-phoneshot}"
 out_file="${save_dir}/${filename}.png"
-device_types={{ join "," $deviceTypes | quote }}
+device_types="simulator,usb,wifi"
 
 if ! command -v mobile-device-list >/dev/null 2>&1; then
     echo "❌ mobile-device-list is not installed. Run chezmoi apply."
@@ -41,21 +35,46 @@ if [[ -z "$selection" ]]; then
     if [[ ${#entries[@]} -eq 0 ]]; then
         echo "❌ No available Android or iOS device found."
         exit 1
-    elif [[ ${#entries[@]} -eq 1 ]]; then
-        entry="${entries[1]}"
-    elif [[ -t 0 ]]; then
-        echo "Available devices:"
-        select entry in "${entries[@]}"; do
-            [[ -n "$entry" ]] && break
-            echo "Invalid selection, try again."
-        done
-    else
-        entry="${entries[1]}"
     fi
 
-    selection="${entry%%$'\t'*}"
-    remainder="${entry#*$'\t'}"
-    selection+=":${remainder%%$'\t'*}"
+    values=()
+    menu_lines=()
+    for entry in "${entries[@]}"; do
+        entry_kind="${entry%%$'\t'*}"
+        remainder="${entry#*$'\t'}"
+        entry_id="${remainder%%$'\t'*}"
+        entry_title="${remainder#*$'\t'}"
+        case "$entry_kind" in
+            android) platform="Android" ;;
+            simulator|device-usb|device-network) platform="iOS" ;;
+            *) platform="$entry_kind" ;;
+        esac
+        values+=("${entry_kind}:${entry_id}")
+        menu_lines+=("${platform}: ${entry_title}"$'\t'"${entry_kind}:${entry_id}")
+    done
+
+    if [[ ${#values[@]} -eq 1 ]]; then
+        selection="${values[1]}"
+    else
+        pick_mode="--gui"
+        if [[ -t 0 ]]; then
+            pick_mode="--tty"
+        fi
+        if command -v menu-pick >/dev/null 2>&1; then
+            picked=$(printf '%s\n' "${menu_lines[@]}" | menu-pick "$pick_mode" --title "Phoneshot" --placeholder "Select device")
+            pick_status=$?
+            if [[ $pick_status -eq 0 && -n "$picked" ]]; then
+                selection="$picked"
+            elif [[ $pick_status -eq 130 ]]; then
+                echo "Cancelled"
+                exit 1
+            else
+                selection="${values[1]}"
+            fi
+        else
+            selection="${values[1]}"
+        fi
+    fi
 fi
 
 kind="${selection%%:*}"

@@ -42,12 +42,14 @@ assert classify(
         "home/dot_oh-my-zsh/custom/completions/_chezmoi-script",
     ]
 ) == ["linux", "windows"]
-assert classify(["home/dot_config/raycast/scripts/executable_phoneshot.tmpl"]) == ["macos"]
+assert classify(["home/dot_config/emacs-plus/build.yml"]) == ["macos"]
 assert classify(["home/.chezmoidata/packages/brew/casks.toml"]) == ["macos"]
 assert classify(["home/executable_dot_sleep.tmpl"]) == ["macos"]
 assert classify(["home/AppData/Local/clink/init.lua"]) == ["windows"]
 assert classify(["home/Documents/PowerShell/Microsoft.PowerShell_profile.ps1.tmpl"]) == ["windows"]
-assert classify(["home/dot_config/raycast/x", "home/AppData/y"]) == ["macos", "windows"]
+assert classify(["home/dot_config/infat/config.toml", "home/AppData/y"]) == ["macos", "windows"]
+assert classify(["home/dot_config/vicinae/modify_settings.json"]) == ["linux", "macos"]
+assert classify(["home/dot_local/share/scripts/executable_phoneshot"]) == ["linux", "macos"]
 
 for shared in (
     ".github/workflows/ci.yaml",

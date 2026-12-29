@@ -8,7 +8,7 @@
 # Optional parameters:
 # @raycast.icon 📄
 # @raycast.argument1 { "type": "text", "placeholder": "Input PDF path" }
-# @raycast.argument2 { "type": "dropdown", "placeholder": "Quality", "data": [ { "title": "Screen (Lowest quality)", "value": "screen" }, { "title": "Ebook (Good for reading)", "value": "ebook" }, { "title": "Printer (High quality)", "value": "printer" }, { "title": "Prepress (Very high quality)", "value": "prepress" }, { "title": "Default (Ghostscript default)", "value": "default" } ], "optional": true }
+# @raycast.argument2 { "type": "text", "placeholder": "Quality (optional, blank to pick)", "optional": true }
 # @raycast.argument3 { "type": "text", "placeholder": "Output PDF path", "optional": true }
 
 # Documentation:
@@ -17,12 +17,35 @@
 # @raycast.description Compress a PDF using Ghostscript with selectable quality level
 
 input="$1"
-quality="${2:-ebook}"
+quality="${2:-}"
 output="${3:-${input%.*}-compressed.pdf}"
 
 if [ ! -f "$input" ]; then
   echo "❌ File not found: $input"
   exit 1
+fi
+
+if [[ -z "$quality" ]]; then
+  if [[ ! -t 0 ]] && command -v menu-pick >/dev/null 2>&1; then
+    picked=$(printf '%s\n' \
+      $'Ebook (Good for reading)\tebook' \
+      $'Screen (Lowest quality)\tscreen' \
+      $'Printer (High quality)\tprinter' \
+      $'Prepress (Very high quality)\tprepress' \
+      $'Default (Ghostscript default)\tdefault' \
+      | menu-pick --gui --title "Compress PDF" --placeholder "Select quality")
+    pick_status=$?
+    if [[ $pick_status -eq 0 && -n "$picked" ]]; then
+      quality="$picked"
+    elif [[ $pick_status -eq 130 ]]; then
+      echo "Cancelled"
+      exit 1
+    else
+      quality="ebook"
+    fi
+  else
+    quality="ebook"
+  fi
 fi
 
 case "$quality" in

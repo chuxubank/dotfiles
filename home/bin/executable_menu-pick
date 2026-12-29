@@ -1,0 +1,130 @@
+#!/bin/zsh
+# Pick one item from newline-delimited `label<TAB>value` stdin entries.
+# Exit codes:
+#   0   - selection printed to stdout (value only)
+#   130 - cancelled by user (Esc, window close, or EOF)
+#   2   - picker backend unavailable or invalid output
+
+mode=""
+title=""
+placeholder=""
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --gui)
+            mode="gui"
+            shift
+            ;;
+        --tty)
+            mode="tty"
+            shift
+            ;;
+        --title)
+            if [[ $# -lt 2 ]]; then
+                print -u2 -- "Usage: menu-pick [--gui|--tty] [--title TEXT] [--placeholder TEXT]"
+                exit 64
+            fi
+            title="$2"
+            shift 2
+            ;;
+        --placeholder)
+            if [[ $# -lt 2 ]]; then
+                print -u2 -- "Usage: menu-pick [--gui|--tty] [--title TEXT] [--placeholder TEXT]"
+                exit 64
+            fi
+            placeholder="$2"
+            shift 2
+            ;;
+        *)
+            print -u2 -- "Unknown argument: $1"
+            print -u2 -- "Usage: menu-pick [--gui|--tty] [--title TEXT] [--placeholder TEXT]"
+            exit 64
+            ;;
+    esac
+done
+
+if [[ -z "$mode" ]]; then
+    if [[ -t 0 ]]; then
+        mode="tty"
+    else
+        mode="gui"
+    fi
+fi
+
+labels=()
+values=()
+while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ -z "$line" ]] && continue
+    if [[ "$line" == *$'\t'* ]]; then
+        labels+=("${line%%$'\t'*}")
+        values+=("${line#*$'\t'}")
+    else
+        labels+=("$line")
+        values+=("$line")
+    fi
+done
+
+if (( ${#values[@]} == 0 )); then
+    exit 2
+fi
+
+if [[ "$mode" == "gui" ]]; then
+    if ! command -v vicinae >/dev/null 2>&1; then
+        exit 2
+    fi
+
+    err_file=$(mktemp "${TMPDIR:-/tmp}/menu-pick.XXXXXX") || exit 2
+    trap 'rm -f "$err_file"' EXIT
+
+    cmd=(dmenu --no-quick-look --format index)
+    if [[ -n "$title" ]]; then
+        cmd+=(--navigation-title "$title")
+    fi
+    if [[ -n "$placeholder" ]]; then
+        cmd+=(--placeholder "$placeholder")
+    fi
+
+    idx=$(printf '%s\n' "${labels[@]}" | vicinae "${cmd[@]}" 2>"$err_file")
+    rc=$?
+
+    if (( rc == 0 )); then
+        idx="${idx%$'\r'}"
+        if [[ "$idx" == <-> ]] && (( idx >= 0 && idx < ${#values[@]} )); then
+            printf '%s\n' "${values[$((idx + 1))]}"
+            exit 0
+        fi
+        exit 2
+    fi
+
+    # Vicinae writes nothing to stderr when the user cancels (Esc or close).
+    if [[ ! -s "$err_file" ]]; then
+        exit 130
+    fi
+    exit 2
+fi
+
+tty_dev="${MENU_PICK_TTY:-/dev/tty}"
+if [[ ! -r "$tty_dev" ]]; then
+    exit 2
+fi
+
+if [[ -n "$title" ]]; then
+    print -u2 -- "$title"
+fi
+for (( i = 1; i <= ${#labels[@]}; i++ )); do
+    print -u2 -- "  ${i}) ${labels[$i]}"
+done
+
+exec {tty_fd}<"$tty_dev"
+while true; do
+    if ! IFS= read -r -u "$tty_fd" choice; then
+        exec {tty_fd}<&-
+        exit 130
+    fi
+    if [[ "$choice" == <-> ]] && (( choice >= 1 && choice <= ${#values[@]} )); then
+        exec {tty_fd}<&-
+        printf '%s\n' "${values[$choice]}"
+        exit 0
+    fi
+    print -u2 -- "Invalid selection, try again."
+done

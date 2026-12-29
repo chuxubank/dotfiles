@@ -824,6 +824,25 @@ tools:
     purge:
       - ".config/tokens/**"
 
+  # Application launcher and command palette (replaces Raycast).
+  # Official homebrew/cask `vicinae` on Apple Silicon macOS 14.4+; AUR
+  # `vicinae-bin` on Arch Linux. macOS Library cache/storage paths stay in
+  # the cask's zap stanza; XDG trees stay here so non-macOS hosts purge them.
+  vicinae:
+    when:
+      enabled:
+        os: [darwin, linux]
+        device_type: [desktop, laptop]
+      disabled:
+        host_env: [ci]
+    remove:
+      - ".config/vicinae/settings.json"
+    purge:
+      - ".cache/vicinae/**"
+      - ".config/vicinae/**"
+      - ".local/share/vicinae/**"
+      - ".local/state/vicinae/**"
+
   warp:
     when:
       enabled:

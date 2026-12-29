@@ -66,10 +66,9 @@ environment:
       path:
         - home: [.rime, bin]
 
-    - tool: raycast
+    - tool: scripts
       path:
-        - homePath: [tool, raycast]
-          suffix: [scripts]
+        - homePath: [tool, scripts]
 
     # install-cli links ~/.cap/bin/cap and appends to ~/.zshrc. This variable
     # stops that edit. The shim is a managed symlink; this entry is the PATH.

@@ -31,7 +31,7 @@ example = "Developer/Example"
 bun = ".bun"
 emacs-site-lisp = ".local/share/emacs/site-lisp"
 plum = ".config/plum"
-raycast = ".config/raycast"
+scripts = ".local/share/scripts"
 sdkman = ".sdkman"
 
 [path.data]

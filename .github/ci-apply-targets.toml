@@ -53,6 +53,11 @@ skip = [
 default_home = ["linux", "windows"]
 
 [rules.targets]
+linux = [
+  "home/dot_config/vicinae/**",
+  "home/dot_local/share/scripts/**",
+]
+
 macos = [
   "home/Applications/**",
   "home/private_Library/**",
@@ -61,7 +66,8 @@ macos = [
   "home/executable_dot_wakeup.tmpl",
   "home/dot_config/homebrew/**",
   "home/dot_config/infat/**",
-  "home/dot_config/raycast/**",
+  "home/dot_config/vicinae/**",
+  "home/dot_local/share/scripts/**",
   "home/dot_config/immersive-translate/**",
   "home/dot_config/private_karabiner/**",
   "home/dot_config/emacs-plus/**",
@@ -71,7 +77,6 @@ macos = [
   "home/.chezmoidata/defaults.yaml",
   "home/.chezmoitemplates/brew/**",
   "home/.chezmoitemplates/Brewfile",
-  "home/.chezmoitemplates/raycast/**",
   "home/.chezmoitemplates/xcode/**",
   "home/.chezmoitemplates/service/brew",
   "home/.chezmoitemplates/service/register-darwin",

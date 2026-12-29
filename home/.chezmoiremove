@@ -3,4 +3,15 @@ bin/node
 .codex/model-catalogs/openai.json
 .config/opencode/tui.json
 .omp/agent/extensions/emacs-eof.ts
+.config/raycast/scripts/adb-wifi
+.config/raycast/scripts/clip-file
+.config/raycast/scripts/clip-image
+.config/raycast/scripts/compress-pdf
+.config/raycast/scripts/emacs-client
+.config/raycast/scripts/emacs-everywhere
+.config/raycast/scripts/install-anki-add-on
+.config/raycast/scripts/phoneshot
+.config/raycast/scripts/reset-launchpad
+.config/raycast/scripts/screen-record
+.config/raycast/scripts/send-imessage
 {{- includeTemplate "tool/disabled-remove" . }}

@@ -15,7 +15,11 @@
 # @raycast.authorURL https://github.com/chuxubank
 
 if emacsclient --eval '(> (length (frame-list)) 1)' 2>/dev/null | grep -q t; then
-    osascript -e 'tell application "Emacs" to activate'
+    if command -v osascript >/dev/null 2>&1; then
+        osascript -e 'tell application "Emacs" to activate'
+    else
+        emacsclient --eval '(select-frame-set-input-focus (selected-frame))' >/dev/null 2>&1 || true
+    fi
     echo "Bringing Emacs to the front..."
 else
     emacsclient -cn -a=""

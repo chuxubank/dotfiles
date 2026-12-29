@@ -13,5 +13,6 @@ extra = [
 ]
 aur = [
   { name = "stably-orca-bin", owner = "orca" },
+  { name = "vicinae-bin", owner = "vicinae" },
   "zsh-antidote",
 ]
