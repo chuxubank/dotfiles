@@ -58,7 +58,19 @@ exit 0
 
     # The shared open-world cleanup function is used by apt, pacman, Termux,
     # and Windows managers. Verify both state and removal callbacks.
-    install = render(root, (scripts / "run_onchange_before_000_install-packages.sh.tmpl").read_text(), prefix=prefix)
+    # Provide a stub apt-get so the linux branch renders on macOS and non-apt hosts.
+    render_bins = sandbox / "render-bin"
+    render_bins.mkdir()
+    apt_stub = render_bins / "apt-get"
+    apt_stub.write_text("#!/bin/sh\nexit 0\n")
+    apt_stub.chmod(0o755)
+    render_env = {"PATH": f"{render_bins}{os.pathsep}{os.environ.get('PATH', '')}"}
+    install = render(
+        root,
+        (scripts / "run_onchange_before_000_install-packages.sh.tmpl").read_text(),
+        prefix=prefix,
+        env=render_env,
+    )
     start = install.index("stale_managed()")
     end = install.index("\n}", install.index("sync_open_packages()")) + 2
     functions = install[start:end]
