@@ -214,10 +214,6 @@ skills:
         owner: supabase
 
     20-android:
-      - name: android-cli
-        source: android/skills
-        owner: android-sdk
-
       - name: android-project
         source: cat-emacs/android-project
         owner: android-project
@@ -228,6 +224,7 @@ skills:
 
       - name:
           - agp-9-upgrade
+          - android-cli
           - edge-to-edge
           - navigation-3
           - r8-analyzer
