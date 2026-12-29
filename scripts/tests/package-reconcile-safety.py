@@ -141,9 +141,37 @@ MOCK
     bun_script = render(root, (scripts / "run_onchange_after_100_setup-bun.sh.tmpl").read_text(), prefix=prefix)
     global_dir = home / ".bun/install/global"
     global_dir.mkdir(parents=True)
+    bun_bin = home / ".bun/bin"
+    bun_bin.mkdir(parents=True)
     (global_dir / "package.json").write_text('{"dependencies":{"old-tool":"1"}}')
-    (global_dir / "bun.lock").write_text('    "kept-tool": ["kept-tool@1"],\n')
+    (global_dir / "bun.lock").write_text(
+        '    "kept-tool": ["kept-tool@1"],\n'
+        '    "skills": ["skills@1.11.0"],\n'
+        '    "@scope/retired": ["@scope/retired@1.0.0"],\n'
+        '    "prettier": ["prettier@3.0.0"],\n'
+        '    "@actions/languageserver": ["@actions/languageserver@0.3.0"],\n'
+    )
     (global_dir / "node_modules/old-tool").mkdir(parents=True)
+    (global_dir / "node_modules/skills/bin").mkdir(parents=True)
+    (global_dir / "node_modules/skills/bin/cli.mjs").write_text("")
+    (global_dir / "node_modules/@scope/retired/bin").mkdir(parents=True)
+    (global_dir / "node_modules/@scope/retired/bin/cli.js").write_text("")
+    (global_dir / "node_modules/prettier/bin").mkdir(parents=True)
+    (global_dir / "node_modules/prettier/bin/prettier.cjs").write_text("")
+    (global_dir / "node_modules/@actions/languageserver/bin").mkdir(parents=True)
+    (global_dir / "node_modules/@actions/languageserver/bin/actions-languageserver").write_text("")
+    (bun_bin / "regular-tool").write_text("#!/bin/sh\nexit 0\n")
+    (bun_bin / "regular-tool").chmod(0o755)
+    (bun_bin / "bunx").symlink_to(bun_bin / "regular-tool")
+    (bun_bin / "skills").symlink_to("../install/global/node_modules/skills/bin/cli.mjs")
+    (bun_bin / "add-skill").symlink_to(str(global_dir / "node_modules/skills/bin/cli.mjs"))
+    (bun_bin / "old-scoped").symlink_to("../install/global/node_modules/@scope/retired/bin/cli.js")
+    (bun_bin / "dangling").symlink_to("../install/global/node_modules/gone/bin/cli.js")
+    (bun_bin / "prettier").symlink_to("../install/global/node_modules/prettier/bin/prettier.cjs")
+    (bun_bin / "actions-languageserver").symlink_to(
+        "../install/global/node_modules/@actions/languageserver/bin/actions-languageserver"
+    )
+    (bun_bin / "dot-bin").symlink_to("../install/global/node_modules/.bin/helper")
     stub("bun", 'echo "bun $*" >> "$MOCK_LOG"\n'
          'case "$1" in add) exit "$INSTALL_STATUS";; remove) exit "$REMOVE_STATUS";; esac\n')
     stub("openspec", "exit 0\n")
@@ -152,6 +180,28 @@ MOCK
         assert result.returncode != 0, result.stdout + result.stderr
         assert ("bun remove" in calls) == (install_status == "0"), calls
         assert "rm " not in calls, calls
+        assert (bun_bin / "skills").is_symlink()
+
+    # On full success, prune_bun_global_bins drops only symlinks pointing to
+    # undeclared global packages (even when still in bun.lock as transitive deps,
+    # or when dangling) and propagates rm failures.
+    stub("rm", 'echo "rm $*" >> "$MOCK_LOG"\n'
+         'if [ "$1" = "-f" ] && [ "${RM_FAIL_BIN:-0}" != 0 ]; then exit 1; fi\n'
+         'exec /bin/rm "$@"\n')
+    result, calls = run(zsh, bun_script, {"INSTALL_STATUS": "0", "REMOVE_STATUS": "0", "RM_FAIL_BIN": "1"})
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert f"rm -f {bun_bin / 'skills'}" in calls, calls
+    assert (bun_bin / "skills").is_symlink()
+
+    result, calls = run(zsh, bun_script, {"INSTALL_STATUS": "0", "REMOVE_STATUS": "0"})
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not (global_dir / "node_modules/old-tool").exists()
+    assert (global_dir / "node_modules/skills").is_dir()
+    for removed in ("skills", "add-skill", "old-scoped", "dangling"):
+        assert not (bun_bin / removed).is_symlink(), f"{removed} should be pruned"
+    for kept in ("regular-tool", "bunx", "prettier", "actions-languageserver", "dot-bin"):
+        assert (bun_bin / kept).exists() or (bun_bin / kept).is_symlink(), f"{kept} should stay"
+    stub("rm", 'echo "rm $*" >> "$MOCK_LOG"; exit 99\n')
 
     for name in ("rust", "go", "bun", "uv"):
         for platform in ("linux", "darwin"):

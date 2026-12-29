@@ -142,6 +142,53 @@ prune_bun_global_leftovers() {
     done
 }
 
+# bun remove -g leaves bin symlinks behind when another global package still
+# depends on the removed package. Drop symlinks into global node_modules whose
+# owning package is not declared.
+prune_bun_global_bins() {
+    setopt local_options null_glob
+    local bin_dir="$BUN_INSTALL/bin"
+    local rel_prefix="../install/global/node_modules/"
+    local abs_prefix="$BUN_INSTALL/install/global/node_modules/"
+    local link target rest scope name pkg
+
+    $cleanup_enabled && ! $had_errors || return 0
+    [[ -d $bin_dir ]] || return 0
+
+    for link in "$bin_dir"/*; do
+        [[ -L $link ]] || continue
+        if ! target=$(readlink "$link"); then
+            had_errors=true
+            continue
+        fi
+        if [[ $target == "$rel_prefix"* ]]; then
+            rest="${target#"$rel_prefix"}"
+        elif [[ $target == "$abs_prefix"* ]]; then
+            rest="${target#"$abs_prefix"}"
+        else
+            continue
+        fi
+        if [[ $rest == .* ]]; then
+            continue
+        elif [[ $rest == @*/*/* ]]; then
+            scope="${rest%%/*}"
+            rest="${rest#*/}"
+            name="${rest%%/*}"
+            [[ $scope != @ && -n $name ]] || continue
+            pkg="$scope/$name"
+        elif [[ $rest != @* && $rest == */* ]]; then
+            pkg="${rest%%/*}"
+            [[ -n $pkg ]] || continue
+        else
+            continue
+        fi
+        if (( ! ${declared_bun[(Ie)$pkg]} )); then
+            echo "Removing leftover bun bin: ${link##*/} ($pkg)"
+            rm -f "$link" || had_errors=true
+        fi
+    done
+}
+
 load_installed_bun || true
 
 if $inventory_ready; then
@@ -173,6 +220,7 @@ if $inventory_ready; then
   remove_undeclared cleanup_enabled installed_bun declared_bun \
     'bun tool' bun remove -g
   prune_bun_global_leftovers
+  prune_bun_global_bins
 fi
 
 if command -v openspec >/dev/null 2>&1; then
