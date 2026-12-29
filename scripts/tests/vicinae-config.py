@@ -8,7 +8,7 @@ from pathlib import Path
 from _testlib import render
 
 root = Path(sys.argv[1]).resolve()
-template = (root / "home/dot_config/vicinae/modify_settings.json").read_text(encoding="utf-8")
+template = (root / "home/dot_config/private_vicinae/modify_settings.json").read_text(encoding="utf-8")
 HOME_DIR = "/Users/tester"
 SCRIPTS_DIR = f"{HOME_DIR}/.local/share/scripts"
 
@@ -46,6 +46,9 @@ assert darwin_empty["global_shortcuts"] == {"toggle": "control+SPACE"}
 assert darwin_empty["providers"]["clipboard"] == {
     "entrypoints": {"history": {"shortcut": "control+shift+V"}}
 }
+assert darwin_empty["providers"]["applications"] == {
+    "entrypoints": {"com.openai.codex": {"alias": "codex"}}
+}
 assert darwin_empty["providers"]["scripts"]["preferences"]["customDirs"] == [SCRIPTS_DIR]
 assert darwin_empty["providers"]["scripts"]["entrypoints"] == {"emacs-client": {"alias": "e"}}
 
@@ -56,6 +59,7 @@ for key, value in common_expected.items():
 assert "input_source_on_open" not in linux_empty
 assert "global_shortcuts" not in linux_empty
 assert "clipboard" not in linux_empty["providers"]
+assert "applications" not in linux_empty["providers"]
 assert linux_empty["providers"]["scripts"]["preferences"]["customDirs"] == [SCRIPTS_DIR]
 assert linux_empty["providers"]["scripts"]["entrypoints"] == {"emacs-client": {"alias": "e"}}
 
@@ -87,6 +91,9 @@ assert merged["providers"]["clipboard"] == {
     "enabled": True,
     "entrypoints": {"history": {"shortcut": "control+shift+V"}},
 }
+assert merged["providers"]["applications"] == {
+    "entrypoints": {"com.openai.codex": {"alias": "codex"}}
+}
 assert merged["providers"]["scripts"]["preferences"]["customDirs"] == ["/custom/scripts", SCRIPTS_DIR]
 assert merged["providers"]["scripts"]["entrypoints"] == {
     "demo": {"alias": "d"},
@@ -116,7 +123,12 @@ converged_darwin = f"""// This configuration is merged with the default vicinae 
   "input_source_on_open": "com.apple.keylayout.ABC",
   "global_shortcuts": {{ "toggle": "control+SPACE" }},
   "providers": {{
-    "applications": {{ "enabled": true }},
+    "applications": {{
+      "enabled": true,
+      "entrypoints": {{
+        "com.openai.codex": {{ "alias": "codex" }}
+      }}
+    }},
     "clipboard": {{
       "entrypoints": {{
         "history": {{ "shortcut": "control+shift+V" }}

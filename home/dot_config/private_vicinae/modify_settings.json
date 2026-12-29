@@ -1,6 +1,7 @@
 {{- /* chezmoi:modify-template */ -}}
 {{- /* Vicinae writes a `//` banner and GUI edits (theme, providers, aliases)
-       back to ~/.config/vicinae/settings.json. Merge only the keys declared in
+       back to ~/.config/vicinae/settings.json. The source directory is private_
+       so apply keeps that directory at 0700. Merge only the keys declared in
        home/.chezmoidata/vicinae.yaml (plus the managed scripts customDirs
        entry) so GUI-owned state survives apply, and return stdin verbatim when
        unchanged so Vicinae's comments do not churn diff. */ -}}

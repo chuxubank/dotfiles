@@ -36,6 +36,11 @@ vicinae:
           entrypoints:
             history:
               shortcut: control+shift+V
+        # ChatGPT.app displays as ChatGPT; its bundle id is com.openai.codex.
+        applications:
+          entrypoints:
+            com.openai.codex:
+              alias: codex
 
   # Provider and entrypoint overrides (merged into settings.providers).
   # scripts.preferences.customDirs always includes ~/.local/share/scripts

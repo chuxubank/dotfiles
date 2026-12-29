@@ -55,9 +55,9 @@ default_home = ["linux", "windows"]
 [rules.targets]
 linux = [
   "home/.chezmoidata/vicinae.yaml",
-  "home/dot_config/vicinae/**",
+  "home/dot_config/private_vicinae/**",
   "home/dot_local/share/scripts/**",
-  "home/dot_local/share/vicinae/**",
+  "home/dot_local/share/private_vicinae/**",
 ]
 
 macos = [
@@ -68,9 +68,9 @@ macos = [
   "home/executable_dot_wakeup.tmpl",
   "home/dot_config/homebrew/**",
   "home/dot_config/infat/**",
-  "home/dot_config/vicinae/**",
+  "home/dot_config/private_vicinae/**",
   "home/dot_local/share/scripts/**",
-  "home/dot_local/share/vicinae/**",
+  "home/dot_local/share/private_vicinae/**",
   "home/dot_config/immersive-translate/**",
   "home/dot_config/private_karabiner/**",
   "home/dot_config/emacs-plus/**",
