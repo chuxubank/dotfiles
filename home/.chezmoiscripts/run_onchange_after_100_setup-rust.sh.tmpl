@@ -33,6 +33,7 @@ declared_cargo=(
 {{- template "package/list" (dict "ctx" . "path" (list "rust" "cargo")) }}
 )
 installed_cargo=()
+has_cargo=true
 cleanup_enabled=true
 
 typeset -A cargo_install_lines
@@ -51,7 +52,8 @@ if command -v cargo >/dev/null; then
     had_errors=true
   fi
 else
-  print -u2 -- "cargo is not installed; skipping undeclared cleanup"
+  print -u2 -- "cargo is not installed; skipping crate setup and undeclared cleanup"
+  has_cargo=false
   cleanup_enabled=false
   had_errors=true
 fi
@@ -95,6 +97,7 @@ install_cargo_crate() {
   return 1
 }
 
+if $has_cargo; then
 {{- range $tool := $tools }}
 {{- if eq (kindOf $tool) "map" }}
 if ! cargo_source_current {{ $tool.name | quote }} {{ with index $tool "git" }}{{ . | quote }}{{ else }}""{{ end }} {{ with index $tool "branch" }}{{ . | quote }}{{ else }}""{{ end }}; then
@@ -115,6 +118,7 @@ fi
 
 remove_undeclared cleanup_enabled installed_cargo declared_cargo \
   'cargo crate' cargo uninstall
+fi
 {{- end }}
 
 if $had_errors; then

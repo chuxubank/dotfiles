@@ -16,13 +16,6 @@ source ~/.orbstack/shell/init.zsh 2>/dev/null || :
 {{- if $brewBin }}
 
 eval "$({{ $brewBin }} shellenv)"
-export HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS=1
-{{- if has .host_env (list "personal" "iv") }}
-export HOMEBREW_BREW_GIT_REMOTE="https://mirrors.ustc.edu.cn/brew.git"
-export HOMEBREW_CORE_GIT_REMOTE="https://mirrors.ustc.edu.cn/homebrew-core.git"
-export HOMEBREW_BOTTLE_DOMAIN="https://mirrors.ustc.edu.cn/homebrew-bottles"
-export HOMEBREW_API_DOMAIN="https://mirrors.ustc.edu.cn/homebrew-bottles/api"
-{{- end }}
 
 export LIBRARY_PATH="${LIBRARY_PATH:+$LIBRARY_PATH:}{{ joinPath .path.usr "lib" }}"
 
@@ -60,7 +53,6 @@ dotfiles_dynamic_path+=(
   "$HOMEBREW_PREFIX/opt/python/libexec/bin"
   "$HOMEBREW_PREFIX/opt/ruby/bin"
   "$HOMEBREW_PREFIX"/lib/ruby/gems/*/bin(NOn[1])
-  "$HOMEBREW_PREFIX/opt/rustup/bin"
   "$HOMEBREW_PREFIX/opt/sqlite/bin"
 )
 {{- end }}

@@ -23,7 +23,15 @@ wezterm.on("gui-startup", function(cmd)
       -- Attach only. Restarting the detached server here would drop panes
       -- that are supposed to survive the client. See
       -- docs/adr/0011-wezterm-luvus-server.md.
+{{- if eq .chezmoi.os "darwin" }}
+      -- macOS Finder/Dock launches never run a login shell, so load ~/.zprofile
+      -- once before exec'ing luvus. When luvus cold-starts its detached server,
+      -- every pane inherits that login environment while staying a fast
+      -- non-login shell.
+      spawn = { args = { "/bin/zsh", "-lc", "exec luvus" } }
+{{- else }}
       spawn = { args = { "luvus" } }
+{{- end }}
     end
   end
   local tab, pane, window = mux.spawn_window(spawn)

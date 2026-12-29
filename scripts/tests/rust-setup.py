@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Cargo setup force-reinstalls when the recorded git branch differs."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -100,4 +101,56 @@ with tempfile.TemporaryDirectory() as tmp:
         "cargo install --git https://github.com/chuxubank/starlists starlists"
     ]
 
-print("ok rust setup: branch reinstall and missing crate")
+    # When cargo is absent from PATH, fail cleanly without attempting installs.
+    no_cargo_bins = sandbox / "no-cargo-bin"
+    no_cargo_bins.mkdir()
+    (no_cargo_bins / "rustup").write_text("#!/bin/sh\nexit 0\n")
+    (no_cargo_bins / "rustup").chmod(0o755)
+    no_cargo_res = subprocess.run(
+        [zsh, "-f", str(script)],
+        check=False,
+        env={
+            **os.environ,
+            "HOME": str(sandbox / "home"),
+            "PATH": f"{no_cargo_bins}{os.pathsep}/bin{os.pathsep}/usr/bin",
+            "CARGO_HOME": str(sandbox / "home" / "cargo"),
+            "RUSTUP_HOME": str(sandbox / "home" / "rustup"),
+        },
+        text=True,
+        capture_output=True,
+    )
+    assert no_cargo_res.returncode == 1, no_cargo_res.stdout + no_cargo_res.stderr
+    assert "command not found: cargo" not in no_cargo_res.stderr, no_cargo_res.stderr
+    assert "Install cargo crate:" not in no_cargo_res.stdout, no_cargo_res.stdout
+
+# On darwin, static PATH exposes keg-only Homebrew rustup/bin after CARGO_HOME/bin.
+darwin_paths = json.loads(
+    render(
+        root,
+        '{{ includeTemplate "environment/static-paths" . }}',
+        prefix=(
+            '{{- $_ := set . "host_env" "personal" -}}'
+            '{{- $_ := set .chezmoi "os" "darwin" -}}'
+            '{{- $_ := set .path "usr" "/opt/homebrew" -}}'
+        ),
+    )
+)
+cargo_bin_idx = next(i for i, p in enumerate(darwin_paths) if p.endswith("/.local/share/cargo/bin"))
+rustup_bin_idx = darwin_paths.index("/opt/homebrew/opt/rustup/bin")
+brew_bin_idx = darwin_paths.index("/opt/homebrew/bin")
+assert cargo_bin_idx < rustup_bin_idx < brew_bin_idx, darwin_paths
+
+linux_paths = json.loads(
+    render(
+        root,
+        '{{ includeTemplate "environment/static-paths" . }}',
+        prefix=(
+            '{{- $_ := set . "host_env" "personal" -}}'
+            '{{- $_ := set .chezmoi "os" "linux" -}}'
+            '{{- $_ := set .path "usr" "/usr" -}}'
+        ),
+    )
+)
+assert not any(p.endswith("/opt/rustup/bin") for p in linux_paths), linux_paths
+
+print("ok rust setup: branch reinstall, missing cargo guard, and darwin rustup PATH")

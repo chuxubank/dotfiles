@@ -55,6 +55,18 @@ environment:
       path:
         - home: [.local, share, cargo, bin]
 
+    # Homebrew's rustup is keg-only, so cargo/rustc proxies live under
+    # opt/rustup/bin instead of $HOMEBREW_PREFIX/bin. Keep it after
+    # $CARGO_HOME/bin so user-installed binaries win, and in static PATH so
+    # non-login scripts, multiplexer panes, and GUI launchers find cargo.
+    - tool: rustup
+      when:
+        enabled:
+          os: [darwin]
+      path:
+        - path: usr
+          suffix: [opt, rustup, bin]
+
     - tool: plum
       variables:
         plum_dir:
@@ -131,6 +143,34 @@ environment:
       path:
         - path: usr
           suffix: [bin]
+
+    # Static Homebrew settings shared with non-login scripts, interactive
+    # panes (e.g. zsh-autosuggestions in .zshrc), and GUI launchers.
+    # Dynamic shellenv (FPATH, INFOPATH, keg-only bins) stays in .zprofile.
+    - tool: homebrew
+      when:
+        enabled:
+          os: [darwin]
+      variables:
+        HOMEBREW_PREFIX:
+          path: usr
+        HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS:
+          literal: "1"
+
+    - tool: homebrew-mirrors
+      when:
+        enabled:
+          os: [darwin]
+          host_env: [personal, iv]
+      variables:
+        HOMEBREW_BREW_GIT_REMOTE:
+          literal: https://mirrors.ustc.edu.cn/brew.git
+        HOMEBREW_CORE_GIT_REMOTE:
+          literal: https://mirrors.ustc.edu.cn/homebrew-core.git
+        HOMEBREW_BOTTLE_DOMAIN:
+          literal: https://mirrors.ustc.edu.cn/homebrew-bottles
+        HOMEBREW_API_DOMAIN:
+          literal: https://mirrors.ustc.edu.cn/homebrew-bottles/api
 
     - tool: beancount
       variables:
