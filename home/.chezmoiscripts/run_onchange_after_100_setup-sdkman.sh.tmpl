@@ -10,24 +10,61 @@ if [[ -e $HOME/.zshenv ]] && ! source "$HOME/.zshenv"; then
 fi
 export SDKMAN_DIR="${SDKMAN_DIR:-$HOME/{{ .path.tool.sdkman }}}"
 
-case "$SDKMAN_DIR" in
-    "$HOME"|/|""|.|..|*/../*|*/..|~*|[^/]*)
-        print -u2 -- "Refusing to remove unsafe SDKMAN_DIR: ${SDKMAN_DIR:-<empty>}"
-        exit 1
-        ;;
-esac
+# Resolve aliases before checking protected directories. An incomplete
+# installation can contain user-owned candidates; never delete it.
+if [[ $SDKMAN_DIR != /* || -L $SDKMAN_DIR ]]; then
+    print -u2 -- "Refusing unsafe SDKMAN_DIR: $SDKMAN_DIR"
+    exit 1
+fi
+SDKMAN_DIR=${SDKMAN_DIR:A}
+home_dir=${HOME:A}
+if [[ $SDKMAN_DIR == / || $SDKMAN_DIR == "$home_dir" || $home_dir == "$SDKMAN_DIR"/* ]]; then
+    print -u2 -- "Refusing unsafe SDKMAN_DIR: $SDKMAN_DIR"
+    exit 1
+fi
 
 {{ includeTemplate "script/reconcile" }}
 
 SDKMAN_INIT="$SDKMAN_DIR/bin/sdkman-init.sh"
 
 if [ ! -s "$SDKMAN_INIT" ]; then
-    if ! rm -rf -- "$SDKMAN_DIR"; then
-        print -u2 -- "Could not remove incomplete sdkman directory: $SDKMAN_DIR"
-        exit 1
+    config_backup=""
+    if [[ -e $SDKMAN_DIR ]]; then
+        # chezmoi writes etc/config before the after-script. The installer
+        # accepts an existing config-only directory but appends defaults.
+        # Preserve those bytes; refuse any other incomplete installation.
+        entries=("$SDKMAN_DIR"/*(DN))
+        etc_entries=("$SDKMAN_DIR"/etc/*(DN))
+        if [[ ! -d $SDKMAN_DIR ]] || { (( ${#entries} > 0 )) &&
+            [[ ${#entries} != 1 || ${entries[1]} != "$SDKMAN_DIR/etc" ||
+               -L "$SDKMAN_DIR/etc" || ! -d "$SDKMAN_DIR/etc" ||
+               ${#etc_entries} != 1 || ${etc_entries[1]} != "$SDKMAN_DIR/etc/config" ||
+               -L "$SDKMAN_DIR/etc/config" || ! -f "$SDKMAN_DIR/etc/config" ]]
+        }; then
+            print -u2 -- "Incomplete SDKMAN installation at $SDKMAN_DIR; repair or move it before retrying"
+            exit 1
+        fi
+        if [[ -f "$SDKMAN_DIR/etc/config" ]]; then
+            config_backup=$(mktemp) || exit 1
+            if ! cp -p -- "$SDKMAN_DIR/etc/config" "$config_backup"; then
+                rm -f -- "$config_backup"
+                exit 1
+            fi
+        fi
     fi
     # The installer requires Bash 4+. macOS /bin/bash is 3.2; this script is zsh.
+    installed=true
     if ! curl -fsSL "https://get.sdkman.io?rcupdate=false" | zsh; then
+        installed=false
+    fi
+    if [[ -n $config_backup ]]; then
+        if ! cp -p -- "$config_backup" "$SDKMAN_DIR/etc/config"; then
+            print -u2 -- "Could not restore SDKMAN config; backup at $config_backup"
+            exit 1
+        fi
+        rm -f -- "$config_backup" || exit 1
+    fi
+    if ! $installed; then
         print -u2 -- "Could not install sdkman"
         exit 1
     fi
@@ -88,7 +125,7 @@ fi
 remove_undeclared cleanup_enabled installed_sdk declared_sdk \
   'sdkman candidate' sdk_uninstall_candidate
 
-if $cleanup_enabled; then
+if $cleanup_enabled && ! $had_errors; then
   for cand in "${declared_sdk[@]}"; do
     current=$(readlink "$SDKMAN_DIR/candidates/$cand/current" 2>/dev/null) || continue
     for ver in "$SDKMAN_DIR/candidates/$cand"/*(N); do
