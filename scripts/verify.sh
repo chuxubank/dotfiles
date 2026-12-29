@@ -111,6 +111,7 @@ groups = (
     ("repositories.schema.json", [data / "repositories.yaml"]),
     ("services.schema.json", [data / "services.yaml"]),
     ("tailscale.schema.json", [data / "tailscale.yaml"]),
+    ("vicinae.schema.json", [data / "vicinae.yaml"]),
     ("workspaces.schema.json", [data / "workspaces.yaml"]),
     ("ci-apply-targets.schema.json", [source / ".github/ci-apply-targets.toml"]),
     (

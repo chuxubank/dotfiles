@@ -48,8 +48,10 @@ assert classify(["home/executable_dot_sleep.tmpl"]) == ["macos"]
 assert classify(["home/AppData/Local/clink/init.lua"]) == ["windows"]
 assert classify(["home/Documents/PowerShell/Microsoft.PowerShell_profile.ps1.tmpl"]) == ["windows"]
 assert classify(["home/dot_config/infat/config.toml", "home/AppData/y"]) == ["macos", "windows"]
+assert classify(["home/.chezmoidata/vicinae.yaml"]) == ["linux", "macos"]
 assert classify(["home/dot_config/vicinae/modify_settings.json"]) == ["linux", "macos"]
 assert classify(["home/dot_local/share/scripts/executable_phoneshot"]) == ["linux", "macos"]
+assert classify(["home/dot_local/share/vicinae/scripts/executable_toggle-system-appearance"]) == ["linux", "macos"]
 
 for shared in (
     ".github/workflows/ci.yaml",

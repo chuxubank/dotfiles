@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Declarative Vicinae settings",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["vicinae"],
+  "properties": {
+    "vicinae": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["settings"],
+      "properties": {
+        "settings": { "$ref": "#/$defs/settings" },
+        "os": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "darwin": { "$ref": "#/$defs/osOverlay" },
+            "linux": { "$ref": "#/$defs/osOverlay" },
+            "windows": { "$ref": "#/$defs/osOverlay" }
+          }
+        },
+        "providers": { "$ref": "#/$defs/providers" },
+        "extensions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/extension" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "nonEmptyString": { "type": "string", "minLength": 1 },
+    "themeEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "#/$defs/nonEmptyString" },
+        "icon_theme": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "light": { "$ref": "#/$defs/themeEntry" },
+        "dark": { "$ref": "#/$defs/themeEntry" }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "$schema": { "$ref": "#/$defs/nonEmptyString" },
+        "theme": { "$ref": "#/$defs/theme" },
+        "providers": false
+      }
+    },
+    "osOverlay": {
+      "type": "object",
+      "properties": {
+        "theme": { "$ref": "#/$defs/theme" },
+        "providers": { "$ref": "#/$defs/providers" },
+        "extensions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/extension" }
+        }
+      }
+    },
+    "providers": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/provider" }
+    },
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "preferences": { "type": "object" },
+        "entrypoints": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/entrypoint" }
+        },
+        "tools": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/tool" }
+        }
+      }
+    },
+    "entrypoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "alias": { "$ref": "#/$defs/nonEmptyString" },
+        "enabled": { "type": "boolean" },
+        "shortcut": { "$ref": "#/$defs/nonEmptyString" },
+        "preferences": { "type": "object" }
+      }
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policy": { "$ref": "#/$defs/nonEmptyString" },
+        "preferences": { "type": "object" }
+      }
+    },
+    "extension": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["store", "author", "name"],
+      "properties": {
+        "store": { "enum": ["vicinae", "raycast"] },
+        "author": { "$ref": "#/$defs/nonEmptyString" },
+        "name": { "$ref": "#/$defs/nonEmptyString" },
+        "when": { "$ref": "tools.schema.json#/$defs/when" }
+      }
+    }
+  }
+}

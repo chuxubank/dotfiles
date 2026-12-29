@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+
+# Required parameters:
+# @vicinae.schemaVersion 1
+# @vicinae.title Toggle System Appearance
+# @vicinae.mode silent
+
+# Optional parameters:
+# @vicinae.icon 🌗
+# @vicinae.packageName System
+
+# Documentation:
+# @vicinae.description Toggle macOS light and dark appearance
+# @vicinae.author Misaka
+# @vicinae.authorURL https://github.com/chuxubank
+
+dark=$(osascript -e 'tell application "System Events" to tell appearance preferences
+	set dark mode to not dark mode
+	return dark mode
+end tell')
+
+if [ "$dark" = "true" ]; then
+	echo "Switched to Dark Mode"
+else
+	echo "Switched to Light Mode"
+fi

@@ -1,8 +1,9 @@
 {{- /* chezmoi:modify-template */ -}}
 {{- /* Vicinae writes a `//` banner and GUI edits (theme, providers, aliases)
-       back to ~/.config/vicinae/settings.json. Merge only the managed keys so
-       GUI-owned state survives apply, and return stdin verbatim when unchanged
-       so Vicinae's comments do not churn diff. */ -}}
+       back to ~/.config/vicinae/settings.json. Merge only the keys declared in
+       home/.chezmoidata/vicinae.yaml (plus the managed scripts customDirs
+       entry) so GUI-owned state survives apply, and return stdin verbatim when
+       unchanged so Vicinae's comments do not churn diff. */ -}}
 {{- $stdin := dig "stdin" "" .chezmoi -}}
 {{- $existing := dict -}}
 {{- if gt (len (trim $stdin)) 0 -}}
@@ -11,38 +12,42 @@
     {{- $existing = $parsed -}}
   {{- end -}}
 {{- end -}}
+{{- $vicinae := default dict .vicinae -}}
+{{- $managed := mergeOverwrite (dict) (deepCopy (dig "settings" (dict) $vicinae)) -}}
+{{- $providers := dig "providers" (dict) $vicinae -}}
+{{- if gt (len $providers) 0 -}}
+  {{- $managed = mergeOverwrite $managed (dict "providers" (deepCopy $providers)) -}}
+{{- end -}}
+{{- $osOverlay := dig "os" .chezmoi.os (dict) $vicinae -}}
+{{- if gt (len $osOverlay) 0 -}}
+  {{- $managed = mergeOverwrite $managed (deepCopy $osOverlay) -}}
+{{- end -}}
 {{- $scriptsDir := joinPath .chezmoi.homeDir .path.tool.scripts -}}
-{{- $existingDirs := dig "providers" "scripts" "preferences" "customDirs" (list) $existing -}}
 {{- $customDirs := list -}}
-{{- if kindIs "slice" $existingDirs -}}
-  {{- $customDirs = deepCopy $existingDirs -}}
+{{- range $dirs := list
+      (dig "providers" "scripts" "preferences" "customDirs" (list) $existing)
+      (dig "providers" "scripts" "preferences" "customDirs" (list) $managed) -}}
+  {{- if kindIs "slice" $dirs -}}
+    {{- range $dir := $dirs -}}
+      {{- if not (has $dir $customDirs) -}}
+        {{- $customDirs = append $customDirs $dir -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
 {{- end -}}
 {{- if not (has $scriptsDir $customDirs) -}}
   {{- $customDirs = append $customDirs $scriptsDir -}}
 {{- end -}}
-{{- $managed := dict
-  "$schema" "https://vicinae.com/schemas/config.json"
-  "telemetry" (dict "system_info" false)
-  "escape_key_behavior" "navigate_back"
-  "close_on_focus_loss" true
-  "pop_to_root_on_close" false
-  "pop_to_root_timeout" 90
-  "launcher_window" (dict "compact_mode" (dict "enabled" false))
-  "providers" (dict
-    "scripts" (dict
-      "preferences" (dict
-        "customDirs" $customDirs
+{{- $managed = mergeOverwrite $managed (dict
+      "providers" (dict
+        "scripts" (dict
+          "preferences" (dict
+            "customDirs" $customDirs
+          )
+        )
       )
-    )
-  )
--}}
-{{- if eq .chezmoi.os "darwin" -}}
-  {{- $_ := set $managed "input_source_on_open" "com.apple.keylayout.ABC" -}}
-  {{- /* Qt swaps Ctrl/Meta on macOS, so ControlModifier is Cmd;
-         Keyboard::Shortcut::toString() serializes Cmd+Space as control+SPACE. */ -}}
-  {{- $_ := set $managed "global_shortcuts" (dict "toggle" "control+SPACE") -}}
-{{- end -}}
-{{- $merged := mergeOverwrite (deepCopy $existing) (deepCopy $managed) -}}
+    ) -}}
+{{- $merged := mergeOverwrite (deepCopy $existing) $managed -}}
 {{- $normalized := fromJson ($merged | toJson) -}}
 {{- if and (gt (len (trim $stdin)) 0) (deepEqual $existing $normalized) -}}
 {{ $stdin }}

@@ -1,0 +1,241 @@
+{{- if and (or (eq .chezmoi.os "darwin") (eq .chezmoi.os "linux")) (includeTemplate "tool/enabled" (merge (dict "tool" "vicinae" "require" true) .) | fromJson) -}}
+{{- $host := includeTemplate "when/inputs" . | fromJson -}}
+{{- $selected := list -}}
+{{- $seen := dict -}}
+{{- range $ext := dig "extensions" (list) .vicinae -}}
+  {{- $enabled := true -}}
+  {{- if hasKey $ext "when" -}}
+    {{- $enabled = includeTemplate "when/context" (merge (dict "item" $ext) $host) | fromJson -}}
+  {{- end -}}
+  {{- if $enabled -}}
+    {{- $id := printf "store.%s.%s" $ext.store $ext.name -}}
+    {{- if hasKey $seen $id -}}
+      {{- fail (printf "vicinae.extensions: duplicate extension id %q" $id) -}}
+    {{- end -}}
+    {{- $_ := set $seen $id true -}}
+    {{- $selected = append $selected (dict "id" $id "store" $ext.store "author" $ext.author "name" $ext.name) -}}
+  {{- end -}}
+{{- end -}}
+#!/usr/bin/env python3
+"""Synchronize declared Vicinae native and Raycast store extensions."""
+
+# Refresh weekly or whenever declared extensions change: {{ template "time/week" . }}
+
+import io
+import json
+import os
+import shutil
+import stat
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path
+
+EXTENSIONS = json.loads({{ $selected | toJson | toJson }})
+VICINAE_API_BASE = os.environ.get("VICINAE_API_BASE", "https://api.vicinae.com/v1").rstrip("/")
+RAYCAST_API_BASE = os.environ.get("RAYCAST_API_BASE", "https://backend.raycast.com/api/v1").rstrip("/")
+USER_AGENT = "vicinae/0.31.3"
+HTTP_TIMEOUT = 30
+HTTP_RETRIES = 3
+
+
+def extensions_dir() -> Path:
+    if sys.platform == "darwin":
+        return Path.home() / ".local/share/vicinae/extensions"
+    data_home = os.environ.get("XDG_DATA_HOME")
+    base = Path(data_home) if data_home else Path.home() / ".local/share"
+    return base / "vicinae/extensions"
+
+
+def state_path() -> Path:
+    state_home = os.environ.get("XDG_STATE_HOME")
+    base = Path(state_home) if state_home else Path.home() / ".local/state"
+    return base / "chezmoi/vicinae-extensions.json"
+
+
+def load_state(path: Path) -> dict:
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def save_state(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def http_get(url: str, *, accept: str | None = None) -> bytes:
+    headers = {"User-Agent": USER_AGENT}
+    if accept:
+        headers["Accept"] = accept
+    last_err: Exception | None = None
+    for attempt in range(HTTP_RETRIES):
+        req = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as exc:
+            last_err = exc
+            if exc.code < 500 and exc.code != 429:
+                raise
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_err = exc
+        if attempt + 1 < HTTP_RETRIES:
+            time.sleep(0.5 * (attempt + 1))
+    assert last_err is not None
+    raise last_err
+
+
+def resolve_release(ext: dict) -> tuple[str, str]:
+    store = ext["store"]
+    author = urllib.parse.quote(ext["author"], safe="")
+    name = urllib.parse.quote(ext["name"], safe="")
+    if store == "vicinae":
+        meta_url = f"{VICINAE_API_BASE}/store/{author}/{name}"
+        meta = json.loads(http_get(meta_url, accept="application/json").decode("utf-8"))
+        download_url = meta.get("downloadUrl") or f"{VICINAE_API_BASE}/store/{author}/{name}/download"
+        version = str(meta.get("checksum") or meta.get("updatedAt") or "")
+        return download_url, version
+    if store == "raycast":
+        meta_url = f"{RAYCAST_API_BASE}/extensions/{author}/{name}"
+        meta = json.loads(http_get(meta_url, accept="application/json").decode("utf-8"))
+        download_url = meta.get("download_url")
+        if not download_url:
+            raise RuntimeError(f"missing download_url in Raycast metadata for {ext['author']}/{ext['name']}")
+        version = str(meta.get("checksum") or meta.get("updated_at") or "")
+        return download_url, version
+    raise RuntimeError(f"unsupported store: {store}")
+
+
+def extract_zip_strip_one(payload: bytes, staging: Path) -> None:
+    staging.mkdir(parents=True, exist_ok=True)
+    root = staging.resolve()
+    extracted = 0
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        for info in zf.infolist():
+            mode = (info.external_attr >> 16) & 0o170000
+            if mode == stat.S_IFLNK:
+                raise RuntimeError(f"refusing symlink entry in archive: {info.filename}")
+            parts = [p for p in info.filename.replace("\\", "/").split("/") if p]
+            if len(parts) <= 1:
+                continue
+            rel_parts = parts[1:]
+            if any(p in (".", "..") for p in rel_parts):
+                raise RuntimeError(f"unsafe path in archive: {info.filename}")
+            dest = (root / Path(*rel_parts)).resolve()
+            if root != dest and root not in dest.parents:
+                raise RuntimeError(f"path escapes staging directory: {info.filename}")
+            if info.is_dir() or info.filename.endswith("/"):
+                dest.mkdir(parents=True, exist_ok=True)
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(info, "r") as src, dest.open("wb") as dst:
+                shutil.copyfileobj(src, dst)
+            extracted += 1
+    if extracted == 0 or not (staging / "package.json").is_file():
+        raise RuntimeError("extracted archive is missing package.json")
+
+
+def install_zip(ext_root: Path, ext_id: str, payload: bytes) -> None:
+    ext_root.mkdir(parents=True, exist_ok=True)
+    target = ext_root / ext_id
+    staging = ext_root / f".staging-{ext_id}"
+    backup = ext_root / f".backup-{ext_id}"
+    if staging.exists():
+        shutil.rmtree(staging)
+    if backup.exists():
+        shutil.rmtree(backup)
+    try:
+        extract_zip_strip_one(payload, staging)
+        had_target = target.exists()
+        if had_target:
+            os.replace(target, backup)
+        try:
+            os.replace(staging, target)
+        except Exception:
+            if had_target and backup.exists() and not target.exists():
+                os.replace(backup, target)
+            raise
+        if backup.exists():
+            shutil.rmtree(backup)
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging)
+
+
+def main() -> int:
+    if os.environ.get("CI") in ("true", "1") or os.environ.get("GITHUB_ACTIONS") == "true":
+        return 0
+
+    ext_root = extensions_dir()
+    s_path = state_path()
+    prev_state = load_state(s_path)
+    next_state = dict(prev_state)
+    desired_ids = {ext["id"] for ext in EXTENSIONS}
+    had_errors = False
+
+    if not EXTENSIONS and not prev_state:
+        return 0
+
+    print("󰯁 Sync Vicinae extensions")
+    for ext in EXTENSIONS:
+        ext_id = ext["id"]
+        label = f"{ext['store']}:{ext['author']}/{ext['name']}"
+        target = ext_root / ext_id
+        try:
+            download_url, version = resolve_release(ext)
+            prev = prev_state.get(ext_id, {})
+            if (
+                version
+                and prev.get("version") == version
+                and prev.get("author") == ext["author"]
+                and prev.get("store") == ext["store"]
+                and (target / "package.json").is_file()
+            ):
+                next_state[ext_id] = prev
+                continue
+            print(f"  installing {label} -> {ext_id}")
+            payload = http_get(download_url)
+            install_zip(ext_root, ext_id, payload)
+            next_state[ext_id] = {
+                "store": ext["store"],
+                "author": ext["author"],
+                "name": ext["name"],
+                "version": version,
+            }
+        except Exception as exc:
+            print(f"  failed to sync {label}: {exc}", file=sys.stderr)
+            had_errors = True
+
+    if had_errors:
+        # Preserve progress for successful installs without pruning removed ones.
+        if next_state != prev_state:
+            save_state(s_path, next_state)
+        return 1
+
+    # Fail-closed cleanup: only prune extensions previously installed by chezmoi.
+    for old_id in sorted(set(prev_state) - desired_ids):
+        old_dir = ext_root / old_id
+        if old_dir.exists():
+            print(f"  removing undeclared {old_id}")
+            shutil.rmtree(old_dir)
+        next_state.pop(old_id, None)
+
+    if next_state != prev_state or (desired_ids and not s_path.is_file()):
+        save_state(s_path, next_state)
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+{{- end }}

@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=../../schemas/vicinae.schema.json
+# Declarative Vicinae settings and extensions merged into ~/.config/vicinae/settings.json
+# and ~/.local/share/vicinae/extensions/.
+# Unlisted keys (GUI-edited favorites, extra providers, icon themes) and
+# GUI-installed extensions stay owned by Vicinae.
+vicinae:
+  settings:
+    $schema: https://vicinae.com/schemas/config.json
+    telemetry:
+      system_info: false
+    escape_key_behavior: navigate_back
+    close_on_focus_loss: true
+    pop_to_root_on_close: false
+    pop_to_root_timeout: 90
+    launcher_window:
+      compact_mode:
+        enabled: false
+    # Vicinae follows system light/dark appearance live via Qt colorSchemeChanged.
+    theme:
+      light:
+        name: gruvbox-light
+      dark:
+        name: gruvbox-dark
+
+  # Per-OS overlays merged on top of `settings` (keyed by .chezmoi.os).
+  os:
+    darwin:
+      input_source_on_open: com.apple.keylayout.ABC
+      # Qt swaps Ctrl/Meta on macOS, so ControlModifier is Cmd;
+      # Keyboard::Shortcut::toString() serializes Cmd+Space as control+SPACE
+      # and Cmd+Shift+V as control+shift+V.
+      global_shortcuts:
+        toggle: control+SPACE
+      providers:
+        clipboard:
+          entrypoints:
+            history:
+              shortcut: control+shift+V
+
+  # Provider and entrypoint overrides (merged into settings.providers).
+  # scripts.preferences.customDirs always includes ~/.local/share/scripts
+  # at render time while preserving any user-added directories.
+  providers:
+    scripts:
+      entrypoints:
+        emacs-client:
+          alias: e
+
+  # Declarative extensions reconciled into ~/.local/share/vicinae/extensions/
+  # from the Vicinae native store (`store: vicinae`) or Raycast store (`store: raycast`).
+  extensions:
+    - store: vicinae
+      author: tinkerbells
+      name: pass
+    - store: vicinae
+      author: nikbpetrov
+      name: it-tools

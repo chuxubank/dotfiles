@@ -1,0 +1,53 @@
+{{- if and (eq .chezmoi.os "darwin") (includeTemplate "tool/enabled" (merge (dict "tool" "vicinae" "require" true) .) | fromJson) -}}
+#!/bin/sh
+set -eu
+
+if [ "${CI:-}" = "true" ] || [ "${CI:-}" = "1" ] || [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+	exit 0
+fi
+
+# Vicinae writes onboarding completion to $HOME/.local/state/vicinae/onboarding.json
+# via vicinae::stateDir() (ignoring XDG_STATE_HOME). Once completed, Vicinae
+# manages its own macOS Launch at login item and stays out of chezmoi apply.
+onboarding_file="$HOME/.local/state/vicinae/onboarding.json"
+if [ -f "$onboarding_file" ]; then
+	exit 0
+fi
+
+app=""
+if [ -n "${VICINAE_APP+x}" ]; then
+	if [ -d "$VICINAE_APP" ]; then
+		app=$VICINAE_APP
+	fi
+else
+	for candidate in \
+		"/Applications/Vicinae.app" \
+		"$HOME/Applications/Vicinae.app"; do
+		if [ -d "$candidate" ]; then
+			app=$candidate
+			break
+		fi
+	done
+fi
+if [ -z "$app" ]; then
+	echo "Vicinae.app not found; skipping onboarding launch" >&2
+	exit 0
+fi
+
+# Avoid re-launching if Vicinae is already running (e.g. onboarding is open).
+if pgrep -qx Vicinae; then
+	exit 0
+fi
+
+# Opening a GUI app requires an active macOS desktop session.
+if ! pgrep -qx WindowServer || ! launchctl print "gui/$(id -u)" >/dev/null 2>&1; then
+	echo "Vicinae needs first-run onboarding; open $app in a desktop session" >&2
+	exit 0
+fi
+
+echo "󰯁 Launch Vicinae for first-run onboarding"
+if ! open -a "$app"; then
+	echo "Could not launch Vicinae for onboarding: $app" >&2
+	exit 1
+fi
+{{- end }}

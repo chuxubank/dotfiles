@@ -835,6 +835,7 @@ tools:
         host_env: [ci]
     remove:
       - ".config/vicinae/settings.json"
+      - ".local/share/vicinae/scripts/toggle-system-appearance"
     purge:
       - ".cache/vicinae/**"
       - ".config/vicinae/**"

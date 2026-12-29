@@ -22,6 +22,7 @@ resolver templates. Schema checks do not fetch model catalogs or credentials.
 | `repositories.schema.json` | `repositories.yaml` | git external paths, URLs, refresh periods, fork upstreams, owners and conditions |
 | `services.schema.json` | `services.yaml` | service argv/env value shapes, brew mode, logrotate, owners and conditions |
 | `tailscale.schema.json` | `tailscale.yaml` | tailnet domain, SSH aliases, usernames, ports |
+| `vicinae.schema.json` | `vicinae.yaml` | Vicinae settings, per-OS overlays, provider/entrypoint overrides, store extensions |
 | `workspaces.schema.json` | `workspaces.yaml` | workspace/tab/pane layouts, launch specs, conditions |
 | `ci-apply-targets.schema.json` | `.github/ci-apply-targets.toml` | CI apply OS targets and glob path-routing rules |
 

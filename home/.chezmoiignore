@@ -27,6 +27,7 @@ Library
 .local/share/scripts/reset-launchpad
 .local/share/scripts/screen-record
 .local/share/scripts/send-imessage
+.local/share/vicinae/scripts/toggle-system-appearance
 .codex/marketplaces/xcode
 .claude/marketplaces/xcode
 {{- end }}
