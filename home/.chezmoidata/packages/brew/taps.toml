@@ -11,6 +11,7 @@ taps = [
   { name = "diygod/tap", trusted = { cask = "pinky" }, owner = "pinky" },
   # { name = "jimeh/emacs-builds", trusted = { cask = "emacs-app" } },
   { name = "Jarvis322/tap", trusted = { cask = "sysdata" }, when.disabled.host_env = ["ci"] },
+  { name = "libracoder/kiri", trusted = { cask = "kiri" }, when.enabled.host_env = ["personal", "iv"] },
   { name = "lycorp-jp/tap", trusted = { formula = "sim-use" }, owner = "sim-use" },
   # Shared by herdrm and tokens. No owner: herdr is off, and that switch
   # must not drop the tap tokens needs. CI installs neither package.
