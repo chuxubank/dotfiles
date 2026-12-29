@@ -97,6 +97,16 @@ rendered manifest and reconciles its links.
 
 Skills are copied by the CLI into local agent storage, not into this repository. Codex and Claude Code use native marketplaces. Claude Code's declaration lives in `home/.chezmoidata/plugins/claude-code.yaml`. After enabling Claude Code and applying the configuration, install the Xcode plugin once with `claude plugin install xcode-integration@xcode` and approve the displayed `xcrun` command. Claude Code owns its installation and cache under `~/.claude/plugins/` and rechecks the approved source each session. Claude Code gets Xcode MCP from the plugin's `.mcp.json`; other clients use `home/.chezmoidata/mcp.yaml`.
 
+## Android SDK
+
+`home/.chezmoidata/packages/android.toml` declares packages to install in the
+shared SDK. Undeclared packages are preserved by default, including platforms
+or emulators used by other projects. For a fully managed SDK, explicitly enable
+`policies.prune_android_sdk` in the host's chezmoi configuration
+(`[data.policies]`). Pruning runs only after installation succeeds and the
+installed inventory confirms all declared packages. Available-only packages
+are never removal candidates.
+
 ## Disabled-tool cleanup
 
 `remove` lists chezmoi-managed files removed when a tool is disabled. `purge`
