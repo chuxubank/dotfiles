@@ -262,8 +262,20 @@ def check_compaction(home, discovered):
     assert json.loads(render(pi_path, policy, home, stdin=json.dumps(retired))) == retired
     omp_path = "home/dot_omp/private_agent/modify_config.yml"
     prior_omp = {**prior_compaction, "update": {"auto": True, "channel": "canary"}}
-    omp = json.loads(render(omp_path, compaction_llm, home, yaml=True, stdin=json.dumps(prior_omp)))
+    omp_llm = copy.deepcopy(compaction_llm)
+    omp_llm["tools"]["omp"]["disabled_providers"] = ["openrouter", "ollama", "custom-off"]
+    omp_llm["tools"]["omp"]["settings"] = {
+        "prewalk": {"auto": "escalate", "from": "@slow", "autoTarget": "@initial"},
+        "isolation": {"backend": "auto"},
+        "task": {"maxConcurrency": 5},
+    }
+    omp_llm["tools"]["omp"]["agent_models"] = {"task": "@task"}
+    omp = json.loads(render(omp_path, omp_llm, home, yaml=True, stdin=json.dumps(prior_omp)))
     assert omp["update"] == {"auto": False, "channel": "canary"}
+    assert omp["prewalk"] == {"auto": "escalate", "from": "@slow", "autoTarget": "@initial"}
+    assert omp["isolation"] == {"backend": "auto"}
+    assert omp["task"] == {"maxConcurrency": 5, "agentModelOverrides": {"task": "@task"}}
+    assert omp["disabledProviders"] == ["openrouter", "ollama", "custom-off", "openai-codex"]
     assert omp["compaction"]["modelThresholds"] == {
         "magpie/grok-fixture*": "80%",
         "magpie/supported-levels*": "f350000",
@@ -271,7 +283,7 @@ def check_compaction(home, discovered):
     }
     assert omp["compaction"]["modelOverrides"]["other/model"] == {"reserveTokens": 12345}
     assert omp["runtimeOnly"] is True
-    assert json.loads(render(omp_path, compaction_llm, home, yaml=True, stdin=json.dumps(omp))) == omp
+    assert json.loads(render(omp_path, omp_llm, home, yaml=True, stdin=json.dumps(omp))) == omp
     # Two providers advertise the same nested id through the offline catalog.
     scoped = copy.deepcopy(compaction_llm)
     scoped["providers"]["mirror"] = copy.deepcopy(scoped["providers"]["magpie"])

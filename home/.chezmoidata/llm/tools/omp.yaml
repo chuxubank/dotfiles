@@ -67,6 +67,88 @@ llm:
         # Codenames, not gemini-4. A star glob is rewritten to that floor.
         - magpie/gemini-web/gemini-{auto,helium,neon}
         # cursor/* globs come from llm.providers.cursor.
+      # Bundled providers disabled everywhere; modify_config.yml also appends
+      # openai-codex and ollama when their providers/backends are inactive.
+      disabled_providers:
+        - claude
+        - claude-plugins
+        - cline
+        - codex
+        - gemini
+        - github
+        - opencode
+        - openrouter
+        - vscode
+        - windsurf
+      # Native OMP config.yml settings merged into ~/.omp/agent/config.yml.
+      # Derived fields (modelRoles, defaultThinkingLevel, cycleOrder,
+      # enabledModels, disabledProviders, compaction.modelThresholds,
+      # task.agentModelOverrides) and the ~/bin/omp wrapper guard
+      # (update.auto: false) stay owned by modify_config.yml.
+      settings:
+        # Extended Context stays on. Off clamps every non-xai-oauth model to
+        # cost.longContext.inputThreshold, and Cursor's bundled grok-4.7*-fast
+        # rule sets that threshold at 256000, so grok-4.7-500k-fast displays
+        # 256k. xai-oauth is exempt and already shows 500k. Above 256k, Fast
+        # bills the long-context rate.
+        extendedContext: true
+        # Advisor reviews stay off until a session turns them on.
+        advisor:
+          enabled: false
+        computer:
+          enabled: true
+        async:
+          enabled: true
+        composer:
+          shape: claude
+          tokenRate: true
+        display:
+          cacheMissMarker: true
+          showTokenUsage: true
+          showTurnTime: true
+        # Enter while a turn runs steers, matching upstream and Pi.
+        steeringTarget: steer
+        # Judge-confident tasks plan on @slow, then hand back to the model the
+        # task started on. Unconditional prewalk stays off.
+        prewalk:
+          auto: escalate
+          from: "@slow"
+          autoTarget: "@initial"
+        symbolPreset: nerd
+        statusLine:
+          preset: custom
+          leftSegments:
+            - vim
+            - model
+            - mode
+            - path
+            - git
+            - pr
+            - session_name
+          rightSegments:
+            - token_total
+            - cache_read
+            - cache_write
+            - cache_hit
+            - cost
+            - context_pct
+        task:
+          batch: true
+          eager: preferred
+          enableEffort: true
+          enableLsp: true
+          maxConcurrency: 3
+          maxRecursionDepth: 2
+          showResolvedModelBadge: true
+          isolation:
+            enabled: true
+            apply: true
+            merge: patch
+        isolation:
+          backend: auto
+        theme:
+          dark: dark-gruvbox
+          light: light-gruvbox
       profiles:
         personal:
           exclude_providers:

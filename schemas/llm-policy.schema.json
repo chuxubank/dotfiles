@@ -25,6 +25,9 @@
         },
         "tools": {
           "type": "object",
+          "properties": {
+            "omp": { "$ref": "#/$defs/ompTool" }
+          },
           "additionalProperties": { "$ref": "#/$defs/tool" },
           "patternProperties": {
             "^(pi|omp|hermes|opencode)$": {
@@ -100,6 +103,59 @@
           "type": "array",
           "items": { "type": "string" },
           "uniqueItems": true
+        }
+      }
+    },
+    "ompTool": {
+      "type": "object",
+      "properties": {
+        "disabled_providers": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "settings": { "$ref": "#/$defs/ompSettings" },
+        "profiles": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "exclude_providers": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1 },
+                "uniqueItems": true
+              },
+              "settings": { "$ref": "#/$defs/ompSettings" }
+            }
+          }
+        }
+      }
+    },
+    "ompSettings": {
+      "type": "object",
+      "properties": {
+        "modelRoles": false,
+        "defaultThinkingLevel": false,
+        "cycleOrder": false,
+        "enabledModels": false,
+        "disabledProviders": false,
+        "update": {
+          "type": "object",
+          "properties": {
+            "auto": false
+          }
+        },
+        "compaction": {
+          "type": "object",
+          "properties": {
+            "modelThresholds": false
+          }
+        },
+        "task": {
+          "type": "object",
+          "properties": {
+            "agentModelOverrides": false
+          }
         }
       }
     },

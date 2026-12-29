@@ -144,6 +144,24 @@ for host in ("iv", "personal"):
     assert "spark" not in iv_overlay["modelRoles"], (host, iv_overlay["modelRoles"])
     assert "spark" in personal_overlay["modelRoles"], (host, personal_overlay["modelRoles"])
 
+# Profile-local settings merge beneath derived roles, agent overrides, and picker.
+profile_settings = json.loads(run(
+    '{{- $ctx := mergeOverwrite (deepCopy .) (dict "host_env" "iv" "tool" "omp") -}}'
+    '{{- $_ := set $ctx.llm.providers.magpie "base_url" "https://magpie.example" -}}'
+    '{{- range $name := list "iv" "magpie" -}}{{- $_ := set (index $ctx.llm.providers $name) "models" false -}}{{- end -}}'
+    '{{- $_ := set $ctx.llm.tools.omp.profiles.personal "settings" (dict "prewalk" (dict "auto" "off") "task" (dict "maxConcurrency" 1)) -}}'
+    '{{- $iv := includeTemplate "llm/omp-profile" (mergeOverwrite (deepCopy $ctx) (dict "profile" "iv")) | fromYaml -}}'
+    '{{- $personal := includeTemplate "llm/omp-profile" (mergeOverwrite (deepCopy $ctx) (dict "profile" "personal")) | fromYaml -}}'
+    '{{- dict "iv" $iv "personal" $personal | toJson -}}'
+))
+assert profile_settings["personal"]["prewalk"] == {"auto": "off"}, profile_settings["personal"]
+assert profile_settings["personal"]["task"]["maxConcurrency"] == 1, profile_settings["personal"]
+assert profile_settings["personal"]["task"].get("agentModelOverrides"), profile_settings["personal"]
+assert profile_settings["personal"].get("modelRoles"), profile_settings["personal"]
+assert profile_settings["personal"].get("enabledModels"), profile_settings["personal"]
+assert "prewalk" not in profile_settings["iv"], profile_settings["iv"]
+assert "maxConcurrency" not in profile_settings["iv"].get("task", {}), profile_settings["iv"]
+
 # Spark's model is not in this published list, so the role is omitted.
 # The id stays in omp.yaml; do not pin it here.
 unavailable = json.loads(run(

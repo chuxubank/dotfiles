@@ -29,7 +29,7 @@ The replacements must be letters: OMP lists a rebound `alt+<symbol>` in
 `Alt+P` is OMP's own `selectTemporary`, moved to `Alt+Shift+M` beside
 `model.select` on `Alt+M`.
 
-`steeringTarget` is `steer` (`modify_config.yml`), matching upstream. While a
+`steeringTarget` is `steer` (`home/.chezmoidata/llm/tools/omp.yaml`), matching upstream. While a
 turn runs, `Enter` steers. Idle `Enter` submits. Pi does the same.
 
 Follow-up and dequeue match Pi. `Alt+Enter` queues a follow-up while a turn

@@ -116,7 +116,7 @@ until this remap; a newline is `Shift+Enter` or `Ctrl+J` on both. Idle
 `Alt+Enter` on OMP submits like `Enter`.
 
 `Enter` matches. Both set the running turn to steer: Pi by default, OMP via
-`steeringTarget` `steer` in `home/dot_omp/private_agent/modify_config.yml`.
+`steeringTarget` `steer` in `home/.chezmoidata/llm/tools/omp.yaml`.
 Idle `Enter` submits on both.
 
 | Keys | Pi | OMP |

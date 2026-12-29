@@ -3,11 +3,15 @@
 ## Sources of truth
 
 - `home/.chezmoidata/llm/common.yaml`: shared model aliases, provider definitions, and compaction thresholds.
-- `home/.chezmoidata/llm/tools/<tool>.yaml`: model candidates, effort and picker patterns.
+- `home/.chezmoidata/llm/tools/<tool>.yaml`: model candidates, effort, picker
+  patterns, and (for OMP) static native `settings`, base
+  `disabled_providers`, and optional per-profile `profiles.<name>.settings`
+  overlays.
 - `home/.chezmoidata/llm/paths.yaml`: directory prefixes for the launch
   wrappers.
-- `home/dot_omp/private_agent/modify_config.yml`: native role rendering and
-  per-agent role assignments.
+- `home/dot_omp/private_agent/modify_config.yml`: native role rendering,
+  dynamic provider/compaction policy, per-agent role assignments, and the
+  `update.auto: false` wrapper guard.
 
 Read those files for current assignments. This document describes how they
 are selected, not a second copy of the model table.
@@ -125,7 +129,7 @@ for path rules and explicit selections. On personal hosts, IV is removed from
 lists do not fall back to a personal provider. A role whose candidates all miss
 a published model list is omitted. A missing cache is not a published list.
 
-OMP's wrapper matches the longest `paths.yaml` prefix against the startup working directory (or `--cwd`) and loads the corresponding chezmoi-managed profile through `PI_CONFIG_FILES`. `--profile <name>` and `--profile=<name>` select that overlay instead when `<name>` is a profile in `omp.yaml`. The wrapper removes only those values before exec, so OMP does not also isolate agent state under the same name. Any other `--profile` stays on argv for OMP's own agent-state profile. A subcommand ends the scan, so `omp grep --profile …` remains a search. String-valued flags consume their next argument before that scan, even when the value looks like `--profile`. `--plan`, `--resume`, `--restore`, and `--session` do not consume a following flag. Bare `help` is recognized again after a selector is removed. Each named profile is rendered from the shared role projector. The personal overlay writes `enabledModels` without IV, while the IV overlay omits `enabledModels`, inheriting the global IV+personal picker while setting IV roles and agent overrides. Unmatched directories use the global configuration. Overlays are process-local and do not write project configuration. Explicit CLI settings and later `--config` overlays retain native precedence. Directly invoking the binary bypasses directory selection.
+OMP's wrapper matches the longest `paths.yaml` prefix against the startup working directory (or `--cwd`) and loads the corresponding chezmoi-managed profile through `PI_CONFIG_FILES`. `--profile <name>` and `--profile=<name>` select that overlay instead when `<name>` is a profile in `omp.yaml`. The wrapper removes only those values before exec, so OMP does not also isolate agent state under the same name. Any other `--profile` stays on argv for OMP's own agent-state profile. A subcommand ends the scan, so `omp grep --profile …` remains a search. String-valued flags consume their next argument before that scan, even when the value looks like `--profile`. `--plan`, `--resume`, `--restore`, and `--session` do not consume a following flag. Bare `help` is recognized again after a selector is removed. Each named profile is rendered from the shared role projector (`llm/omp-profile`), which merges optional `profiles.<name>.settings` beneath the derived role, agent, and picker fields. The personal overlay writes `enabledModels` without IV, while the IV overlay omits `enabledModels`, inheriting the global IV+personal picker while setting IV roles and agent overrides. Unmatched directories use the global configuration. Overlays are process-local and do not write project configuration. Explicit CLI settings and later `--config` overlays retain native precedence. Directly invoking the binary bypasses directory selection.
 
 | Role | Responsibility | Selection policy |
 | --- | --- | --- |
@@ -153,6 +157,13 @@ follows the session model; the renderer omits it from
 `task.agentModelOverrides`. Thinking level stays on the bundled frontmatter.
 Named aliases still resolve through `modelRoles`. The model-cycle order is
 `cycle_order` in `omp.yaml`; `modify_config.yml` writes it as `cycleOrder`.
+Static native OMP preferences live under `settings` in `omp.yaml` (and
+optional `profiles.<name>.settings` overrides), while `disabled_providers`
+holds the static provider blacklist that `modify_config.yml` extends with
+inactive `openai-codex` and `ollama` entries. `schemas/llm-policy.schema.json`
+rejects derived keys (`modelRoles`, `defaultThinkingLevel`, `cycleOrder`,
+`enabledModels`, `disabledProviders`, `update.auto`,
+`compaction.modelThresholds`, `task.agentModelOverrides`) inside `settings`.
 
 ## Changing a selection
 
