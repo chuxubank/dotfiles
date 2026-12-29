@@ -1,0 +1,54 @@
+{{- if and (eq .chezmoi.os "darwin") (ne .host_env "ci") -}}
+{{- /* Derive Anki's int_version (YYMMPP, e.g. 26.11 -> 261100) from Anki.app.
+       AnkiWeb selects compatibility branches by p; omitting it serves a legacy
+       branch for multi-branch add-ons such as Review Heatmap (1771074083). */ -}}
+{{- $pointVersion := 261100 -}}
+{{- $plist := "" -}}
+{{- range $candidate := list
+      "/Applications/Anki.app/Contents/Info.plist"
+      (joinPath .chezmoi.homeDir "Applications/Anki.app/Contents/Info.plist") -}}
+{{-   if and (not $plist) (stat $candidate) -}}
+{{-     $plist = $candidate -}}
+{{-   end -}}
+{{- end -}}
+{{- $rawVer := "" -}}
+{{- if $plist -}}
+{{-   $m := include $plist | regexFind "<key>CFBundleShortVersionString</key>\\s*<string>[^<]+</string>" -}}
+{{-   if $m -}}
+{{-     $rawVer = regexFind "<string>[^<]+</string>" $m | trimPrefix "<string>" | trimSuffix "</string>" | regexFind "^[0-9]+\\.[0-9]+(\\.[0-9]+)?" -}}
+{{-   end -}}
+{{- end -}}
+{{- if $rawVer -}}
+{{-   $parts := splitList "." $rawVer -}}
+{{-   $major := atoi (index $parts 0) -}}
+{{-   $minor := atoi (index $parts 1) -}}
+{{-   $patch := 0 -}}
+{{-   if ge (len $parts) 3 -}}
+{{-     $patch = atoi (index $parts 2) -}}
+{{-   end -}}
+{{-   if and (eq $major 2) (eq $minor 1) -}}
+{{-     $pointVersion = $patch -}}
+{{-   else -}}
+{{-     $pointVersion = add (add (mul $major 10000) (mul $minor 100)) $patch -}}
+{{-   end -}}
+{{- end -}}
+
+{{- $base := "Library/Application Support/Anki2/addons21" -}}
+{{- /* Unlisted add-ons are pruned by parent exact_addons21. Keep each archive
+       non-exact and exclude user_files so meta.json, __pycache__ and user data
+       survive weekly refreshes. Never run a live `chezmoi apply --exclude=externals`:
+       with externals omitted, exact_addons21 sees external-only add-ons as
+       unlisted and removes them (`make plan` is safe only because it is dry-run). */ -}}
+{{- range $addon := list
+      (dict "id" "111623432" "name" "HyperTTS")
+      (dict "id" "1771074083" "name" "Review Heatmap")
+      (dict "id" "2055492159" "name" "AnkiConnect") }}
+# {{ $addon.name }}
+[{{ joinPath $base $addon.id | quote }}]
+    type = "archive"
+    format = "zip"
+    url = {{ printf "https://ankiweb.net/shared/download/%s?v=2.1&p=%d" $addon.id $pointVersion | quote }}
+    exclude = ["user_files/**"]
+    refreshPeriod = "168h"
+{{- end }}
+{{- end -}}

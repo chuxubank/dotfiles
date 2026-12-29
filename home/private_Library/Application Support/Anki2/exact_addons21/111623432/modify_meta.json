@@ -52,17 +52,17 @@
 }` | fromJson -}}
 
 {{- $in := trim .chezmoi.stdin -}}
+{{- $meta := dict "name" "Hyper TTS" "update_enabled" false -}}
 {{- if gt (len $in) 0 -}}
-{{- $meta := fromJson $in -}}
+  {{- $meta = fromJson $in -}}
+{{- end -}}
 {{- $config := default dict (index $meta "config") -}}
 {{- if not (hasKey $config "config_schema") -}}
   {{- $_ := set $config "config_schema" 4 -}}
 {{- end -}}
 {{- $_ := set $meta "config" $config -}}
+{{- $_ := set $meta "update_enabled" false -}}
 {{ $meta |
    setValueAtPath "config.realtime_config" $realtimeConfig |
    setValueAtPath "config.configuration" $configuration |
    toJson }}
-{{- else -}}
-
-{{- end -}}

@@ -170,3 +170,18 @@ Unset, each agent's per-action selector is
 =git ship= (see [[file:home/bin/executable_git-ship][git-ship]] on PATH) is the same
 as =git llm ship=. OMP and Pi also expose =/ship=. In OMP, =/commit= selects this
 session's edits without pushing.
+
+** Anki add-ons
+
+On non-CI macOS hosts, [[file:home/.chezmoiexternals/anki.toml.tmpl][home/.chezmoiexternals/anki.toml.tmpl]]
+declares AnkiWeb add-ons as weekly-refreshed ZIP externals, deriving the
+AnkiWeb =p= point-version parameter from =Anki.app/Contents/Info.plist=.
+The parent =exact_addons21= directory prunes unlisted add-ons while keeping
+each add-on's =meta.json=, =__pycache__=, and =user_files/= intact (HyperTTS
+merges its settings via
+[[file:home/private_Library/Application Support/Anki2/exact_addons21/111623432/modify_meta.json][modify_meta.json]]).
+
+Apply updates with normal =make apply= / =chezmoi apply= — never pass
+=--exclude=externals= to a real =chezmoi apply=, or =exact_addons21= will
+treat external-only add-ons as unlisted and delete them (=make plan= is safe
+because it runs with =--dry-run=).

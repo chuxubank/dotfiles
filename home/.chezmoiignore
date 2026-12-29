@@ -23,7 +23,6 @@ Library
 .local/state/terminal-browser
 .local/share/scripts/clip-file
 .local/share/scripts/clip-image
-.local/share/scripts/install-anki-add-on
 .local/share/scripts/phoneshot
 .local/share/scripts/reset-launchpad
 .local/share/scripts/screen-record

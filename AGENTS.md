@@ -92,6 +92,12 @@ Scope private and host-specific repositories with `when.enabled` or
 `when.disabled`. Verify unique rendered destinations across all externals.
 Duplicates silently overwrite earlier entries. See [ADR 0004](docs/adr/0004-repository-metadata.md).
 
+Never run a live `chezmoi apply --exclude=externals` when an `exact_` directory
+contains external children (such as Anki's `exact_addons21` populated by
+`home/.chezmoiexternals/anki.toml.tmpl`): omitting externals makes those
+directories look undeclared and prunes them (`make plan` is safe only because
+it passes `--dry-run`).
+
 ## LLM provider aliases
 
 - Use `iv-codex` and `iv-cc` for their respective tokens. Build both catalogs

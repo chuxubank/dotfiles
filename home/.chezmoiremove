@@ -10,6 +10,7 @@ bin/node
 .config/raycast/scripts/emacs-client
 .config/raycast/scripts/emacs-everywhere
 .config/raycast/scripts/install-anki-add-on
+.local/share/scripts/install-anki-add-on
 .config/raycast/scripts/phoneshot
 .config/raycast/scripts/reset-launchpad
 .config/raycast/scripts/screen-record
