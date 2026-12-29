@@ -1,10 +1,10 @@
 {{- /* http/get-json — Fetch a JSON document over HTTP.
      Input: dict with "url"; optional "label", "headers" (list), "timeout", "fallback".
      Output: raw JSON text. Returns fallback (default "{}") on curl failure or empty response,
-     and prints diagnostics to stderr.
+     and prints only a non-secret caller label and status to stderr.
 */ -}}
 {{- $url := toString .url -}}
-{{- $label := toString (default $url (index . "label")) -}}
+{{- $label := toString (default "request" (index . "label")) -}}
 {{- $timeout := toString (default 3 (index . "timeout")) -}}
 {{- $fallback := toString (default "{}" (index . "fallback")) -}}
 {{- $script := `
@@ -13,18 +13,17 @@ url=$2
 label=$3
 fallback=$4
 shift 4
-if body=$(curl -sSfL --max-time "$timeout" "$@" "$url" 2>&1); then
+if body=$(curl -sfL --max-time "$timeout" "$@" "$url" 2>/dev/null); then
   if [ -n "$body" ]; then
     printf '%s\n' "$body"
   else
-    printf 'http/get-json: empty response from %s (%s)\n' "$label" "$url" >&2
+    printf 'http/get-json: empty response for %s\n' "$label" >&2
     printf '%s\n' "$fallback"
   fi
 else
   status=$?
-  printf 'http/get-json: curl failed for %s (%s), exit %s: ' "$label" "$url" "$status" >&2
-  printf '%s' "$body" | head -c 200 >&2
-  printf '\n' >&2
+  # URLs, headers and curl/response diagnostics can contain credentials.
+  printf 'http/get-json: curl failed for %s, exit %s\n' "$label" "$status" >&2
   printf '%s\n' "$fallback"
 fi
 ` -}}

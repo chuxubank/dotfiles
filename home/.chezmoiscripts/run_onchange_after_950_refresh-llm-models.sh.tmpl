@@ -15,7 +15,7 @@ fetch_model_response() {
 
   case "$auth_mode" in
     bearer)
-      curl -sSL --fail-with-body --connect-timeout 10 --max-time 30 \
+      curl -sL --fail-with-body --connect-timeout 10 --max-time 30 \
         -H "Authorization: Bearer $token" \
         "$url" >"$output_file"
       ;;
@@ -25,11 +25,11 @@ fetch_model_response() {
       case "$url" in
         *\?*) separator='&' ;;
       esac
-      curl -sSL --fail-with-body --connect-timeout 10 --max-time 30 \
+      curl -sL --fail-with-body --connect-timeout 10 --max-time 30 \
         "$url${separator}${query_param}=${token}" >"$output_file"
       ;;
     none)
-      curl -sSL --fail-with-body --connect-timeout 10 --max-time 30 "$url" >"$output_file"
+      curl -sL --fail-with-body --connect-timeout 10 --max-time 30 "$url" >"$output_file"
       ;;
     *)
       printf 'unknown model cache auth mode: %s\n' "$auth_mode" >&2
@@ -57,38 +57,38 @@ def load(path):
         return None, "unreadable"
 
 def collect(data):
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or "error" in data:
         return None
-    found = []
-    if list_type == "ollama":
-        rows = data.get("models") or []
-        if not isinstance(rows, list):
-            return None
-        found = [row.get("name", "") for row in rows if isinstance(row, dict)]
-    elif list_type == "google-generative-ai":
-        rows = data.get("models") or []
-        if not isinstance(rows, list):
-            return None
-        for row in rows:
-            if not isinstance(row, dict):
-                continue
-            name = row.get("name") or ""
-            prefix = "models/"
-            if name.startswith(prefix):
-                name = name[len(prefix):]
-            found.append(name)
-    elif list_type == "opencode":
+    if list_type == "opencode":
         nested = data.get("opencode")
         models = nested.get("models") if isinstance(nested, dict) else None
-        if not isinstance(models, dict):
+        if not isinstance(models, dict) or any(
+            not isinstance(key, str) or not key.strip() or not isinstance(row, dict)
+            for key, row in models.items()
+        ):
             return None
-        found = list(models)
-    else:
-        rows = data.get("data") or []
-        if not isinstance(rows, list):
+        return set(models)
+
+    # Match fetch-models: Google-native also accepts the compatible .data
+    # shape when .models is absent. An explicit empty list is valid; a
+    # missing field, null, malformed row or error envelope is not.
+    native = list_type == "ollama" or (
+        list_type == "google-generative-ai" and "models" in data
+    )
+    rows = data.get("models" if native else "data")
+    if not isinstance(rows, list):
+        return None
+    found = set()
+    for row in rows:
+        name = row.get("name" if native else "id") if isinstance(row, dict) else None
+        if not isinstance(name, str) or not name.strip():
             return None
-        found = [row.get("id", "") for row in rows if isinstance(row, dict)]
-    return {item for item in found if isinstance(item, str) and item}
+        if native and list_type == "google-generative-ai" and name.startswith("models/"):
+            name = name[len("models/"):]
+            if not name.strip():
+                return None
+        found.add(name)
+    return found
 
 def emit(message):
     sys.stdout.write(message + "\n")
@@ -96,8 +96,7 @@ def emit(message):
 new_data, new_error = load(new_path)
 new_ids = None if new_error else collect(new_data)
 if new_ids is None:
-    emit(f"refresh provider={provider} cache={cache_key} unparsed")
-    sys.exit(0)
+    sys.exit(1)
 
 old_data, old_error = load(old_path)
 if old_error == "missing":
@@ -164,13 +163,16 @@ refresh_models() {
   fi
 
   if [ ! -s "$tmp_file" ]; then
-    printf 'empty model response from %s\n' "$url" >&2
+    printf 'empty model response for provider=%s cache=%s\n' "$provider" "$cache_key" >&2
     rm -f "$tmp_file"
     trap - 0 HUP INT TERM
     return 1
   fi
   if ! report_model_diff "$provider" "$cache_key" "$list_type" "$cache_file" "$tmp_file"; then
-    printf 'warning: could not compare provider=%s cache=%s\n' "$provider" "$cache_key" >&2
+    printf 'warning: invalid model response for provider=%s cache=%s; preserving previous cache\n' "$provider" "$cache_key" >&2
+    rm -f "$tmp_file"
+    trap - 0 HUP INT TERM
+    return 1
   fi
   if ! mv "$tmp_file" "$cache_file"; then
     rm -f "$tmp_file"
@@ -219,8 +221,8 @@ if ! refresh_models \
   {{ $endpoint.url | quote }} \
   {{ $endpoint.auth_mode | quote }} \
   {{ index $endpointInput "type" | quote }}{{ if $authPath }} "{{ $authPath }}"{{ end }}{{ if hasKey $cache "auth_field" }} "{{ $cache.auth_field }}"{{ end }}; then
-  printf 'warning: failed to refresh provider=%s cache=%s url=%s\n' \
-    {{ $providerName | quote }} {{ $cacheKey | quote }} {{ $endpoint.url | quote }} >&2
+  printf 'warning: failed to refresh provider=%s cache=%s\n' \
+    {{ $providerName | quote }} {{ $cacheKey | quote }} >&2
 fi
 {{- end }}
 {{ end }}
