@@ -20,6 +20,7 @@ casks = [
   "d12frosted/emacs-plus/emacs-plus-app",
   { name = "diygod/tap/pinky", owner = "pinky" },
   { name = "dorso", when.enabled = false },
+  { name = "ego-lite", owner = "ego-lite" },
   "font-cascadia-code",
   "font-dejavu",
   "font-eb-garamond",

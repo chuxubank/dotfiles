@@ -115,11 +115,9 @@ the CLI and the =playwright-cli= skill, then downloads the browser in a separate
 =run_onchange= script.
 
 [[https://github.com/citrolabs/ego-lite][ego lite]] follows the =ego-lite= switch in
-[[file:home/.chezmoidata/tools.yaml][tools.yaml]], which is off. While that switch is on,
-non-CI macOS hosts get the =ego-browser= skill, and
-[[file:home/Applications/.chezmoiexternal.toml.tmpl][the Applications external]]
-installs the bundle only while =~/Applications/ego lite.app= is absent.
-Chezmoi does not import browser data.
+[[file:home/.chezmoidata/tools.yaml][tools.yaml]] on non-CI macOS 13+ hosts.
+It installs the =ego-lite= Homebrew cask and the =ego-browser= skill;
+first-run onboarding is manual and chezmoi does not import browser data.
 
 ** Recoverable deletion
 

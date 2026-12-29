@@ -77,25 +77,4 @@
     filter.args = ["-fc", {{ $dmgFilter | quote }}, "dmg-filter", {{ $dmgCache | quote }}, "Cindy.app"]
 {{- end }}
 {{- end }}
-
-{{- /* ego lite publishes a notarized DMG. Archive only the app: following
-       the framework symlink would unpack it as a second bundle and break
-       the seal. EgoUpdater replaces that bundle in place. Render only while
-       the tool is on and the bundle is absent, so apply does not restore the
-       cached archive over the update. refreshPeriod matters only if the
-       bundle is missing again. The CDN names Intel x64, not amd64. */ -}}
-{{- $egoArch := "" -}}
-{{- if eq .chezmoi.arch "arm64" }}{{ $egoArch = "arm64" }}{{ else if eq .chezmoi.arch "amd64" }}{{ $egoArch = "x64" }}{{ end -}}
-{{- $egoReady := includeTemplate "tool/enabled" (merge (dict "tool" "ego-lite" "require" true) .) | fromJson -}}
-{{- if and $egoReady $egoArch (not (stat (joinPath .chezmoi.homeDir "Applications/ego lite.app"))) }}
-["ego lite.app"]
-    type = "archive"
-    format = "tar"
-    url = {{ printf "https://cdn.ego.app/setup/macos/%s/egolite-fHoqgZ74bOEM.dmg" $egoArch | quote }}
-    exact = true
-    stripComponents = 1
-    refreshPeriod = "168h"
-    filter.command = "/bin/zsh"
-    filter.args = ["-fc", {{ $dmgFilter | quote }}, "dmg-filter", {{ $dmgCache | quote }}, "ego lite.app"]
-{{- end }}
 {{- end }}
