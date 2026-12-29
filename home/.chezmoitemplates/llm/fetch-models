@@ -4,6 +4,8 @@
               (populated by an external or refresh script) instead of
               a live curl.
        Optional "metadata" — return normalized model objects instead of names.
+       Optional "extra_models" — list of upstream ids accepted by the endpoint
+              even when omitted from its model list; discovered entries win.
        Output: JSON map keyed by the exact upstream id.
        Returns empty map on failure or missing base_url.
 
@@ -100,6 +102,12 @@
     {{- end }}
   {{- end }}
 {{- end }}
+{{- range $extraId := default (list) (index . "extra_models") -}}
+  {{- $id := toString $extraId -}}
+  {{- if and $id (not (hasKey $models $id)) -}}
+    {{- $_ := set $models $id $id -}}
+  {{- end -}}
+{{- end -}}
 {{- if eq true (index . "metadata") -}}
   {{- $normalized := dict -}}
   {{- range $id, $name := $models -}}

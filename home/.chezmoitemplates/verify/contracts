@@ -75,12 +75,35 @@
   {{- fail "when/context: current available disk should satisfy min 1 on this host" -}}
 {{- end -}}
 
-{{- /* llm/resolve-model-alias: shared ids expand inside provider-qualified refs. */ -}}
+{{- /* llm/resolve-model-alias: shared ids expand inside provider-qualified refs.
+       A list-valued line takes its first (latest) id in scalar mode and expands
+       in order when expand=true. */ -}}
 {{- $aliasedModel := includeTemplate "llm/resolve-model-alias" (dict
       "model" "openai/${gpt_primary}:high"
       "aliases" (dict "gpt_primary" "gpt-5.6-sol")) -}}
 {{- if ne $aliasedModel "openai/gpt-5.6-sol:high" -}}
   {{- fail (printf "llm/resolve-model-alias: unexpected expansion %q" $aliasedModel) -}}
+{{- end -}}
+{{- $listAliases := dict "claude" (dict "opus" (list "claude-opus-5-6" "claude-opus-5-5")) "gpt" (dict "sol" (list "gpt-6.3-sol" "gpt-6.2-sol") "luna" "gpt-6-luna") -}}
+{{- $scalarList := includeTemplate "llm/resolve-model-alias" (dict "model" "iv-cc/${claude.opus}:high" "aliases" $listAliases) -}}
+{{- if ne $scalarList "iv-cc/claude-opus-5-6:high" -}}
+  {{- fail (printf "llm/resolve-model-alias: scalar list expected latest, got %q" $scalarList) -}}
+{{- end -}}
+{{- $expandedList := includeTemplate "llm/resolve-model-alias" (dict "model" "iv-cc/${claude.opus}:high" "aliases" $listAliases "expand" true) | fromJson -}}
+{{- if ne ($expandedList | toJson) "[\"iv-cc/claude-opus-5-6:high\",\"iv-cc/claude-opus-5-5:high\"]" -}}
+  {{- fail (printf "llm/resolve-model-alias: expanded list mismatch %s" ($expandedList | toJson)) -}}
+{{- end -}}
+{{- $belowList := includeTemplate "llm/filter-below" (dict
+      "ids" (list "claude-opus-5-6" "claude-opus-5-5" "claude-opus-5" "gpt-6.3-sol" "gpt-6.2-sol" "gpt-6.1-sol" "gpt-6-luna" "gpt-5.9-luna")
+      "models" $listAliases) | fromJson -}}
+{{- if or (hasKey $belowList "claude-opus-5-6") (hasKey $belowList "claude-opus-5-5") (not (hasKey $belowList "claude-opus-5")) (hasKey $belowList "gpt-6.3-sol") (hasKey $belowList "gpt-6.2-sol") (not (hasKey $belowList "gpt-6.1-sol")) (hasKey $belowList "gpt-6-luna") (not (hasKey $belowList "gpt-5.9-luna")) -}}
+  {{- fail (printf "llm/filter-below: list line floor mismatch %s" ($belowList | toJson)) -}}
+{{- end -}}
+{{- $floorsList := includeTemplate "llm/picker-floors" (dict "models" $listAliases) | fromJson -}}
+{{- $opusFloor := "" -}}
+{{- range $f := $floorsList -}}{{- if eq $f.stem "claude-opus-" -}}{{- $opusFloor = $f.min -}}{{- end -}}{{- end -}}
+{{- if ne $opusFloor "5.5" -}}
+  {{- fail (printf "llm/picker-floors: expected claude-opus- floor 5.5, got %q" $opusFloor) -}}
 {{- end -}}
 
 {{- /* llm/split-model: split only configured aliases and preserve model slashes */ -}}

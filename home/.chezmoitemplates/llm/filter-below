@@ -1,25 +1,39 @@
 {{- /* llm/filter-below — Return the subset of ids older than their llm.models line.
        Input: ids (slice of model ids), models (llm.models).
-       Indexes pins once by prefix and only parses candidate ids whose prefix
-       matches a pin. Output: JSON map { "<below_id>": true }. */ -}}
+       A family or line may be a string or an ordered list; the oldest release
+       in each line is its floor. Indexes pins once by prefix and only parses
+       candidate ids whose prefix matches a pin.
+       Output: JSON map { "<below_id>": true }. */ -}}
 {{- $byPrefix := dict -}}
 {{- range $_, $value := default dict .models -}}
   {{- $ids := list -}}
   {{- if eq (kindOf $value) "string" -}}{{- $ids = list $value -}}
-  {{- else if eq (kindOf $value) "map" -}}{{- $ids = values $value -}}
+  {{- else if eq (kindOf $value) "slice" -}}{{- $ids = $value -}}
+  {{- else if eq (kindOf $value) "map" -}}
+    {{- range $_, $entry := $value -}}
+      {{- if eq (kindOf $entry) "slice" -}}{{- $ids = concat $ids $entry -}}
+      {{- else -}}{{- $ids = append $ids $entry -}}{{- end -}}
+    {{- end -}}
   {{- end -}}
   {{- range $pinId := $ids -}}
     {{- $pin := includeTemplate "llm/model-release" (dict "id" $pinId) | fromJson -}}
     {{- if not (hasKey $pin "prefix") -}}{{- continue -}}{{- end -}}
     {{- $major := int $pin.major -}}{{- $minor := int $pin.minor -}}
-    {{- $g := default (dict "count" 0 "min_major" $major "min_minor" $minor "lines" (list)) (index $byPrefix $pin.prefix) -}}
+    {{- $g := default (dict "min_major" $major "min_minor" $minor "lines" (dict) "seen_lines" (dict)) (index $byPrefix $pin.prefix) -}}
     {{- $minMajor := int $g.min_major -}}{{- $minMinor := int $g.min_minor -}}
     {{- if or (lt $major $minMajor) (and (eq $major $minMajor) (lt $minor $minMinor)) -}}
       {{- $minMajor = $major -}}{{- $minMinor = $minor -}}
     {{- end -}}
+    {{- $seenLines := $g.seen_lines -}}
+    {{- $_ := set $seenLines $pin.line true -}}
     {{- $lines := $g.lines -}}
-    {{- if $pin.line -}}{{- $lines = append $lines (dict "line" $pin.line "major" $major "minor" $minor) -}}{{- end -}}
-    {{- $_ := set $byPrefix $pin.prefix (dict "count" (add1 (int $g.count)) "min_major" $minMajor "min_minor" $minMinor "lines" $lines) -}}
+    {{- if $pin.line -}}
+      {{- $cur := index $lines $pin.line -}}
+      {{- if or (not $cur) (lt $major (int $cur.major)) (and (eq $major (int $cur.major)) (lt $minor (int $cur.minor))) -}}
+        {{- $_ := set $lines $pin.line (dict "major" $major "minor" $minor) -}}
+      {{- end -}}
+    {{- end -}}
+    {{- $_ := set $byPrefix $pin.prefix (dict "min_major" $minMajor "min_minor" $minMinor "lines" $lines "seen_lines" $seenLines) -}}
   {{- end -}}
 {{- end -}}
 {{- $below := dict -}}
@@ -32,11 +46,11 @@
     {{- if not (hasKey $rel "prefix") -}}{{- continue -}}{{- end -}}
     {{- $g := index $byPrefix $prefix -}}
     {{- $major := int $g.min_major -}}{{- $minor := int $g.min_minor -}}
-    {{- if gt (int $g.count) 1 -}}
+    {{- if gt (len $g.seen_lines) 1 -}}
       {{- $best := -1 -}}
-      {{- range $pin := $g.lines -}}
-        {{- if and (or (eq $rel.line $pin.line) (hasPrefix (printf "%s-" $pin.line) $rel.line)) (gt (len $pin.line) $best) -}}
-          {{- $best = len $pin.line -}}{{- $major = int $pin.major -}}{{- $minor = int $pin.minor -}}
+      {{- range $lineKey, $pin := $g.lines -}}
+        {{- if and (or (eq $rel.line $lineKey) (hasPrefix (printf "%s-" $lineKey) $rel.line)) (gt (len $lineKey) $best) -}}
+          {{- $best = len $lineKey -}}{{- $major = int $pin.major -}}{{- $minor = int $pin.minor -}}
         {{- end -}}
       {{- end -}}
     {{- end -}}

@@ -23,7 +23,12 @@ other wrappers select a new session's model.
 1. Merge provider references, then apply host conditions, owner switches,
    exclusions and protocol compatibility. The merge order is in
    [provider resolution](providers.md).
-2. Expand shared model aliases in each candidate.
+2. Expand shared model aliases in each candidate. A list-valued `llm.models`
+   line expands in-place from newest to oldest, so candidate selection picks
+   the latest release each provider serves. Bare scalar role entries (such as
+   Claude Code's `default_models`) pick the newest release present in the
+   selected provider's catalog when one is published, falling back to the first
+   entry otherwise.
 3. Keep the first candidate whose provider alias resolved. When that alias
    has a model list, the upstream id must be in it. `:effort` is not part of
    the id. An alias with no list, including a client that owns its catalog,

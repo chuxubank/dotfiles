@@ -121,9 +121,20 @@
     {{- end -}}
   {{- end -}}
 
+  {{- $extraSet := dict -}}
+  {{- range $extraId := default (list) (index $ep "extra_models") -}}
+    {{- $id := trim (toString $extraId) -}}
+    {{- if $id -}}
+      {{- $_ := set $extraSet $id true -}}
+      {{- if not (hasKey $sourceModels $id) -}}
+        {{- $_ := set $sourceModels $id (dict "id" $id) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+
   {{- $belowIds := includeTemplate "llm/filter-below" (dict "ids" (keys $sourceModels) "models" $.llm.models) | fromJson -}}
   {{- range $id, $sourceModel := $sourceModels -}}
-    {{- if hasKey $belowIds $id -}}
+    {{- if and (hasKey $belowIds $id) (not (hasKey $extraSet $id)) -}}
       {{- continue -}}
     {{- end -}}
     {{- $model := $sourceModel -}}

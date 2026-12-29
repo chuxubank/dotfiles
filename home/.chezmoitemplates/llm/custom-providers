@@ -71,9 +71,11 @@
       {{- end -}}
     {{- else -}}
       {{- $discovered = includeTemplate "llm/fetch-models" (merge (dict "metadata" true "host_env" $.host_env) $ep) | fromJson -}}
+      {{- $extraSet := dict -}}
+      {{- range $id := default (list) (index $ep "extra_models") -}}{{- $_ := set $extraSet (toString $id) true -}}{{- end -}}
       {{- $belowIds := includeTemplate "llm/filter-below" (dict "ids" (keys $discovered) "models" $.llm.models) | fromJson -}}
       {{- range $id, $model := $discovered -}}
-        {{- if hasKey $belowIds $id -}}
+        {{- if and (hasKey $belowIds $id) (not (hasKey $extraSet $id)) -}}
           {{- continue -}}
         {{- end -}}
         {{- $_ := set $source $id (default $id (index $model "name")) -}}
@@ -151,31 +153,49 @@
         {{- if ne $modelBase $baseURL -}}{{- $_ := set $entry "baseUrl" $modelBase -}}{{- end -}}
       {{- end -}}
       {{- if and (eq true (index $model "reasoning")) (hasKey $discovered $id) -}}
+        {{- $hasBudget := false -}}
+        {{- $effortLevels := list -}}
         {{- range $option := default (list) (index $model "reasoning_options") -}}
-          {{- if eq (index $option "type") "effort" -}}
-            {{- $levels := default (list) (index $option "values") -}}
-            {{- if $levels -}}
-              {{- $map := dict -}}
-              {{- range $level := list "off" "minimal" "low" "medium" "high" "xhigh" "max" -}}
-                {{- $value := "null" | fromJson -}}
-                {{- if has $level $levels -}}{{- $value = $level -}}{{- end -}}
-                {{- if and (eq $level "off") (has "none" $levels) -}}{{- $value = "none" -}}{{- end -}}
-                {{- $_ := set $map $level $value -}}
-              {{- end -}}
-              {{- if $piModel -}}
-                {{- $_ := set $entry "thinkingLevelMap" $map -}}
-              {{- else -}}
-                {{- $efforts := list -}}
-                {{- range $level := list "minimal" "low" "medium" "high" "xhigh" "max" -}}
-                  {{- if has $level $levels -}}{{- $efforts = append $efforts $level -}}{{- end -}}
-                {{- end -}}
-                {{- if $efforts -}}
-                  {{- $_ := set $entry "thinking" (dict "mode" "effort" "efforts" $efforts "defaultLevel" (first $efforts)) -}}
-                {{- end -}}
-              {{- end -}}
+          {{- if eq (index $option "type") "budget_tokens" -}}
+            {{- $hasBudget = true -}}
+          {{- else if eq (index $option "type") "effort" -}}
+            {{- $effortLevels = default (list) (index $option "values") -}}
+          {{- end -}}
+        {{- end -}}
+        {{- if $effortLevels -}}
+          {{- /* Anthropic models whose metadata advertises effort without
+                 budget_tokens reject thinking.type=enabled + budget. Project
+                 adaptive thinking directly instead of a static id list. */ -}}
+          {{- $adaptive := and (eq $model.api "anthropic-messages") (not $hasBudget) -}}
+          {{- if $piModel -}}
+            {{- $map := dict -}}
+            {{- range $level := list "off" "minimal" "low" "medium" "high" "xhigh" "max" -}}
+              {{- $value := "null" | fromJson -}}
+              {{- if has $level $effortLevels -}}{{- $value = $level -}}{{- end -}}
+              {{- if and (eq $level "off") (has "none" $effortLevels) -}}{{- $value = "none" -}}{{- end -}}
+              {{- $_ := set $map $level $value -}}
+            {{- end -}}
+            {{- $_ := set $entry "thinkingLevelMap" $map -}}
+            {{- if $adaptive -}}
+              {{- $_ := set $entry "compat" (dict "forceAdaptiveThinking" true) -}}
+            {{- end -}}
+          {{- else -}}
+            {{- $efforts := list -}}
+            {{- range $level := list "minimal" "low" "medium" "high" "xhigh" "max" -}}
+              {{- if has $level $effortLevels -}}{{- $efforts = append $efforts $level -}}{{- end -}}
+            {{- end -}}
+            {{- if $efforts -}}
+              {{- $mode := ternary "anthropic-adaptive" "effort" $adaptive -}}
+              {{- $_ := set $entry "thinking" (dict "mode" $mode "efforts" $efforts "defaultLevel" (first $efforts)) -}}
             {{- end -}}
           {{- end -}}
         {{- end -}}
+      {{- end -}}
+      {{- if and $piModel (hasKey $overrides $id) (hasKey (index $overrides $id) "compat") -}}
+        {{- $_ := set $entry "compat" (mergeOverwrite (default dict (index $entry "compat")) (deepCopy (index (index $overrides $id) "compat"))) -}}
+      {{- end -}}
+      {{- if and (not $piModel) (hasKey $overrides $id) (hasKey (index $overrides $id) "thinking") -}}
+        {{- $_ := set $entry "thinking" (mergeOverwrite (default dict (index $entry "thinking")) (deepCopy (index (index $overrides $id) "thinking"))) -}}
       {{- end -}}
       {{- $models = append $models $entry -}}
     {{- end -}}

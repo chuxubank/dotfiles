@@ -10,8 +10,16 @@
   {{- $ids := list -}}
   {{- if eq (kindOf $value) "string" -}}
     {{- $ids = list $value -}}
+  {{- else if eq (kindOf $value) "slice" -}}
+    {{- $ids = $value -}}
   {{- else if eq (kindOf $value) "map" -}}
-    {{- range $line, $pinId := $value -}}{{- $ids = append $ids $pinId -}}{{- end -}}
+    {{- range $line, $entry := $value -}}
+      {{- if eq (kindOf $entry) "slice" -}}
+        {{- $ids = concat $ids $entry -}}
+      {{- else -}}
+        {{- $ids = append $ids $entry -}}
+      {{- end -}}
+    {{- end -}}
   {{- end -}}
   {{- range $pinId := $ids -}}
     {{- $pin := includeTemplate "llm/model-release" (dict "id" $pinId) | fromJson -}}

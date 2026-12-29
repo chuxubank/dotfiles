@@ -17,10 +17,12 @@
     {{- end -}}
   {{- else -}}
     {{- $fetched := includeTemplate "llm/fetch-models" (merge (dict "metadata" true "host_env" .host_env) $ep) | fromJson -}}
+    {{- $extraSet := dict -}}
+    {{- range $id := default (list) (index $ep "extra_models") -}}{{- $_ := set $extraSet (toString $id) true -}}{{- end -}}
     {{- $belowIds := includeTemplate "llm/filter-below" (dict "ids" (keys $fetched) "models" $.llm.models) | fromJson -}}
     {{- $source = dict -}}
     {{- range $id, $card := $fetched -}}
-      {{- if not (hasKey $belowIds $id) -}}
+      {{- if or (not (hasKey $belowIds $id)) (hasKey $extraSet $id) -}}
         {{- $_ := set $source $id $card -}}
       {{- end -}}
     {{- end -}}

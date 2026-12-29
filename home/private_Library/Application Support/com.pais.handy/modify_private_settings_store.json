@@ -24,7 +24,7 @@
   {{- $aliases := default dict .llm.models -}}
   {{- $candidates := list -}}
   {{- range $c := $post -}}
-    {{- $candidates = append $candidates (includeTemplate "llm/resolve-model-alias" (dict "model" (toString $c) "aliases" $aliases)) -}}
+    {{- $candidates = concat $candidates (includeTemplate "llm/resolve-model-alias" (dict "model" (toString $c) "aliases" $aliases "expand" true) | fromJson) -}}
   {{- end -}}
   {{- $aliasSet := dict -}}
   {{- $catalogs := dict -}}

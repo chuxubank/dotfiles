@@ -1050,6 +1050,160 @@ def check_agy_api(home):
     assert gcard["modelFeatures"]["supportsThinking"] is True, gcard
 
 
+def check_extra_and_adaptive(home):
+    # extra_models unions unlisted ids into discovered providers, enriches them
+    # from models-dev, avoids duplicates, and derives adaptive thinking from
+    # reasoning_options (effort without budget_tokens) on anthropic-messages.
+    ds_file = home / ".cache/llm/data-set/models-dev.json"
+    ds_file.parent.mkdir(parents=True, exist_ok=True)
+    ds_file.write_text(json.dumps({
+        "anthropic": {
+            "id": "anthropic",
+            "models": {
+                "claude-opus-5-6": {
+                    "id": "claude-opus-5-6",
+                    "name": "Claude Opus 5.6",
+                    "reasoning": True,
+                    "reasoning_options": [{"type": "effort", "values": ["low", "medium", "high", "xhigh", "max"]}],
+                    "modalities": {"input": ["text", "image"]},
+                    "limit": {"context": 1000000, "output": 128000},
+                    "cost": {"input": 4, "output": 20, "cache_read": 0.2, "cache_write": 5},
+                    "tool_call": True,
+                },
+                "claude-sonnet-5-5": {
+                    "id": "claude-sonnet-5-5",
+                    "name": "Claude Sonnet 5.5",
+                    "reasoning": True,
+                    "reasoning_options": [{"type": "effort", "values": ["low", "medium", "high", "xhigh", "max"]}],
+                    "modalities": {"input": ["text", "image"]},
+                    "limit": {"context": 1000000, "output": 128000},
+                    "cost": {"input": 3, "output": 15, "cache_read": 0.3, "cache_write": 3.75},
+                    "tool_call": True,
+                },
+                "claude-opus-4-6": {
+                    "id": "claude-opus-4-6",
+                    "name": "Claude Opus 4.6",
+                    "reasoning": True,
+                    "reasoning_options": [
+                        {"type": "toggle"},
+                        {"type": "effort", "values": ["low", "medium", "high", "max"]},
+                        {"type": "budget_tokens", "min": 1024},
+                    ],
+                    "modalities": {"input": ["text", "image"]},
+                    "limit": {"context": 200000, "output": 64000},
+                    "tool_call": True,
+                },
+            },
+        },
+        "openai": {
+            "id": "openai",
+            "models": {
+                "gpt-6.2-sol": {
+                    "id": "gpt-6.2-sol",
+                    "name": "GPT-6.2 Sol",
+                    "reasoning": True,
+                    "reasoning_options": [{"type": "effort", "values": ["low", "medium", "high"]}],
+                    "limit": {"context": 400000, "output": 128000},
+                    "tool_call": True,
+                },
+            },
+        },
+    }))
+    cc_cache = home / ".cache/llm/models/iv-cc.json"
+    cc_cache.parent.mkdir(parents=True, exist_ok=True)
+    cc_cache.write_text(json.dumps({"data": [
+        {"id": "claude-sonnet-5-5"},
+        {"id": "claude-opus-4-6"},
+    ]}))
+    codex_cache = home / ".cache/llm/models/iv-codex.json"
+    codex_cache.write_text(json.dumps({"data": [{"id": "gpt-6.2-sol"}]}))
+    llm_cfg = {
+        "compaction": {"thresholds": []},
+        "models": {
+            "claude": {
+                "opus": ["claude-opus-5-6", "claude-opus-4-6"],
+                "sonnet": ["claude-sonnet-5-6", "claude-sonnet-5-5"],
+            },
+            "gpt": {"sol": "gpt-6.2-sol"},
+        },
+        "data_sets": {"models-dev": {"type": "models-dev", "file_path": "models-dev-api"}},
+        "default_providers": {
+            "iv-cc": {
+                "provider": "iv",
+                "type": "anthropic-messages",
+                "models_cache": "iv-cc-models-api",
+                "extra_models": ["claude-opus-5-6", "claude-sonnet-5-5"],
+            },
+            "iv-codex": {
+                "provider": "iv",
+                "models_cache": "iv-codex-models-api",
+            },
+        },
+        "providers": {
+            "iv": {
+                "base_url": "https://offline.invalid",
+                "data_set": "models-dev",
+            },
+        },
+        "tools": {
+            "pi": {},
+            "omp": {},
+            "pen": {"supported_provider_types": ["openai-completions", "anthropic-messages"]},
+            "codex": {"model": "iv-cc/claude-opus-5-6", "reasoning_effort": "high"},
+        },
+    }
+    for tool, path, as_yaml in (
+        ("pi", "home/dot_pi/private_agent/models.json.tmpl", False),
+        ("omp", "home/dot_omp/private_agent/models.yml.tmpl", True),
+        ("pen", "home/dot_pencil/models.json.tmpl", False),
+    ):
+        cfg = json.loads(render(path, llm_cfg, home, yaml=as_yaml))
+        cc_rows = cfg["providers"]["iv-cc"]["models"]
+        # Duplicate extra_models entry (claude-sonnet-5-5) must appear only once.
+        assert len(cc_rows) == 3, (tool, [m["id"] for m in cc_rows])
+        cc = {m["id"]: m for m in cc_rows}
+        codex_row = cfg["providers"]["iv-codex"]["models"][0]
+        opus56 = cc["claude-opus-5-6"]
+        sonnet55 = cc["claude-sonnet-5-5"]
+        opus46 = cc["claude-opus-4-6"]
+        assert opus56["name"] == "Claude Opus 5.6" and opus56["contextWindow"] == 1000000
+        if tool == "omp":
+            assert opus56["thinking"]["mode"] == "anthropic-adaptive", opus56
+            assert sonnet55["thinking"]["mode"] == "anthropic-adaptive", sonnet55
+            assert opus46["thinking"]["mode"] == "effort", opus46
+            assert codex_row["thinking"]["mode"] == "effort", codex_row
+        else:
+            assert opus56.get("compat", {}).get("forceAdaptiveThinking") is True, (tool, opus56)
+            assert sonnet55.get("compat", {}).get("forceAdaptiveThinking") is True, (tool, sonnet55)
+            assert "forceAdaptiveThinking" not in opus46.get("compat", {}), (tool, opus46)
+            assert "forceAdaptiveThinking" not in codex_row.get("compat", {}), (tool, codex_row)
+
+    # Explicit per-model override can still disable or alter adaptive thinking.
+    overridden = copy.deepcopy(llm_cfg)
+    overridden["tools"]["pi"]["providers"] = {"iv-cc": {"model_overrides": {
+        "claude-opus-5-6": {"compat": {"forceAdaptiveThinking": False}},
+    }}}
+    overridden["tools"]["omp"]["providers"] = {"iv-cc": {"model_overrides": {
+        "claude-opus-5-6": {"thinking": {"mode": "effort"}},
+    }}}
+    pi_ov = json.loads(render("home/dot_pi/private_agent/models.json.tmpl", overridden, home))
+    omp_ov = json.loads(render("home/dot_omp/private_agent/models.yml.tmpl", overridden, home, yaml=True))
+    pi_56 = next(m for m in pi_ov["providers"]["iv-cc"]["models"] if m["id"] == "claude-opus-5-6")
+    omp_56 = next(m for m in omp_ov["providers"]["iv-cc"]["models"] if m["id"] == "claude-opus-5-6")
+    assert pi_56["compat"]["forceAdaptiveThinking"] is False, pi_56
+    assert omp_56["thinking"]["mode"] == "effort", omp_56
+
+    # codex-model-catalog also picks up extra_models enriched from models-dev.
+    codex_cat = json.loads(render(
+        "home/.chezmoitemplates/llm/codex-model-catalog", llm_cfg, home,
+        extra={"catalogProvider": "iv-cc"},
+    ))
+    by_slug = {m["slug"]: m for m in codex_cat["models"]}
+    assert "claude-opus-5-6" in by_slug, by_slug
+    assert by_slug["claude-opus-5-6"]["display_name"] == "Claude Opus 5.6", by_slug["claude-opus-5-6"]
+    assert by_slug["claude-opus-5-6"]["context_window"] == 1000000, by_slug["claude-opus-5-6"]
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp)
@@ -1071,6 +1225,7 @@ def main():
         home = Path(tmp)
         check_model_cache(home)
         check_gptel(home)
+        check_extra_and_adaptive(home)
 
 main()
 print("ok native providers: Aider routing, Goose sync/retry/cleanup, CC deterministic selection, Grok provider pool, Craft endpoints, GPTel declared backends, model cache refresh")

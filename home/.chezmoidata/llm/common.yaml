@@ -3,10 +3,13 @@ llm:
   # ── Shared model ids ────────────────────────────────────────────────
   # A one-id family is ${family}; a split family is ${family.line}.
   # llm/tool-config expands either form before provider selection.
-  # Keep provider aliases in each tool config. A line's value is its latest id,
-  # and that line is the picker floor. Several lines on one stem use the oldest.
-  # A fetched catalog drops an older id of that line. Do not suffix a family
-  # or a line with _primary.
+  # Keep provider aliases in each tool config. A line's value is its latest id
+  # or an ordered [newest, ..., oldest] list while providers roll out at
+  # different speeds: candidate lists expand newest-first and pick the first
+  # release each provider serves, while the oldest entry sets the picker and
+  # catalog floor. Several lines on one stem use the oldest. A fetched catalog
+  # drops an older id of that line. Do not suffix a family or a line with
+  # _primary.
   models:
     gpt:
       astra: gpt-6.3-astra
@@ -15,8 +18,12 @@ llm:
       luna: gpt-6-luna
     claude:
       fable: claude-fable-5-2
-      opus: claude-opus-5-5
-      sonnet: claude-sonnet-5-5
+      opus:
+        - claude-opus-5-6
+        - claude-opus-5-5
+      sonnet:
+        - claude-sonnet-5-6
+        - claude-sonnet-5-5
       haiku: claude-haiku-5-5
     gemini:
       argon: gemini-4-argon
@@ -34,15 +41,6 @@ llm:
       spark: muse-spark-1.3
       ember: muse-ember-1.1
       wonder: muse-wonder-1.0
-
-  # Anthropic ids that reject thinking.type=enabled plus a token budget.
-  # Projected only onto anthropic-messages rows: OMP sets thinking.mode,
-  # Pi and Pen set compat.forceAdaptiveThinking.
-  adaptive_thinking:
-    - claude-haiku-5-5
-    - claude-opus-5-5
-    - claude-sonnet-5
-    - claude-sonnet-5-5
 
   # One rule is a percent of the window, a free reserve, or the used-token
   # count where compaction starts. match is tested against provider/id.
@@ -92,6 +90,9 @@ llm:
         provider: iv
         type: anthropic-messages
         auth_field: cc-auth-token
+        # Accepted by the cc endpoint even though /v1/models does not list it.
+        extra_models:
+          - claude-opus-5-6
       # The default token's Anthropic surface. ${claude.fable} needs exactly
       # this: the cc group 404s that id, and the OpenAI-typed `iv` alias is
       # rejected for sending reasoning_effort. The catalog is scoped to that

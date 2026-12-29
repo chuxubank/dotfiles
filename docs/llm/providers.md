@@ -43,15 +43,18 @@ Shared provider sets apply to every configured client; adding a client must not
 require copying the IV alias table. Host conditions and protocol compatibility
 still gate each alias. Clients with a picker allowlist inherit the provider's
 patterns. `*`, `**`, `alias/*` and `alias/**` do not admit the whole catalog.
-A line in `llm.models` is the picker floor for that stem. Several lines on one
-stem, such as the GPT lines, use the oldest so a newer sibling does not hide an
-older current line. Those globs become that release and anything newer. A fetched
-catalog also drops an id older than its matching line; an explicit `models` list
-is not filtered, and an id with no matching line stays. A tool pattern names the
-family and, when it has a provider prefix, which alias. Digits written on the
-pattern are not a second floor. A pattern that names no family, such as
-`default`, stays as written. Registering a provider still adds its families; it
-does not add older releases the floor excludes.
+A line in `llm.models` is either a single latest id or an ordered
+`[newest, ..., oldest]` list while providers upgrade out of sync. Its oldest
+entry is the picker and catalog floor for that stem; several lines on one stem,
+such as the GPT lines, use the oldest so a newer sibling does not hide an older
+current line. Those globs become that release and anything newer. A fetched
+catalog also drops an id older than its matching line; an explicit `models`
+list or `extra_models` entry is not filtered, and an id with no matching line
+stays. A tool pattern names the family and, when it has a provider prefix,
+which alias. Digits written on the pattern are not a second floor. A pattern
+that names no family, such as `default`, stays as written. Registering a
+provider still adds its families; it does not add older releases the floor
+excludes.
 
 Unknown provider or set references fail rendering. Disabled, incompatible or
 excluded aliases do not contribute picker patterns; explicit patterns naming
@@ -81,6 +84,14 @@ Endpoint and credential construction belong to the provider definition:
   endpoint metadata overrides vendor catalog data, then explicit per-model
   overrides win. Missing fields keep the renderer's fallbacks. Advertised
   per-token prices are converted to the clients' per-million-token unit.
+  `extra_models` on a provider or alias appends unlisted upstream ids that the
+  endpoint accepts without disabling discovery; discovered entries still win
+  once the endpoint begins advertising them.
+  For `anthropic-messages` rows, adaptive thinking (`thinking.mode:
+  anthropic-adaptive` in OMP, `compat.forceAdaptiveThinking: true` in Pi and
+  Pen) is derived from `reasoning_options`: models that declare `effort`
+  without `budget_tokens` receive it automatically, while `model_overrides`
+  still overrides per model.
 - Clients with a command-based credential field use `pass-field`; other
   clients receive the resolved key in their private config.
 

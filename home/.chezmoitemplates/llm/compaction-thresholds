@@ -5,41 +5,43 @@
 {{- if not (kindIs "slice" $rules) -}}{{- fail "llm.compaction.thresholds must be a list" -}}{{- end -}}
 {{- $ranked := dict -}}
 {{- range $i, $rule := $rules -}}
-  {{- $match := includeTemplate "llm/resolve-model-alias" (dict "model" $rule.match "aliases" (default dict $.llm.models)) -}}
-  {{- if not (regexMatch `^[A-Za-z0-9@._:*-]+(/[A-Za-z0-9@._:*-]+)*$` $match) -}}
-    {{- fail (printf "invalid compaction glob %q" $match) -}}
-  {{- end -}}
-  {{- if not (contains "/" $match) -}}{{- $match = printf "**/%s" $match -}}{{- end -}}
-  {{- $segments := splitList "/" $match -}}
-  {{- $regex := "^" -}}
-  {{- range $j, $segment := $segments -}}
-    {{- $last := eq $j (sub (len $segments) 1) -}}
-    {{- if eq $segment "**" -}}
-      {{- $regex = print $regex (ternary ".*" "([^/]+/)*" $last) -}}
-    {{- else -}}
-      {{- if contains "**" $segment -}}{{- fail (printf "** must occupy a whole segment in %q" $match) -}}{{- end -}}
-      {{- $regex = print $regex (replace `\*` "[^/]*" (regexQuoteMeta $segment)) (ternary "" "/" $last) -}}
+  {{- $matches := includeTemplate "llm/resolve-model-alias" (dict "model" $rule.match "aliases" (default dict $.llm.models) "expand" true) | fromJson -}}
+  {{- range $k, $match := $matches -}}
+    {{- if not (regexMatch `^[A-Za-z0-9@._:*-]+(/[A-Za-z0-9@._:*-]+)*$` $match) -}}
+      {{- fail (printf "invalid compaction glob %q" $match) -}}
     {{- end -}}
+    {{- if not (contains "/" $match) -}}{{- $match = printf "**/%s" $match -}}{{- end -}}
+    {{- $segments := splitList "/" $match -}}
+    {{- $regex := "^" -}}
+    {{- range $j, $segment := $segments -}}
+      {{- $last := eq $j (sub (len $segments) 1) -}}
+      {{- if eq $segment "**" -}}
+        {{- $regex = print $regex (ternary ".*" "([^/]+/)*" $last) -}}
+      {{- else -}}
+        {{- if contains "**" $segment -}}{{- fail (printf "** must occupy a whole segment in %q" $match) -}}{{- end -}}
+        {{- $regex = print $regex (replace `\*` "[^/]*" (regexQuoteMeta $segment)) (ternary "" "/" $last) -}}
+      {{- end -}}
+    {{- end -}}
+    {{- $values := pick $rule "percent" "reserve_tokens" "trigger_tokens" -}}
+    {{- if ne (len $values) 1 -}}
+      {{- fail (printf "llm.compaction.thresholds %q needs exactly one of percent, reserve_tokens, trigger_tokens" $match) -}}
+    {{- end -}}
+    {{- $entry := dict "match" $match "regex" (print $regex "$") -}}
+    {{- range $kind, $value := $values -}}
+      {{- $n := int $value -}}
+      {{- if or (le $n 0) (and (eq $kind "percent") (ge $n 100)) -}}{{- fail (printf "invalid %s %v in %q" $kind $value $match) -}}{{- end -}}
+      {{- $_ := set $entry $kind $n -}}
+    {{- end -}}
+    {{- if regexMatch `^\*\*/[^*/]+\*$` $match -}}
+      {{- $_ := set $entry "stem" (trimSuffix "*" (last $segments)) -}}
+    {{- end -}}
+    {{- $literal := replace "*" "" $match -}}
+    {{- $stars := sub (len $match) (len $literal) -}}
+    {{- /* Separators around a recursive wildcard add no literal specificity. */ -}}
+    {{- $letters := len (replace "/" "" $literal) -}}
+    {{- $rank := printf "%t:%08d:%08d:%08d:%04d" (not (contains "*" (first $segments))) $letters (sub 99999999 $stars) (sub (len $rules) $i) (sub 9999 $k) -}}
+    {{- $_ := set $ranked $rank $entry -}}
   {{- end -}}
-  {{- $values := pick $rule "percent" "reserve_tokens" "trigger_tokens" -}}
-  {{- if ne (len $values) 1 -}}
-    {{- fail (printf "llm.compaction.thresholds %q needs exactly one of percent, reserve_tokens, trigger_tokens" $match) -}}
-  {{- end -}}
-  {{- $entry := dict "match" $match "regex" (print $regex "$") -}}
-  {{- range $kind, $value := $values -}}
-    {{- $n := int $value -}}
-    {{- if or (le $n 0) (and (eq $kind "percent") (ge $n 100)) -}}{{- fail (printf "invalid %s %v in %q" $kind $value $match) -}}{{- end -}}
-    {{- $_ := set $entry $kind $n -}}
-  {{- end -}}
-  {{- if regexMatch `^\*\*/[^*/]+\*$` $match -}}
-    {{- $_ := set $entry "stem" (trimSuffix "*" (last $segments)) -}}
-  {{- end -}}
-  {{- $literal := replace "*" "" $match -}}
-  {{- $stars := sub (len $match) (len $literal) -}}
-  {{- /* Separators around a recursive wildcard add no literal specificity. */ -}}
-  {{- $letters := len (replace "/" "" $literal) -}}
-  {{- $rank := printf "%t:%08d:%08d:%08d" (not (contains "*" (first $segments))) $letters (sub 99999999 $stars) (sub (len $rules) $i) -}}
-  {{- $_ := set $ranked $rank $entry -}}
 {{- end -}}
 {{- $out := list -}}
 {{- range $rank := keys $ranked | sortAlpha | reverse -}}{{- $out = append $out (index $ranked $rank) -}}{{- end -}}

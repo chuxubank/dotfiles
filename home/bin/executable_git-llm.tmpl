@@ -54,13 +54,13 @@
         {{- if and (eq $agent "pi") (hasPrefix "@" $raw) -}}
           {{- fail (printf "git_llm: OMP role %q cannot be used with pi (%s.%s)" $raw $agent $name) -}}
         {{- end -}}
-        {{- $cand := $raw -}}
-        {{- if eq $cand "local" -}}
-          {{- $cand = $localModel -}}
+        {{- $cands := list -}}
+        {{- if eq $raw "local" -}}
+          {{- if $localModel -}}{{- $cands = list $localModel -}}{{- end -}}
         {{- else -}}
-          {{- $cand = includeTemplate "llm/resolve-model-alias" (dict "model" $cand "aliases" $aliases) -}}
+          {{- $cands = includeTemplate "llm/resolve-model-alias" (dict "model" $raw "aliases" $aliases "expand" true) | fromJson -}}
         {{- end -}}
-        {{- if $cand -}}
+        {{- range $cand := $cands -}}
           {{- if or (regexMatch `\s` $cand) (hasPrefix "-" $cand) -}}
             {{- fail (printf "git_llm: invalid resolved %s.%s selector %q" $agent $name $cand) -}}
           {{- end -}}

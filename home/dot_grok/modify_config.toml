@@ -56,7 +56,7 @@
 {{- /* The daemon catalog lists the stem. Fast is [fast=true] on that id.
        A *-build-fast row is not in the list and gets no model table. */ -}}
 {{- $cfg := includeTemplate "llm/tool-config" (merge (dict "tool" "grok") .) | fromJson -}}
-{{- $grokStem := index .llm.models "grok" -}}
+{{- $grokStem := includeTemplate "llm/resolve-model-alias" (dict "model" "${grok}" "aliases" .llm.models) -}}
 {{- $managed := dict
   "features" (dict "terminal_theme" true)
   "ui" (dict "theme" "terminal")

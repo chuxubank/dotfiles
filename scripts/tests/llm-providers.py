@@ -209,6 +209,68 @@ missing = capture(root, ["execute-template"], stdin=template)
 assert missing.returncode == 0, missing.stderr
 assert json.loads(missing.stdout)["model"] == "gateway/grok/kept"
 
+# extra_models unions with a published cache without replacing discovery, and
+# list-valued llm.models lines pick the newest release each provider serves
+# (including bare scalar default_models against the selected provider).
+rollout_dir = Path(tempfile.mkdtemp())
+slow_cache = rollout_dir / "slow.json"
+fast_cache = rollout_dir / "fast.json"
+slow_cache.write_text(json.dumps({"data": [
+    {"id": "claude-opus-5-5"},
+    {"id": "claude-sonnet-5-5"},
+]}))
+fast_cache.write_text(json.dumps({"data": [
+    {"id": "claude-opus-5-6"},
+    {"id": "claude-sonnet-5-6"},
+]}))
+rollout = copy.deepcopy(fixture)
+rollout["models"] = {
+    "claude": {
+        "opus": ["claude-opus-5-6", "claude-opus-5-5"],
+        "sonnet": ["claude-sonnet-5-6", "claude-sonnet-5-5"],
+    },
+}
+rollout["default_providers"] = {
+    "slow": {
+        "provider": "gateway",
+        "models_cache": "slow-models",
+        "extra_models": ["claude-opus-5-6"],
+    },
+    "fast": {
+        "provider": "other",
+        "models_cache": "fast-models",
+    },
+}
+rollout["tools"]["fixture"] = {
+    "model": ["slow/${claude.sonnet}", "fast/${claude.sonnet}"],
+    "default_models": {
+        "plan": ["slow/${claude.opus}:high"],
+        "advisor": ["slow/${claude.sonnet}:medium"],
+        "fast_advisor": ["fast/${claude.sonnet}:medium"],
+        "opus": "${claude.opus}",
+        "sonnet": "${claude.sonnet}",
+    },
+}
+rollout_tmpl = (
+    context_overlay({
+        "llm": rollout,
+        "path": {"cache": {
+            "slow-models": str(slow_cache),
+            "fast-models": str(fast_cache),
+        }},
+    }, clear=("llm",))
+    + '{{- includeTemplate "llm/tool-config" (mergeOverwrite $ctx (dict "tool" "fixture")) -}}'
+)
+rollout_res = capture(root, ["execute-template"], stdin=rollout_tmpl)
+assert rollout_res.returncode == 0, rollout_res.stderr
+rollout_cfg = json.loads(rollout_res.stdout)
+assert rollout_cfg["model"] == "slow/claude-sonnet-5-5", rollout_cfg
+assert rollout_cfg["default_models"]["plan"] == "slow/claude-opus-5-6:high", rollout_cfg
+assert rollout_cfg["default_models"]["advisor"] == "slow/claude-sonnet-5-5:medium", rollout_cfg
+assert rollout_cfg["default_models"]["fast_advisor"] == "fast/claude-sonnet-5-6:medium", rollout_cfg
+assert rollout_cfg["default_models"]["opus"] == "claude-opus-5-6", rollout_cfg
+assert rollout_cfg["default_models"]["sonnet"] == "claude-sonnet-5-5", rollout_cfg
+
 # Invalid effective refs fail early, including inherited OpenRouter aliases.
 data = copy.deepcopy(fixture)
 data["default_providers"] = ["missing"]

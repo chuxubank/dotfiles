@@ -1,30 +1,86 @@
 {{- /* llm/resolve-model-alias — Expand ${name} and ${family.line} tokens.
-       Input: model — model id/reference, aliases — llm.models map.
-       A string entry is ${name}. A map entry is one family: each child
-       string is ${family.line}. Unknown tokens fail instead of leaking
-       into generated tool configs. */ -}}
+       Input: model — model id/reference, aliases — llm.models map,
+              expand — optional bool; when true, output a JSON list of all
+              expanded candidates in priority order. Default false returns a
+              single string using the first (latest) id of any list-valued line.
+       A string entry is ${name}; a non-empty list is ordered newest first.
+       A map entry is one family: each child string or non-empty list is
+       ${family.line}. Unknown tokens fail instead of leaking into configs. */ -}}
 {{- $model := .model -}}
+{{- $expand := eq true (index . "expand") -}}
 {{- if contains "${" $model -}}
   {{- $flat := dict -}}
   {{- range $name, $value := default dict .aliases -}}
     {{- if eq (kindOf $value) "string" -}}
-      {{- $_ := set $flat $name $value -}}
-    {{- else if eq (kindOf $value) "map" -}}
-      {{- range $line, $id := $value -}}
+      {{- $_ := set $flat $name (list $value) -}}
+    {{- else if eq (kindOf $value) "slice" -}}
+      {{- if eq (len $value) 0 -}}
+        {{- fail (printf "llm/resolve-model-alias: %s must not be empty" $name) -}}
+      {{- end -}}
+      {{- $ids := list -}}
+      {{- range $id := $value -}}
         {{- if ne (kindOf $id) "string" -}}
-          {{- fail (printf "llm/resolve-model-alias: %s.%s must be a model id" $name $line) -}}
+          {{- fail (printf "llm/resolve-model-alias: %s entries must be model ids" $name) -}}
         {{- end -}}
-        {{- $_ := set $flat (printf "%s.%s" $name $line) $id -}}
+        {{- $ids = append $ids $id -}}
+      {{- end -}}
+      {{- $_ := set $flat $name $ids -}}
+    {{- else if eq (kindOf $value) "map" -}}
+      {{- range $line, $entry := $value -}}
+        {{- if eq (kindOf $entry) "string" -}}
+          {{- $_ := set $flat (printf "%s.%s" $name $line) (list $entry) -}}
+        {{- else if eq (kindOf $entry) "slice" -}}
+          {{- if eq (len $entry) 0 -}}
+            {{- fail (printf "llm/resolve-model-alias: %s.%s must not be empty" $name $line) -}}
+          {{- end -}}
+          {{- $ids := list -}}
+          {{- range $id := $entry -}}
+            {{- if ne (kindOf $id) "string" -}}
+              {{- fail (printf "llm/resolve-model-alias: %s.%s entries must be model ids" $name $line) -}}
+            {{- end -}}
+            {{- $ids = append $ids $id -}}
+          {{- end -}}
+          {{- $_ := set $flat (printf "%s.%s" $name $line) $ids -}}
+        {{- else -}}
+          {{- fail (printf "llm/resolve-model-alias: %s.%s must be a model id or list of ids" $name $line) -}}
+        {{- end -}}
       {{- end -}}
     {{- else -}}
-      {{- fail (printf "llm/resolve-model-alias: %s must be a model id or a line map" $name) -}}
+      {{- fail (printf "llm/resolve-model-alias: %s must be a model id, list of ids, or line map" $name) -}}
     {{- end -}}
   {{- end -}}
-  {{- range $name, $value := $flat -}}
-    {{- $model = replace (printf "${%s}" $name) $value $model -}}
+  {{- if $expand -}}
+    {{- $results := list $model -}}
+    {{- range $name := keys $flat | sortAlpha -}}
+      {{- $token := printf "${%s}" $name -}}
+      {{- if contains $token $model -}}
+        {{- $vals := index $flat $name -}}
+        {{- $next := list -}}
+        {{- range $cur := $results -}}
+          {{- range $v := $vals -}}
+            {{- $next = append $next (replace $token $v $cur) -}}
+          {{- end -}}
+        {{- end -}}
+        {{- $results = $next -}}
+      {{- end -}}
+    {{- end -}}
+    {{- range $r := $results -}}
+      {{- if regexMatch `\$\{[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?\}` $r -}}
+        {{- fail (printf "llm/resolve-model-alias: unknown alias in %q" $r) -}}
+      {{- end -}}
+    {{- end -}}
+    {{- $results | toJson -}}
+  {{- else -}}
+    {{- range $name := keys $flat | sortAlpha -}}
+      {{- $model = replace (printf "${%s}" $name) (index (index $flat $name) 0) $model -}}
+    {{- end -}}
+    {{- if regexMatch `\$\{[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?\}` $model -}}
+      {{- fail (printf "llm/resolve-model-alias: unknown alias in %q" $model) -}}
+    {{- end -}}
+    {{- $model -}}
   {{- end -}}
-  {{- if regexMatch `\$\{[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?\}` $model -}}
-    {{- fail (printf "llm/resolve-model-alias: unknown alias in %q" $model) -}}
-  {{- end -}}
+{{- else if $expand -}}
+  {{- list $model | toJson -}}
+{{- else -}}
+  {{- $model -}}
 {{- end -}}
-{{- $model -}}
