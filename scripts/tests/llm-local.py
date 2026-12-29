@@ -1155,7 +1155,7 @@ with tempfile.TemporaryDirectory() as tmp2:
     rebase = subprocess.run([real_git, "rev-parse", "-q", "--verify", "REBASE_HEAD"], cwd=repo, capture_output=True, text=True)
     assert rebase.returncode != 0
 
-    # Upstream is current, but the push is rejected: fetch, do not rebase.
+    # A hook rejects the push: do not fetch or rebase.
     make_repo()
     stage("keep.org", "keep\n")
     git("commit", "-q", "-m", "base")
@@ -1171,8 +1171,46 @@ with tempfile.TemporaryDirectory() as tmp2:
     assert result.returncode != 0, result.stderr
     assert subject() == "feat: rejected"
     assert remote_log(hook_bare)[:2] == ["base", "init"]
-    assert "fetch" in git_cmds() and "pull" not in git_cmds() and "rebase" not in git_cmds()
+    assert "fetch" not in git_cmds() and "pull" not in git_cmds() and "rebase" not in git_cmds()
     assert git_cmds().count("push") == 1
+
+    # Triangular workflow: push to a fork while tracking upstream.
+    # Both repos advanced independently. A fork rejection must never
+    # rewrite the local commit onto upstream.
+    make_repo()
+    stage("base.org", "base\n")
+    git("commit", "-q", "-m", "base")
+    base = head()
+    upstream = tdir / "tri-upstream.git"
+    fork = tdir / "tri-fork.git"
+    for name, bare in (("upstream", upstream), ("fork", fork)):
+        subprocess.run([real_git, "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+        git("remote", "add", name, str(bare))
+        git("push", "-q", name, "HEAD:main")
+    git("branch", "--set-upstream-to=upstream/main")
+    git("config", "remote.pushDefault", "fork")
+    git("config", "push.default", "current")
+    for bare in (upstream, fork):
+        other = clone_of(bare)
+        (other / "remote.org").write_text(f"{bare.name}\n")
+        git("add", "remote.org", cwd=other)
+        git("commit", "-q", "-m", "remote edit", cwd=other)
+        git("push", "-q", cwd=other)
+        shutil.rmtree(other)
+    stage("local.org", "local\n")
+    result = run(["ship", "--agent", "pi"], cwd=repo, reply="feat: triangle")
+    assert result.returncode != 0, result.stderr
+    assert subject() == "feat: triangle"
+    assert git("rev-parse", "HEAD^").stdout.strip() == base
+    assert "fetch" not in git_cmds() and "pull" not in git_cmds()
+    assert git_cmds().count("push") == 1
+    # A single remote name with a different pushurl is triangular too.
+    git("config", "--unset", "remote.pushDefault")
+    git("config", "remote.upstream.pushurl", str(fork))
+    before = head()
+    result = run(["ship", "--agent", "omp"], cwd=repo)
+    assert result.returncode != 0, result.stderr
+    assert head() == before and "pull" not in git_cmds() and "fetch" not in git_cmds()
 
     # Overlapping remote edit: abort the rebase and keep the local commit.
     make_repo()

@@ -154,8 +154,9 @@ deliberately unset, and subagent overrides are in
 stay in =omp.yaml=.
 
 =git llm commit= commits staged changes. =git llm ship= also pushes, and rebases
-onto upstream when that push is rejected because the remote has commits the
-local branch does not. A conflicting rebase is aborted and the local commit
+onto upstream only when a non-fast-forward rejection concerns the same
+upstream repository and branch, and a fetch confirms remote commits are missing locally.
+A separate fork push or another rejection does not trigger a rebase. A conflicting rebase is aborted and the local commit
 stays. If restoring unstaged changes conflicts after that rebase, ship stops
 before the second push. With
 nothing staged, the terminal and the OMP and Pi commands ask before staging

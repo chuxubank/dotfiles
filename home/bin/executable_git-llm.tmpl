@@ -400,9 +400,42 @@ def prepare_index(args):
     return 0 if code == 1 else code
 
 
-def has_upstream():
-    proc = run_cmd(["git", "rev-parse", "--abbrev-ref", "@{upstream}"], timeout=5)
-    return proc is not None and proc.returncode == 0 and bool(proc.stdout.strip())
+def retryable_push(output):
+    # Porcelain identifies the exact ref and rejection reason. Reject
+    # multi-ref pushes, hooks, permissions, and ambiguous destinations.
+    rows = [line.split("\t") for line in output.splitlines() if "\t" in line]
+    if len(rows) != 1 or len(rows[0]) != 3:
+        return False
+    flag, refs, reason = rows[0]
+    if flag != "!" or reason not in ("[rejected] (non-fast-forward)", "[rejected] (fetch first)"):
+        return False
+    branch = git_output("symbolic-ref", "-q", "HEAD").strip()
+    if not branch:
+        return False
+    fmt = "%(refname)%09%(upstream:remotename)%09%(upstream:remoteref)%09%(push:remotename)"
+    info = git_output("for-each-ref", f"--format={fmt}", branch).rstrip("\n").split("\t")
+    if len(info) != 4:
+        return False
+    ref, upstream, destination, push_remote = info
+    if ref != branch or not upstream or push_remote != upstream or not destination:
+        return False
+    if refs != f"{branch}:{destination}":
+        return False
+    # A remote can have separate fetch and push URLs. Do not reconcile a
+    # different repository, even when both URLs share the remote's name.
+    fetch_urls = git_output("remote", "get-url", "--all", upstream).splitlines()
+    push_urls = git_output("remote", "get-url", "--push", "--all", push_remote).splitlines()
+    return len(fetch_urls) == 1 and fetch_urls == push_urls
+
+
+def push_porcelain():
+    proc = run_cmd(["git", "push", "--porcelain"])
+    if proc is None:
+        write_err("git push failed")
+        return 128, ""
+    write_err(proc.stdout)
+    write_err(proc.stderr)
+    return proc.returncode, proc.stdout
 
 
 def upstream_ahead():
@@ -429,12 +462,11 @@ def unmerged():
 
 
 def push_ship():
-    # A rejected push is the signal that the remote moved. Rebase only after
-    # fetch shows upstream commits the local branch does not have. Abort only a
-    # rebase this call started. Autostash can apply with conflicts after the
-    # rebase itself succeeds and exits 0; do not push that worktree.
-    code = run_exit(["git", "push"])
-    if code == 0 or not has_upstream():
+    # Rebase only for non-fast-forward rejection on the current upstream
+    # and only after fetch confirms it advanced. Abort only our own rebase.
+    # A successful rebase can still leave autostash conflicts.
+    code, output = push_porcelain()
+    if code == 0 or not retryable_push(output):
         return code
     if run_exit(["git", "fetch", "--quiet"]) != 0 or not upstream_ahead():
         return code
@@ -447,7 +479,7 @@ def push_ship():
     if unmerged():
         write_err("git llm: rebase finished, but restoring unstaged changes left conflicts")
         return 1
-    return run_exit(["git", "push"])
+    return push_porcelain()[0]
 
 
 def run_omp(model, push):
