@@ -54,3 +54,4 @@ per-agent defaults, and the implementation differences are under
 - [Shared Emacs bindings](agents/README.md)
 - [Pi](agents/pi.md)
 - [OMP](agents/omp.md)
+- [Antigravity CLI](agents/agy.md) — queue and newline only; not the Emacs set

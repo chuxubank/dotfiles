@@ -75,6 +75,7 @@ with tempfile.TemporaryDirectory() as tmp:
         "command": str(fake_home / ".gemini/antigravity-cli/title.sh"),
     }, fresh["title"]
     assert fresh["usageIndicators"] == ["context", "quota", "reset"], fresh["usageIndicators"]
+    assert fresh["queuedMessages"] == "send-immediately", fresh["queuedMessages"]
     assert "statusLine" not in fresh, fresh
     tw = fresh["trustedWorkspaces"]
     assert tw == expected_managed, (tw, expected_managed)
@@ -104,6 +105,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert merged["model"] == "Orchestrator (Neon)", merged
     assert merged["permissions"] == {"allow": ["command(rg)"]}, merged
     assert merged["usageIndicators"] == ["context", "quota", "reset"], merged["usageIndicators"]
+    assert merged["queuedMessages"] == "send-immediately", merged["queuedMessages"]
     assert "statusLine" not in merged, merged
     head = [str(fake_home), "/tmp/ad-hoc", str(working_tree)]
     expected_merged = head + [p for p in expected_managed if p not in head]
@@ -134,5 +136,21 @@ with tempfile.TemporaryDirectory() as tmp:
         prefix=make_prefix(fake_home, working_tree, personal, {"missing": missing_ws}),
     )
     assert json.loads(missing_only_out) == [], missing_only_out
+
+    # 5. Keybindings: Enter stays protected; Alt+Enter queues; other chords survive.
+    keys_template = (
+        root / "home/dot_gemini/antigravity-cli/modify_private_keybindings.json"
+    ).read_text(encoding="utf-8")
+    keys_existing = json.dumps({"cli.clear_screen": ["ctrl+l"], "prompt.insert_newline": ["alt+enter"]})
+    keys_out = render(
+        root,
+        keys_template,
+        prefix=make_prefix(fake_home, working_tree, personal, workspace, stdin=keys_existing),
+    )
+    keys = json.loads(keys_out)
+    assert keys["prompt.submit_alternate"] == ["alt+enter"], keys
+    assert keys["prompt.insert_newline"] == ["shift+enter", "ctrl+j"], keys
+    assert keys["cli.clear_screen"] == ["ctrl+l"], keys
+    assert "cli.enter" not in keys, keys
 
 print("ok trust-configs")

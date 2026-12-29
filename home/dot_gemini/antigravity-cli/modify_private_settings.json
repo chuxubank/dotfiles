@@ -8,6 +8,9 @@
        readouts. quota and reset render on the built-in status line, which
        this file leaves in place.
 
+       queuedMessages is send-immediately so Enter steers a running turn.
+       Alt+Enter queues that one message; see keybindings.json.
+
        trustedWorkspaces is a flat string[] checked by the CLI startup trust
        prompt. Combine cascade-safe roots from trust/paths (no $HOME) with
        depth-1 git checkouts from trust/workspace-repos so each repo and
@@ -40,6 +43,7 @@
   )
   "trustedWorkspaces" $workspaces
   "usageIndicators" (list "context" "quota" "reset")
+  "queuedMessages" "send-immediately"
 -}}
 {{- includeTemplate "config/merge" (dict
   "format" "json"

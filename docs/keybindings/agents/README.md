@@ -7,6 +7,10 @@ implementation differences that force a chord apart, live in the tool files:
 - [Pi](pi.md)
 - [OMP](omp.md)
 
+[Antigravity CLI](agy.md) matches the `Enter` / `Alt+Enter` queue contract
+and the `Shift+Enter` / `Ctrl+J` newline row. It is not on the Emacs set
+and has no dequeue chord.
+
 Source configurations:
 
 - `home/dot_pi/private_agent/modify_keybindings.json`

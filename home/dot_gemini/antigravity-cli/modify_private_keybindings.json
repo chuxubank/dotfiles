@@ -1,0 +1,18 @@
+{{- /* chezmoi:modify-template */ -}}
+
+{{- /* Antigravity CLI keybindings (~/.gemini/antigravity-cli/keybindings.json).
+       Enter stays cli.enter (protected). queuedMessages send-immediately makes
+       that submit steer a running turn. prompt.submit_alternate moves from
+       alt+m to alt+enter so one message queues, matching Pi and OMP.
+       Shift+Enter and Ctrl+J remain the newline chords. Other bindings in an
+       existing file are left alone. agy has no dequeue action. */ -}}
+{{- $in := trim (dig "stdin" "" .chezmoi) -}}
+{{- $managed := dict
+  "prompt.submit_alternate" (list "alt+enter")
+  "prompt.insert_newline" (list "shift+enter" "ctrl+j")
+-}}
+{{- includeTemplate "config/merge" (dict
+  "format" "json"
+  "input" $in
+  "managed" $managed
+) -}}

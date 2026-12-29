@@ -54,6 +54,7 @@ defaults are in the per-tool files.
 | Shared | [[file:docs/keybindings/agents/README.md][docs/keybindings/agents/README.md]] |
 | Pi     | [[file:docs/keybindings/agents/pi.md][docs/keybindings/agents/pi.md]]         |
 | OMP    | [[file:docs/keybindings/agents/omp.md][docs/keybindings/agents/omp.md]]       |
+| agy    | [[file:docs/keybindings/agents/agy.md][docs/keybindings/agents/agy.md]]       |
 
 *** Shared bindings
 
@@ -76,6 +77,10 @@ defaults are in the per-tool files.
 | =Enter=                  | Submit; while working, steer                       |
 | =Alt+Enter=              | Follow-up while working                             |
 | =Alt+Q=                  | Dequeue the last queued message                     |
+
+agy matches =Enter=, =Alt+Enter=, and the =Shift+Enter= / =Ctrl+J= newline
+row. It is not on the Emacs set and has no =Alt+Q= dequeue. See
+[[file:docs/keybindings/agents/agy.md][agy.md]].
 
 In Pi, =Alt+N/P= (legacy =ESC n=/=ESC p= aliases for =Alt+Up/Down=),
 =Alt+F=, and =Right= are shadowed while a =pi-autosuggestions= ghost shows at
