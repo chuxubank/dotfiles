@@ -106,6 +106,9 @@
     "status_line" $statusLine
   )
 -}}
+{{- if includeTemplate "tool/enabled" (merge (dict "tool" "luvus" "require" true) .) | fromJson -}}
+  {{- $_ := set $managed.features "daemon_auto_start" false -}}
+{{- end -}}
 {{- /* Dot Assistant replaced the old marketplace and retired its stdio server. */ -}}
 {{- $remove := list "marketplaces.mindreset-dot-skill" "plugins.dot-skill@mindreset-dot-skill" -}}
 {{- /* Explicit `[features].multi_agent` warns on startup and only selects

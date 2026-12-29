@@ -172,6 +172,9 @@ repos owned by another enabled tool from cache pruning without pulling them.
   rules to set `model_provider`, `model`, and `model_catalog_json` to the
   selected provider's file. A repeated slug fails the render of the file that
   contains it.
+  On hosts with Luvus enabled, the [Codex config](../../home/dot_codex/modify_private_config.toml)
+  disables automatic daemon startup because Luvus keeps panes alive. Use
+  `codex --no-daemon` to skip an already running server as well.
 - **Copilot** has one BYOK endpoint per launch, not a provider registry.
   `llm/tools/copilot.yaml` selects it the same way as other tools. The `~/bin/copilot`
   wrapper exports `COPILOT_PROVIDER_BASE_URL`, `COPILOT_PROVIDER_TYPE`,

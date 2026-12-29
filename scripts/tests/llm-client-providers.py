@@ -414,8 +414,14 @@ def check_codex(home, compaction_llm, model_cache, rows):
     prior_codex = 'model_provider = "magpie"\nmodel_catalog_json = "/tmp/old.json"\n'
     native_cfg = parse_toml(render(
         "home/dot_codex/modify_private_config.toml", native_llm, home,
-        stdin=prior_codex, tools={"magpie": {"when": {"enabled": True}}},
+        stdin=prior_codex, tools={"magpie": {"when": {"enabled": True}}, "luvus": {}},
     ))
+    assert native_cfg["features"]["daemon_auto_start"] is False
+    without_luvus = parse_toml(render(
+        "home/dot_codex/modify_private_config.toml", native_llm, home,
+        stdin=prior_codex, tools={"magpie": {}, "luvus": {"when": {"enabled": False}}},
+    ))
+    assert "daemon_auto_start" not in without_luvus["features"]
     assert native_cfg["model"] == "gpt-fixture", native_cfg
     assert "model_provider" not in native_cfg, native_cfg
     assert "model_catalog_json" not in native_cfg, native_cfg
