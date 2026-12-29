@@ -1,8 +1,9 @@
 {{- /* Semver constraint match for os version conditions.
        Input:  dict "value" <version string> "rule" <semverCompare constraint>
        Output: JSON boolean
-       - value == "" means "unknown" -> pass (lenient; also avoids throw) */ -}}
-{{- $value := .value -}}
+       - empty or non-semver value means "unknown" -> pass (lenient; also avoids throw)
+       - strips leading "v" and trailing kernel/build suffixes (e.g. "6.12.105+") */ -}}
+{{- $value := regexFind "^[0-9]+(?:\\.[0-9]+){0,2}" (trimPrefix "v" (trim (printf "%s" .value))) -}}
 {{- $rule := .rule -}}
 {{- $result := true -}}
 {{- if ne $value "" -}}

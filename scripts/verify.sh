@@ -435,7 +435,7 @@ def render_chunk(index_chunk):
                 "--source",
                 str(source),
                 "--override-data",
-                f'{{"chezmoi":{{"os":"{target_os}"}}}}',
+                f'{{"chezmoi":{{"os":"{target_os}"}},"os_version":""}}',
             ]
             manifest_kind = "cross-script"
             manifest_name = f"{rel} [os={target_os}]"

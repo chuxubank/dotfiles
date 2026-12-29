@@ -56,6 +56,26 @@
   {{- fail "when/range: JSON float64 0 is lenient" -}}
 {{- end -}}
 
+{{- /* when/semver: standard versions, non-semver kernel suffixes, and unknown values */ -}}
+{{- if ne (includeTemplate "when/semver" (dict "value" "15.3.1" "rule" ">=15") | fromJson) true -}}
+  {{- fail "when/semver: 15.3.1 >= 15" -}}
+{{- end -}}
+{{- if ne (includeTemplate "when/semver" (dict "value" "14.2" "rule" ">=15") | fromJson) false -}}
+  {{- fail "when/semver: 14.2 >= 15" -}}
+{{- end -}}
+{{- if ne (includeTemplate "when/semver" (dict "value" "6.12.105+" "rule" ">=13") | fromJson) false -}}
+  {{- fail "when/semver: 6.12.105+ >= 13 should sanitize trailing + and fail constraint" -}}
+{{- end -}}
+{{- if ne (includeTemplate "when/semver" (dict "value" "6.12.105+" "rule" ">=6") | fromJson) true -}}
+  {{- fail "when/semver: 6.12.105+ >= 6 should sanitize trailing + and pass constraint" -}}
+{{- end -}}
+{{- if ne (includeTemplate "when/semver" (dict "value" "unknown" "rule" ">=13") | fromJson) true -}}
+  {{- fail "when/semver: non-numeric version is lenient" -}}
+{{- end -}}
+{{- if ne (includeTemplate "when/semver" (dict "value" "" "rule" ">=13") | fromJson) true -}}
+  {{- fail "when/semver: empty version is lenient" -}}
+{{- end -}}
+
 {{- /* host/disk-available-gb: dynamic root-filesystem probe */ -}}
 {{- $availableGb := includeTemplate "host/disk-available-gb" (dict "chezmoi" (dict "os" "darwin")) | fromJson -}}
 {{- if or (lt $availableGb 0) (gt $availableGb 1000000000) -}}
