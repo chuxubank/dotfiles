@@ -852,6 +852,9 @@ def check_model_cache(home):
         "    print('curl: (22) The requested URL returned error: 401', file=sys.stderr)\n"
         "    sys.exit(22)\n"
         "url = sys.argv[-1]\n"
+        "key = 'NATIVE_BODY' if '/v1beta/models?' in url else 'COMPAT_BODY'\n"
+        "if key in os.environ:\n"
+        "    print(os.environ[key]); sys.exit(0)\n"
         "if '/v1beta/models?' in url:\n"
         "    print(json.dumps({'models': [\n"
         "        {'name': 'models/gemini-kept'}, {'name': 'models/gemini-new'},\n"
@@ -884,6 +887,39 @@ def check_model_cache(home):
     assert "Authorization: Bearer fixture-key" in multi, multi
     caches = list((home / ".cache/llm/models").glob("*.json"))
     assert len(caches) == 3, caches
+    previous = {cache: cache.read_bytes() for cache in caches}
+    for invalid in ("<html>temporary error</html>", '{"error":{"message":"failed"}}',
+                    "{}", '{"models":null,"data":null}', '{"models":[{}],"data":[{}]}',
+                    '{"models":[{"name":1}],"data":[{"id":1}]}'):
+        result = subprocess.run(
+            ["sh"], input=script, text=True, capture_output=True,
+            env={**env, "NATIVE_BODY": invalid, "COMPAT_BODY": invalid},
+        )
+        assert result.returncode == 0, result.stderr
+        assert result.stderr.count("preserving previous cache") == 3, result.stderr
+        assert "removed=" not in result.stdout, result.stdout
+        assert all(cache.read_bytes() == content for cache, content in previous.items())
+        assert not list((home / ".cache/llm/models").glob(".models.*"))
+
+    # Native Google compatibility shape and explicitly empty model lists
+    # are valid and may replace the cache.
+    result = subprocess.run(
+        ["sh"], input=script, text=True, capture_output=True,
+        env={**env, "NATIVE_BODY": '{"data":[{"id":"compat/native"}]}',
+             "COMPAT_BODY": '{"data":[]}'},
+    )
+    assert result.returncode == 0 and not result.stderr, result.stderr
+    assert json.loads(google_cache.read_text()) == {"data": [{"id": "compat/native"}]}
+    for cache in caches:
+        if cache != google_cache:
+            assert json.loads(cache.read_text()) == {"data": []}
+    result = subprocess.run(
+        ["sh"], input=script, text=True, capture_output=True,
+        env={**env, "NATIVE_BODY": '{"models":[]}', "COMPAT_BODY": '{"data":[]}'},
+    )
+    assert result.returncode == 0 and not result.stderr, result.stderr
+    assert json.loads(google_cache.read_text()) == {"models": []}
+
     for cache in caches:
         cache.write_text("previous cache\n")
     result = subprocess.run(
@@ -893,6 +929,47 @@ def check_model_cache(home):
     assert result.stderr.count("warning: failed to refresh provider=") == 3, result.stderr
     assert all(cache.read_text() == "previous cache\n" for cache in caches)
     assert not list((home / ".cache/llm/models").glob(".models.*"))
+
+    # Other protocol shapes are validated by the same refresh entry point.
+    helper = script.split("if ! refresh_models", 1)[0]
+    for protocol, good, empty, invalid in (
+        ("ollama", '{"models":[{"name":"ollama/keep"}]}', '{"models":[]}', '{"models":[{}]}'),
+        ("opencode", '{"opencode":{"models":{"keep":{"name":"Keep"}}}}',
+         '{"opencode":{"models":{}}}', '{"opencode":{"models":{"keep":null}}}'),
+    ):
+        isolated = home / f"{protocol}-fixture.json"
+        isolated.write_text(good)
+        command = helper + f'\nrefresh_models fixture {protocol} "{isolated}" https://example.invalid none {protocol}\n'
+        result = subprocess.run(
+            ["sh"], input=command, text=True, capture_output=True,
+            env={**env, "COMPAT_BODY": invalid},
+        )
+        assert result.returncode != 0 and isolated.read_text() == good, result.stderr
+        result = subprocess.run(
+            ["sh"], input=command, text=True, capture_output=True,
+            env={**env, "COMPAT_BODY": empty},
+        )
+        assert result.returncode == 0 and json.loads(isolated.read_text()) == json.loads(empty), result.stderr
+
+    # Curl stdout/stderr can echo a key, as can the URL itself. The helper
+    # must return a fallback without exposing any of them to diagnostics.
+    curl.write_text(
+        "#!/bin/sh\n"
+        'printf "response fixture-secret\\n"\n'
+        'printf "curl error fixture-secret\\n" >&2\n'
+        "exit 28\n"
+    )
+    for label in ("", ' "label" "fixture-provider"'):
+        template = (
+            '{{ includeTemplate "http/get-json" (dict "url" '
+            '"https://example.invalid/models?key=fixture-secret"' + label + ') }}'
+        )
+        result = capture(root, ["execute-template"], stdin=template, env=env)
+        assert result.returncode == 0 and result.stdout.strip() == "{}", result.stdout
+        assert "exit 28" in result.stderr, result.stderr
+        assert "fixture-secret" not in result.stderr, result.stderr
+        assert "example.invalid" not in result.stderr, result.stderr
+
 
 def check_gptel(home):
     gptel_llm = {

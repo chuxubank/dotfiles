@@ -79,6 +79,9 @@ Endpoint and credential construction belong to the provider definition:
   `public_prefix` and the `public_domain` credential reference.
 - `llm/model-endpoint` adds the protocol-specific API path.
 - `model_caches` and `home/.chezmoidata/path.toml` own model-discovery caches.
+  Refresh validates the protocol's model-list shape before replacing a cache;
+  failed or malformed responses preserve the previous file. Request diagnostics
+  omit URLs, headers and response bodies.
   Pi/OMP preserve the endpoint's exact ids, limits, input modalities, reasoning
   levels and prices. Discovery normalizes these into the shared model format;
   endpoint metadata overrides vendor catalog data, then explicit per-model
