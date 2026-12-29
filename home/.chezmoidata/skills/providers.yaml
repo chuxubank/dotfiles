@@ -214,6 +214,10 @@ skills:
         owner: supabase
 
     20-android:
+      - name: android-cli
+        source: android/skills
+        owner: android-sdk
+
       - name: android-project
         source: cat-emacs/android-project
         owner: android-project
