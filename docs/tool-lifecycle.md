@@ -97,6 +97,14 @@ rendered manifest and reconciles its links.
 
 Skills are copied by the CLI into local agent storage, not into this repository. Codex and Claude Code use native marketplaces. Claude Code's declaration lives in `home/.chezmoidata/plugins/claude-code.yaml`. After enabling Claude Code and applying the configuration, install the Xcode plugin once with `claude plugin install xcode-integration@xcode` and approve the displayed `xcrun` command. Claude Code owns its installation and cache under `~/.claude/plugins/` and rechecks the approved source each session. Claude Code gets Xcode MCP from the plugin's `.mcp.json`; other clients use `home/.chezmoidata/mcp.yaml`.
 
+## Package reconciliation
+
+Package cleanup only runs after successful installation and a trustworthy
+inventory; failed installs leave old packages and managed state intact for
+retry. SDKMAN can bootstrap an empty or config-only directory, preserving
+the managed configuration. Other incomplete installations must be repaired
+or moved before retrying; they are never recursively deleted.
+
 ## Android SDK
 
 `home/.chezmoidata/packages/android.toml` declares packages to install in the

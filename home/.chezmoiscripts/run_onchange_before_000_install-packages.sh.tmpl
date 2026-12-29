@@ -10,6 +10,8 @@ had_errors=false
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/chezmoi"
 
 sync_open_packages() {
+	# Never advance state or remove packages after a failed installation.
+	[ "$had_errors" = false ] || return 0
 	_state=$1
 	_label=$2
 	_remove=$3

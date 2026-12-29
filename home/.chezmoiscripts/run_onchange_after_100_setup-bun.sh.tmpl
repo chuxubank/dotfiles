@@ -58,10 +58,17 @@ load_installed_bun() {
     fi
 
     installed_bun=()
-    local line
+    local line listing
+    if ! listing=$(jq -r '.dependencies // {} | keys[]' "$package_json"); then
+        print -u2 -- "Could not read installed bun tools; skipping bun reconciliation"
+        cleanup_enabled=false
+        had_errors=true
+        inventory_ready=false
+        return 1
+    fi
     while IFS= read -r line || [[ -n $line ]]; do
         [[ -n $line ]] && installed_bun+=("$line")
-    done < <(jq -r '.dependencies // {} | keys[]' "$package_json")
+    done <<< "$listing"
     inventory_ready=true
 }
 
@@ -78,16 +85,14 @@ prune_bun_global_leftovers() {
     local global_dir="$BUN_INSTALL/install/global"
     local nm="$global_dir/node_modules"
     local lock="$global_dir/bun.lock"
-    local name child scope
+    local name child scope listing
     local -a keep
 
-    $cleanup_enabled || return 0
+    $cleanup_enabled && ! $had_errors || return 0
     [[ -d $nm && -f $lock ]] || return 0
 
     keep=()
-    while IFS= read -r name; do
-        [[ -n $name ]] && keep+=("$name")
-    done < <(awk '
+    if ! listing=$(awk '
       /^    "[^"]+": \[/ {
         n = $0
         sub(/^    "/, "", n)
@@ -99,7 +104,14 @@ prune_bun_global_leftovers() {
         } else if (n ~ /\//) next
         print n
       }
-    ' "$lock")
+    ' "$lock"); then
+        print -u2 -- "Could not read bun lockfile; skipping leftover prune"
+        had_errors=true
+        return 1
+    fi
+    while IFS= read -r name; do
+        [[ -n $name ]] && keep+=("$name")
+    done <<< "$listing"
 
     if (( ${#keep[@]} == 0 )); then
         print -u2 -- "Could not parse bun lockfile packages; skipping leftover prune"

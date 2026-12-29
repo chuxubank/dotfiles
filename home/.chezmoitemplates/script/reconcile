@@ -13,7 +13,7 @@
          remove_undeclared CLEANUP INSTALLED DECLARED LABEL CMD...
            Removes INSTALLED names absent from DECLARED.
            A CMD word of {} is replaced by the name; otherwise the name is
-           appended. No-ops when CLEANUP is false.
+           appended. No-ops when CLEANUP is false or had_errors is true.
 
        Callers initialize `had_errors` and the CLEANUP boolean first.
        A failed load sets CLEANUP=false and had_errors=true so undeclared
@@ -73,7 +73,7 @@ remove_undeclared() {
   local _has_placeholder=false
 
   eval "_cleanup=\${${_cleanup_name}}"
-  if ! $_cleanup; then
+  if ! $_cleanup || $had_errors; then
     return 0
   fi
   eval "_installed=( \"\${${_installed_name}[@]}\" )"
