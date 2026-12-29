@@ -1,7 +1,3 @@
-{{ if lookPath "orb" -}}
-Include ~/.orbstack/ssh/config
-{{ end -}}
-
 {{ if has .host_env (list "aa" "personal") -}}
 Include ~/.ssh/aa/config
 {{ end -}}

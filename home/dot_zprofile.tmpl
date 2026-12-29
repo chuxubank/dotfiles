@@ -6,10 +6,6 @@
 source_if -n -t 0.02 "${HOME}/Library/Application Support/kiro-cli/shell/zprofile.pre.zsh"
 
 {{ end -}}
-{{ if lookPath "orb" -}}
-# Added by OrbStack: command-line tools and integration
-source ~/.orbstack/shell/init.zsh 2>/dev/null || :
-{{- end }}
 
 {{- end }}
 
