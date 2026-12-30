@@ -153,7 +153,6 @@ brews = [
   { name = "atlassian/acli/acli", when.enabled.host_env = ["aa"] },
   { name = "awscli", when.enabled.host_env = ["aa"] },
   { name = "cocoapods", when.enabled.host_env = ["personal", "iv"] },
-  { name = "libracoder/kiri/kiri", when.enabled.host_env = ["personal", "iv"] },
   { name = "glab", when.enabled.host_env = ["iv"] },
   { name = "ios-deploy", when.enabled.host_env = ["iv"] },
   { name = "llama.cpp", llm_backend = "llama-cpp" },

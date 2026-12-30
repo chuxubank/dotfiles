@@ -33,14 +33,6 @@ services:
       enabled:
         os: darwin
 
-  # The formula defines `kiri daemon`. `kiri setup` stays manual.
-  - tool: kiri
-    brew: formula
-    when:
-      enabled:
-        os: darwin
-        host_env: [personal, iv]
-
   - tool: freedesktop
     target: dbus-session
     limitLoadToSessionType: false

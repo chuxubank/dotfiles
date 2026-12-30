@@ -33,9 +33,8 @@ export HOST_ROLES=({{ join " " .roles }})
 
 {{ template "environment/zsh-static" . }}
 {{ if eq .chezmoi.os "darwin" -}}
-# The Kiri formula links kiri into Homebrew's bin. `kiri setup` then puts the
-# bundled docker CLI in ~/.kiri/bin. Append that directory so an existing
-# docker keeps priority; a static PATH entry would sit ahead of /usr/local/bin.
+# Kiri.app sets up its bundled Docker CLI on first launch. Append its bin
+# directory so an existing docker in /usr/local/bin keeps priority.
 # Login shells re-prepend static and dynamic PATH in .zprofile, which leaves
 # this trailing entry in place.
 if [[ -d $HOME/.kiri/bin ]]; then

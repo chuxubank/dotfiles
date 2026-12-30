@@ -121,6 +121,7 @@ casks = [
   { name = "insta360-studio", when.enabled = { host_env = ["personal"], roles = ["studio"], disk_gb.min = 256 } },
   { name = "intellij-idea", when.enabled.host_env = ["aa"] },
   { name = "intune-company-portal", when.enabled.host_env = ["aa"] },
+  { name = "libracoder/kiri/kiri", when.enabled.host_env = ["personal", "iv"] },
   { name = "linear", when.enabled.disk_gb.min = 256 },
   { name = "logseq", when.enabled.disk_gb.min = 256 },
   { name = "lyricsx", when.enabled.disk_gb.min = 256 },
