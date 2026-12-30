@@ -56,7 +56,7 @@ brews = [
   "htop",
   "hugo",
   "imagemagick",
-  "infat",
+  { name = "infat", owner = "infat" },
   "iperf3",
   "isync",
   "jadx",

@@ -11,15 +11,17 @@
 # remove: chezmoi-managed dest paths deleted via .chezmoiremove when the
 # tool is off. purge: runtime data (login state, history, caches); applied
 # only when policies.purge_disabled_tools is on.
-# purge accepts path strings or {command?, paths, env?, when?} objects. Command
-# entries run before managed files are removed; their paths declare cleanup
-# scope and must be absent after success (trailing /** checks the tree root).
-# They are never deleted by generic purges. command is optional literal argv,
-# env is per-command, and a leading {home} expands to HOME. When command is
-# set, run it first if available (warn on failure), then move declared paths
+# purge accepts path strings or {command?, paths, env?, when?, always?} objects.
+# Command entries run before managed files are removed; their paths declare
+# cleanup scope and must be absent after success (trailing /** checks the tree
+# root). They are never deleted by generic purges. command is optional literal
+# argv, env is per-command, and a leading {home} expands to HOME. When command
+# is set, run it first if available (warn on failure), then move declared paths
 # to Trash. Without command, only that Trash step runs. Success means all
-# declared paths are absent. when uses the shared condition schema.
-# Command paths ignore exact targets (/** ignores its root), never a parent.
+# declared paths are absent. when uses the shared condition schema. always
+# runs that object even when purge_disabled_tools is off; the tool must still
+# be disabled and when must still match. Command paths ignore exact targets
+# (/** ignores its root), never a parent.
 # setup: initialization commands run by the shared tool setup executor; pass
 # arguments resolve at runtime. Retry and ownership rules: docs/tool-lifecycle.md.
 # plugin_upgrades: weekly commands, executed in order after plugin reconciliation.
@@ -396,6 +398,18 @@ tools:
     purge:
       - ".config/immersive-translate/**"
 
+  # Finder sidebar labels. Config stays in the source tree; .chezmoiignore
+  # keeps it out of ~/.config. Setup passes the absolute source path.
+  infat:
+    when:
+      enabled:
+        os: [darwin]
+    setup:
+      - command:
+          - infat
+          - --config
+          - source: dot_config/infat/config.toml
+
   # Fig-style PTY autocomplete. Its Node readline proxy blocks Kitty keyboard
   # protocol query/set/push/pop sequences, breaking enhanced keyboard input
   # in terminal multiplexers such as Luvus and Herdr.
@@ -458,11 +472,21 @@ tools:
 
   # Amazon Kiro CLI (ex-CodeWhisperer). Shell pre/post hooks live in the
   # shared zshrc/zprofile templates and are gated there, not in remove.
-  # The input-method symlink and ~/.local/bin shims sit in shared trees;
-  # the darwin setup script removes those on disable. brew zap covers the
-  # rest.
+  # Input-method install is a darwin setup step and runs only while this
+  # switch is on. The app bundle and ~/.local/bin shims are exact shared-tree
+  # paths: always trashes them on darwin even when purge is off, without
+  # ignoring Input Methods or .local/bin. brew zap covers the rest.
   kiro-cli:
     when: *disabled
+    setup:
+      - when:
+          enabled:
+            os: [darwin]
+        command:
+          - kiro-cli
+          - integrations
+          - install
+          - input-method
     zshrc:
       - at: before-omz
         body: |
@@ -478,6 +502,14 @@ tools:
       - "Library/Caches/com.amazon.codewhisperer/**"
       - "Library/Caches/dev.kiro.cli/**"
       - "Library/WebKit/com.amazon.codewhisperer/**"
+      - always: true
+        when:
+          enabled:
+            os: [darwin]
+        paths:
+          - ".local/bin/kiro-cli"
+          - ".local/bin/kiro-cli-chat"
+          - "Library/Input Methods/CodeWhispererInputMethod.app"
 
   # Feishu Project MCP and its agent skill share this lifecycle switch. Keep
   # both declarations managed while the Meegle CLI replaces them at runtime.
@@ -607,6 +639,17 @@ tools:
     when:
       enabled:
         host_env: [personal, iv]
+
+  # Spec CLI via bun. Completion install is optional when the binary is
+  # absent; the package owner stays iv-only.
+  openspec:
+    when: *iv_only
+    setup:
+      - optional: true
+        command:
+          - openspec
+          - completion
+          - install
 
   orca:
     when: *disabled

@@ -174,7 +174,6 @@ MOCK
     (bun_bin / "dot-bin").symlink_to("../install/global/node_modules/.bin/helper")
     stub("bun", 'echo "bun $*" >> "$MOCK_LOG"\n'
          'case "$1" in add) exit "$INSTALL_STATUS";; remove) exit "$REMOVE_STATUS";; esac\n')
-    stub("openspec", "exit 0\n")
     for install_status, remove_status in (("1", "0"), ("0", "1")):
         result, calls = run(zsh, bun_script, {"INSTALL_STATUS": install_status, "REMOVE_STATUS": remove_status})
         assert result.returncode != 0, result.stdout + result.stderr

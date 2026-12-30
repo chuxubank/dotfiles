@@ -223,12 +223,6 @@ if $inventory_ready; then
   prune_bun_global_bins
 fi
 
-if command -v openspec >/dev/null 2>&1; then
-  if ! openspec completion install; then
-    had_errors=true
-  fi
-fi
-
 if $had_errors; then
   exit 1
 fi

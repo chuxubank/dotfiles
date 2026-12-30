@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../../schemas/directories.schema.json
+# Home directories created early in apply (before pass-store clone and later hooks).
+# Rendered by home/.chezmoiscripts/run_onchange_before_010_00_setup-directories.sh.tmpl.
+#
+# Paths resolve with path/value against data.path; homePath is joined under
+# the managed home directory. mkdir -p is idempotent; failure exits nonzero
+# (read-only parents, permission errors) and does not require network access.
+directories:
+  nutstore:
+    label: Nutstore
+    homePath: [data, nutstore]
+    when:
+      disabled:
+        host_env: [ci]

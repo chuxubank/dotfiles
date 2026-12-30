@@ -2,7 +2,9 @@
 """Exercise shared tool initialization with offline commands and secret readers."""
 
 import ast
+import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -139,4 +141,134 @@ with tempfile.TemporaryDirectory() as tmp:
     script.write_text(render_setup(specs_prefix(without_failing)))
     assert run().returncode == 0
 
-print("ok tool setup: rotation, literal argv, preflight, redaction and retry")
+def declared(home, tools, *, source=None, host="personal", os_name="darwin"):
+    prefix = (
+        '{{- $_ := set . "host_env" ' + json.dumps(host) + " -}}"
+        '{{- $_ := set .chezmoi "os" ' + json.dumps(os_name) + " -}}"
+        '{{- $_ := set .chezmoi "homeDir" ' + json.dumps(str(home)) + " -}}"
+    )
+    if source is not None:
+        prefix += '{{- $_ := set .chezmoi "sourceDir" ' + json.dumps(str(source)) + " -}}"
+    return prefix + '{{- $_ := set . "tools" (fromJson ' + json.dumps(json.dumps(tools)) + ") -}}"
+
+
+def assert_rejected(prefix, text):
+    try:
+        render_setup(prefix)
+    except AssertionError as err:
+        assert text in str(err), err
+        return
+    raise AssertionError("source path should have been rejected")
+
+
+def picked(name, host, os_name):
+    return (
+        '{{- $_ := set . "host_env" ' + json.dumps(host) + " -}}"
+        '{{- $_ := set .chezmoi "os" ' + json.dumps(os_name) + " -}}"
+        '{{- $_ := set . "tools" (pick .tools ' + json.dumps(name) + ") -}}"
+    )
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp) / "home"
+    source_dir = Path(tmp) / "source"
+    config = source_dir / "dot_config/infat/config.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text('plain-text = "not-a-secret"\n')
+    home.mkdir()
+    (home / "bin").mkdir()
+    binary = home / "bin/infat"
+    binary.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/args"\nexit "${STATUS:-0}"\n')
+    binary.chmod(0o755)
+    tools = {"infat": {"setup": [{"command": ["infat", "--config", {"source": "dot_config/infat/config.toml"}]}]}}
+    first = render_setup(declared(home, tools, source=source_dir))
+    digest = hashlib.sha256(config.read_bytes()).hexdigest()
+    assert digest in first
+    assert "not-a-secret" not in first
+    config.write_text('plain-text = "not-a-secret"\n')
+    os.utime(config, (1_700_000_000, 1_700_000_000))
+    assert render_setup(declared(home, tools, source=source_dir)) == first
+    config.write_text('plain-text = "rotated"\n')
+    second = render_setup(declared(home, tools, source=source_dir))
+    assert second != first
+    assert hashlib.sha256(config.read_bytes()).hexdigest() in second
+    assert "rotated" not in second and "not-a-secret" not in second
+    for escaped in ("../secret", "dot_config/../../secret", "/etc/passwd", "~/secret", "dot_config/./config.toml"):
+        bad = {"infat": {"setup": [{"command": ["infat", {"source": escaped}]}]}}
+        assert_rejected(declared(home, bad, source=source_dir), "must stay inside")
+    outside = Path(tmp) / "outside.toml"
+    outside.write_text("SECRET-BODY\n")
+    link = source_dir / "dot_config/infat/link.toml"
+    link.symlink_to(outside)
+    linked = {"infat": {"setup": [{"command": ["infat", {"source": "dot_config/infat/link.toml"}]}]}}
+    linked_script = render_setup(declared(home, linked, source=source_dir))
+    assert "SECRET-BODY" not in linked_script
+    env = {"HOME": str(home), "PATH": ""}
+    result = subprocess.run([sys.executable, "-c", linked_script], env=env, text=True, capture_output=True, check=False)
+    assert result.returncode != 0, result.stderr
+    assert "SECRET-BODY" not in result.stdout + result.stderr
+    assert not (home / "args").exists()
+    alias = source_dir / "dot_config/infat/alias.toml"
+    alias.symlink_to(config)
+    aliased = {"infat": {"setup": [{"command": ["infat", "--config", {"source": "dot_config/infat/alias.toml"}]}]}}
+    script = render_setup(declared(home, aliased, source=source_dir))
+    result = subprocess.run([sys.executable, "-c", script], env=env, text=True, capture_output=True, check=False)
+    assert result.returncode == 0, result.stderr
+    assert (home / "args").read_text().splitlines() == ["--config", str(config.resolve())]
+    (home / "args").unlink()
+    result = subprocess.run(
+        [sys.executable, "-c", second], env={**env, "STATUS": "7"}, text=True, capture_output=True, check=False,
+    )
+    assert result.returncode != 0
+    assert (home / "args").read_text().splitlines() == ["--config", str(config.resolve())]
+
+    optional = {"openspec": {"setup": [{"optional": True, "command": ["openspec", "completion", "install"]}]}}
+    missing = render_setup(declared(home, optional))
+    result = subprocess.run([sys.executable, "-c", missing], env=env, text=True, capture_output=True, check=False)
+    assert result.returncode == 0, result.stderr
+    present = home / "bin/openspec"
+    present.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/args"\nexit "${STATUS:-0}"\n')
+    present.chmod(0o755)
+    (home / "args").unlink()
+    result = subprocess.run(
+        [sys.executable, "-c", missing], env={**env, "STATUS": "4"}, text=True, capture_output=True, check=False,
+    )
+    assert result.returncode != 0
+    assert (home / "args").read_text().splitlines() == ["completion", "install"]
+    guarded = {"mix": {"setup": [
+        {"optional": True, "command": ["openspec", "completion", "install"]},
+        {"command": ["missing-command"]},
+    ]}}
+    (home / "args").unlink()
+    result = subprocess.run(
+        [sys.executable, "-c", render_setup(declared(home, guarded))],
+        env=env, text=True, capture_output=True, check=False,
+    )
+    assert result.returncode != 0
+    assert not (home / "args").exists(), "a missing required command must fail before any command runs"
+
+assert not render_setup(picked("openspec", "personal", "darwin")).strip()
+assert not render_setup(picked("openspec", "iv", "linux"), env={"CI": "true"}).strip()
+openspec = render_setup(picked("openspec", "iv", "darwin"))
+assert any(
+    token in openspec
+    for token in ('"optional":true', '"optional": true', '\\"optional\\":true')
+)
+assert "completion" in openspec and "install" in openspec
+assert not render_setup(picked("infat", "personal", "linux")).strip()
+infat = render_setup(picked("infat", "iv", "darwin"))
+infat_body = (root / "home/dot_config/infat/config.toml").read_bytes()
+assert hashlib.sha256(infat_body).hexdigest() in infat
+assert b"Emacs Client" not in infat.encode()
+assert "plain-text" not in infat
+assert not render_setup(picked("kiro-cli", "personal", "darwin")).strip()
+enabled_kiro = (
+    '{{- $k := index .tools "kiro-cli" | toJson | fromJson -}}'
+    '{{- $_ := unset $k "when" -}}'
+    '{{- $_ := set . "tools" (dict "kiro-cli" $k) -}}'
+    '{{- $_ := set . "host_env" "personal" -}}'
+)
+assert "input-method" in render_setup(enabled_kiro + '{{- $_ := set .chezmoi "os" "darwin" -}}')
+assert not render_setup(enabled_kiro + '{{- $_ := set .chezmoi "os" "linux" -}}').strip()
+
+print("ok tool setup: rotation, literal argv, preflight, redaction, source paths and optional commands")

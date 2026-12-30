@@ -1,0 +1,21 @@
+{{- /* directories/items — Filter declared directories by when.
+       Input: root context. Output: JSON list of {name,label,dir}. */ -}}
+{{- $ctx := includeTemplate "when/inputs" . | fromJson -}}
+{{- $selected := list -}}
+{{- range $name := keys (default dict .directories) | sortAlpha -}}
+  {{- $item := index $.directories $name -}}
+  {{- $enabled := true -}}
+  {{- if hasKey $item "when" -}}
+    {{- $enabled = includeTemplate "when/context" (merge (dict "item" $item) $ctx) | fromJson -}}
+  {{- end -}}
+  {{- if $enabled -}}
+    {{- if not (hasKey $item "homePath") -}}
+      {{- fail (printf "directories %s: homePath required" $name) -}}
+    {{- end -}}
+    {{- $rel := includeTemplate "path/value" (dict "path" $.path "keys" $item.homePath "label" (printf "directories.%s" $name)) -}}
+    {{- $dir := joinPath $.chezmoi.homeDir $rel -}}
+    {{- $label := dig "label" $name $item -}}
+    {{- $selected = append $selected (dict "name" $name "label" $label "dir" $dir) -}}
+  {{- end -}}
+{{- end -}}
+{{- $selected | toJson -}}

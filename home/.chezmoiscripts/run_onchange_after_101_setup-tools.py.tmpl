@@ -4,21 +4,41 @@
   {{- $host := includeTemplate "when/inputs" . | fromJson -}}
   {{- range $name := keys .tools | sortAlpha -}}
     {{- $tool := index $.tools $name -}}
-    {{- if hasKey $tool "setup" -}}
-      {{- if includeTemplate "tool/enabled" (merge (dict "tool" $name) $host) | fromJson -}}
-        {{- $entries := dict -}}
-        {{- range $step := $tool.setup -}}
-          {{- range $arg := $step.command -}}
-            {{- if and (kindIs "map" $arg) (hasKey $arg "pass") -}}
-              {{- $file := joinPath $.chezmoi.homeDir $.path.personal.pass (printf "%s.gpg" $arg.pass.path) -}}
-              {{- $hash := "missing" -}}
-              {{- if stat $file -}}{{- $hash = include $file | sha256sum -}}{{- end -}}
-              {{- $_ := set $entries $arg.pass.path $hash -}}
-            {{- end -}}
-          {{- end -}}
+    {{- if not (hasKey $tool "setup") }}{{ continue }}{{ end -}}
+    {{- if not (includeTemplate "tool/enabled" (merge (dict "tool" $name) $host) | fromJson) }}{{ continue }}{{ end -}}
+    {{- $entries := dict -}}
+    {{- $steps := list -}}
+    {{- range $step := $tool.setup -}}
+      {{- if not (includeTemplate "when/context" (merge (dict "item" $step) $host) | fromJson) }}{{ continue }}{{ end -}}
+      {{- range $arg := $step.command -}}
+        {{- if not (kindIs "map" $arg) }}{{ continue }}{{ end -}}
+        {{- if hasKey $arg "pass" -}}
+          {{- $file := joinPath $.chezmoi.homeDir $.path.personal.pass (printf "%s.gpg" $arg.pass.path) -}}
+          {{- $hash := "missing" -}}
+          {{- if stat $file -}}{{- $hash = include $file | sha256sum -}}{{- end -}}
+          {{- $_ := set $entries $arg.pass.path $hash -}}
         {{- end -}}
-        {{- $specs = append $specs (dict "tool" $name "steps" $tool.setup "entries" $entries) -}}
+        {{- if hasKey $arg "source" -}}
+          {{- $rel := $arg.source -}}
+          {{- if not (kindIs "string" $rel) -}}
+            {{- fail (printf "tool %s: source must be a relative path" $name) -}}
+          {{- end -}}
+          {{- $wrapped := printf "/%s/" $rel -}}
+          {{- if or (eq $rel "") (eq $rel ".") (eq $rel "..") (hasPrefix "/" $rel) (hasPrefix "~" $rel) (hasPrefix "./" $rel) (hasPrefix "../" $rel) (contains "\\" $rel) (contains "/./" $wrapped) (contains "/../" $wrapped) -}}
+            {{- fail (printf "tool %s: source %q must stay inside the source directory" $name $rel) -}}
+          {{- end -}}
+          {{- $root := $.chezmoi.sourceDir -}}
+          {{- $abs := joinPath $root $rel -}}
+          {{- if not (hasPrefix (printf "%s/" $root) $abs) -}}
+            {{- fail (printf "tool %s: source %q must stay inside the source directory" $name $rel) -}}
+          {{- end -}}
+          {{- $_ := set $entries (printf "source:%s" $rel) (include $abs | sha256sum) -}}
+        {{- end -}}
       {{- end -}}
+      {{- $steps = append $steps (omit $step "when") -}}
+    {{- end -}}
+    {{- if $steps -}}
+      {{- $specs = append $specs (dict "tool" $name "steps" $steps "entries" $entries) -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
@@ -35,11 +55,26 @@ from pathlib import Path
 
 SPECS = json.loads({{ $specs | toJson | quote }})
 HOME = Path.home()
+SOURCE = Path({{ .chezmoi.sourceDir | quote }}).resolve()
 BUN = HOME / {{ .path.tool.bun | quote }}
 os.environ["PATH"] = os.pathsep.join([
     str(BUN / "bin"), str(HOME / "bin"), str(HOME / ".local/bin"),
     os.environ.get("PATH", ""),
 ])
+
+
+def source_path(rel):
+    if not isinstance(rel, str) or rel.startswith(("/", "~")) or "\\" in rel:
+        raise ValueError("source escapes")
+    parts = Path(rel).parts
+    if not parts or any(part in {".", ".."} for part in parts):
+        raise ValueError("source escapes")
+    path = (SOURCE / rel).resolve()
+    if path == SOURCE or not path.is_relative_to(SOURCE):
+        raise ValueError("source escapes")
+    if not path.is_file():
+        raise ValueError("source missing")
+    return str(path)
 
 
 def directory(entry):
@@ -88,6 +123,8 @@ def initialize(spec):
             else:
                 binary = shutil.which(executable)
             if binary is None:
+                if step.get("optional"):
+                    continue
                 raise ValueError("missing executable")
             argv = [binary]
             for arg in args:
@@ -97,6 +134,9 @@ def initialize(spec):
                 if "when" in arg:
                     if matches(arg["when"], dirs or [HOME]):
                         argv.append(arg["arg"])
+                    continue
+                if "source" in arg:
+                    argv.append(source_path(arg["source"]))
                     continue
                 ref = arg["pass"]
                 key = (ref["path"], ref["field"])

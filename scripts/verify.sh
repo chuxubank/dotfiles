@@ -100,6 +100,7 @@ packages = data / "packages"
 groups = (
     ("tools.schema.json", [data / "tools.yaml"]),
     ("defaults.schema.json", [data / "defaults.yaml"]),
+    ("directories.schema.json", [data / "directories.yaml"]),
     ("environment.schema.json", [data / "environment.yaml"]),
     ("integrations.schema.json", [data / "integrations.yaml"]),
     ("keyboards.schema.json", [data / "keyboards.yaml"]),

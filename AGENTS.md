@@ -46,6 +46,13 @@ independent work by ecosystem or transaction and keep dependent commands
 together. Prefer script boundaries over custom checkpoints. Run stable
 prerequisites first because a failure can block later scripts.
 
+For normal noninteractive, idempotent tool initialization, declare `setup` in
+`home/.chezmoidata/tools.yaml` instead of adding per-tool `run_onchange`
+scripts when the shared executor can own it. See [Tool lifecycle](docs/tool-lifecycle.md).
+Preserve separate scripts or earlier hooks when install or download timing,
+privilege, package boundaries, or pre-tool prerequisites require it (for example
+`directories.yaml` and `run_onchange_before_010_00_setup-directories.sh.tmpl`).
+
 Render each affected script, check shell syntax and both success and failure
 exit statuses without running real operations, then run `make verify`.
 

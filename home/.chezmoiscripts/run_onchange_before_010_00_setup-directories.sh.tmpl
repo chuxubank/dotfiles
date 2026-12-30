@@ -1,0 +1,19 @@
+{{- $items := includeTemplate "directories/items" . | fromJson -}}
+{{- if $items -}}
+#!/usr/bin/env zsh
+
+echo "󰯁 Setup directories"
+
+{{- range $item := $items }}
+label={{ printf "'%s'" (replace "'" "'\\''" $item.label) }}
+target={{ printf "'%s'" (replace "'" "'\\''" $item.dir) }}
+if [[ -d "$target" ]]; then
+    print -r -- "✅ ${label} dir exists."
+elif mkdir -p -- "$target"; then
+    print -r -- "✅ ${label} dir created."
+else
+    print -u2 -r -- "Could not create ${label} directory:" "$target"
+    exit 1
+fi
+{{- end }}
+{{- end -}}

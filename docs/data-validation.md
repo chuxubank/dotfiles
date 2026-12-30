@@ -5,10 +5,11 @@ resolver templates. Schema checks do not fetch model catalogs or credentials.
 
 | Schema | Source | Contract |
 | --- | --- | --- |
-| `tools.schema.json` | `tools.yaml` | switches, setup commands and runtime conditions, cleanup paths/commands, plugin-upgrade argv, RTK cleanup policy |
+| `tools.schema.json` | `tools.yaml` | switches, setup commands (optional steps, host-gated steps, source arguments) and runtime conditions, cleanup paths/commands including policy-independent exact purges, plugin-upgrade argv, RTK cleanup policy |
 | `packages.schema.json` | `packages/**/*.toml` | string/map packages, `owner` (not `tool`), package option types |
 | `skills.schema.json` | `skills/*.yaml` | agents, external skills, provider groups, owners and conditions |
 | `defaults.schema.json` | `defaults.yaml` | domains, keys, owners, gated values |
+| `directories.schema.json` | `directories.yaml` | labels, homePath keys, host conditions |
 | `environment.schema.json` | `environment.yaml` | static variables, PATH order around the inherited PATH (`pathPosition` defaults to `prepend`, with `append` for fallback tools), owners and conditions |
 | `keyboards.schema.json` | `keyboards.yaml` | Karabiner device identifiers, `fnKeys`/`ignore`, preset names |
 | `luvus.schema.json` | `luvus.yaml` | peer machine ids, SSH hosts, binary paths, hostnames |

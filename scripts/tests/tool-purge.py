@@ -238,4 +238,108 @@ assert render(
     prefix=context_overlay(policy_off, clear=("tools",)),
 ).strip() == ""
 
+def render_lines(template, prefix=""):
+    text = render(root, template, prefix=prefix)
+    return {line.strip() for line in text.splitlines() if line.strip()}
+
+
+def assert_input_method_purge(text):
+    quoted = "\"$HOME/\"'Library/Input Methods/CodeWhispererInputMethod.app'"
+    assert text.count("trash_path " + quoted) == 1
+    assert sum(line.count(quoted) for line in text.splitlines() if "check_absent " in line) == 1
+    assert text.count("CodeWhispererInputMethod.app") == 2
+
+
+ignore_lines = render_lines('{{ includeTemplate "tool/disabled-ignore" . }}')
+for exact in (
+    ".local/bin/kiro-cli",
+    ".local/bin/kiro-cli-chat",
+    "Library/Input Methods/CodeWhispererInputMethod.app",
+):
+    assert exact in ignore_lines, exact
+for shared in (".local/bin", "Library/Input Methods", "Library", ".local"):
+    assert shared not in ignore_lines, shared
+remove_lines = render_lines('{{ includeTemplate "tool/disabled-remove" . }}')
+assert ".local/bin/kiro-cli" not in remove_lines
+assert "Library/Input Methods/CodeWhispererInputMethod.app" not in remove_lines
+
+kiro_off = render_purge(context_overlay({
+    "policies": {"purge_disabled_tools": False},
+    "chezmoi": {"os": "darwin"},
+}))
+for exact in (
+    ".local/bin/kiro-cli'",
+    ".local/bin/kiro-cli-chat'",
+    "Library/Input Methods/CodeWhispererInputMethod.app'",
+):
+    assert exact in kiro_off, exact
+assert_input_method_purge(kiro_off)
+assert "trash_path \"$HOME/\"'.local/bin'" not in kiro_off
+assert "trash_path \"$HOME/\"'Library/Input Methods'" not in kiro_off
+assert render_purge(context_overlay({
+    "policies": {"purge_disabled_tools": False},
+    "chezmoi": {"os": "linux"},
+})).count("CodeWhisperer") == 0
+assert_input_method_purge(render_purge(context_overlay({
+    "policies": {"purge_disabled_tools": True},
+    "chezmoi": {"os": "darwin"},
+})))
+enabled_kiro = render_purge(
+    '{{- $k := index .tools "kiro-cli" | toJson | fromJson -}}'
+    '{{- $_ := unset $k "when" -}}'
+    '{{- $data := dict "tools" (dict "kiro-cli" $k) "policies" (dict "purge_disabled_tools" false) '
+    '"chezmoi" (dict "os" "darwin") "host_env" "personal" -}}'
+    + context_overlay(expr="$data", clear=("tools",))
+)
+assert "CodeWhisperer" not in enabled_kiro
+
+always = {
+    "tools": {"kiro-cli": {"when": {"enabled": False}, "purge": [{
+        "always": True,
+        "when": {"enabled": {"os": ["linux"]}},
+        "paths": [
+            ".local/bin/kiro-cli",
+            ".local/bin/kiro-cli-chat",
+            "Library/Input Methods/CodeWhispererInputMethod.app",
+        ],
+    }]}},
+    "policies": {"purge_disabled_tools": False},
+    "chezmoi": {"os": "linux"},
+    "host_env": "personal",
+}
+always_text = render_purge(context_overlay(always, clear=("tools",)))
+assert "CodeWhispererInputMethod.app" in always_text
+darwin_skipped = json.loads(json.dumps(always))
+darwin_skipped["chezmoi"]["os"] = "darwin"
+assert render_purge(context_overlay(darwin_skipped, clear=("tools",))).strip() == ""
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp)
+    bins = home / "bin"
+    bins.mkdir()
+    shim = home / ".local/bin/kiro-cli"
+    chat = home / ".local/bin/kiro-cli-chat"
+    other = home / ".local/bin/other-tool"
+    other.parent.mkdir(parents=True)
+    shim.write_text("shim")
+    chat.write_text("chat")
+    other.write_text("keep")
+    bundle = home / "Library/Input Methods/CodeWhispererInputMethod.app"
+    bundle.mkdir(parents=True)
+    (bundle / "Info.plist").write_text("bundle")
+    sibling = home / "Library/Input Methods/OtherInput.app"
+    sibling.mkdir()
+    (sibling / "Info.plist").write_text("keep")
+    write_trash(bins / "trash")
+    script = home / "always.sh"
+    script.write_text(always_text)
+    subprocess.run(["/bin/sh", "-n", str(script)], check=True)
+    env = {**os.environ, "HOME": str(home), "PATH": str(bins)}
+    subprocess.run(["/bin/sh", str(script)], env=env, check=True, capture_output=True)
+    assert not shim.exists() and not chat.exists() and not bundle.exists()
+    assert other.read_text() == "keep"
+    assert (sibling / "Info.plist").read_text() == "keep"
+    assert (home / "Trash/CodeWhispererInputMethod.app/Info.plist").read_text() == "bundle"
+    subprocess.run(["/bin/sh", str(script)], env=env, check=True, capture_output=True)
+    assert other.read_text() == "keep"
+
 print("ok command and directory purge: gates, literal argv/env, uninstall warnings, Trash cleanup/retry and Hermes leftovers")
