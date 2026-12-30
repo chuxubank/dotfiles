@@ -32,12 +32,3 @@ export HOST_ENV={{ .host_env | quote }}
 export HOST_ROLES=({{ join " " .roles }})
 
 {{ template "environment/zsh-static" . }}
-{{ if eq .chezmoi.os "darwin" -}}
-# Kiri.app sets up its bundled Docker CLI on first launch. Append its bin
-# directory so an existing docker in /usr/local/bin keeps priority.
-# Login shells re-prepend static and dynamic PATH in .zprofile, which leaves
-# this trailing entry in place.
-if [[ -d $HOME/.kiri/bin ]]; then
-  path+=("$HOME/.kiri/bin")
-fi
-{{ end -}}

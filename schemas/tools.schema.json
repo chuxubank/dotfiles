@@ -149,9 +149,50 @@
         "when": { "$ref": "#/$defs/when" }
       }
     },
+    "setupDirectory": {
+      "oneOf": [
+        { "$ref": "#/$defs/string" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["env", "default"],
+          "properties": {
+            "env": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+            "default": { "$ref": "#/$defs/string" }
+          }
+        }
+      ]
+    },
     "setupArgument": {
       "oneOf": [
         { "type": "string" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["arg", "when"],
+          "properties": {
+            "arg": { "$ref": "#/$defs/string" },
+            "when": {
+              "type": "object",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "properties": {
+                "missing": { "$ref": "#/$defs/path" },
+                "json_equals": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["dir", "file", "key", "value"],
+                  "properties": {
+                    "dir": { "$ref": "#/$defs/setupDirectory" },
+                    "file": { "$ref": "#/$defs/path" },
+                    "key": { "$ref": "#/$defs/string" },
+                    "value": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        },
         {
           "type": "object",
           "additionalProperties": false,
@@ -180,6 +221,11 @@
       "additionalProperties": false,
       "required": ["command"],
       "properties": {
+        "search_dirs": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/setupDirectory" }
+        },
         "command": {
           "type": "array",
           "minItems": 1,

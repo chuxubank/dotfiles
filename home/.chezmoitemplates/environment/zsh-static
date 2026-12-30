@@ -40,14 +40,10 @@
 # Static PATH shared by interactive shells, scripts, and GUI launchers.
 typeset -ga dotfiles_static_path
 dotfiles_static_path=(
-{{- range $paths }}
-  {{- if eq $ctx.chezmoi.os "windows" }}
-  {{ output "cygpath" "-u" (replace "\\" "/" .) | trim | quote }}
-  {{- else }}
+{{- range $paths.prepend }}
   {{ . | quote }}
-  {{- end }}
 {{- end }}
 )
 typeset -U path PATH
-path=("${dotfiles_static_path[@]}" "${path[@]}")
+path=("${dotfiles_static_path[@]}" "${path[@]}"{{ range $paths.append }} {{ . | quote }}{{ end }})
 export PATH

@@ -6,9 +6,12 @@ local default_prog
 {{- $staticPaths := includeTemplate "environment/static-paths" . | fromJson }}
 local set_environment_variables = {
   -- Finder/Dock does not source zshenv, so a name in ~/bin is invisible.
-  -- Prepend the static PATH from environment/static-paths. See:
+  -- Use the same PATH order as zsh. See:
   -- https://wezterm.org/faq.html#im-on-macos-and-wezterm-cannot-find-things-in-my-path
-  PATH = {{ printf "%q" (printf "%s:" (join ":" $staticPaths)) }} .. os.getenv("PATH"),
+  PATH = {{ printf "%q" (printf "%s:" (join ":" $staticPaths.prepend)) }} .. os.getenv("PATH")
+{{- if $staticPaths.append }}
+    .. {{ printf "%q" (printf ":%s" (join ":" $staticPaths.append)) }}
+{{- end }},
   LC_NERD_FONT = "1",
 }
 {{- else }}

@@ -9,7 +9,7 @@
         {{- $entries := dict -}}
         {{- range $step := $tool.setup -}}
           {{- range $arg := $step.command -}}
-            {{- if kindIs "map" $arg -}}
+            {{- if and (kindIs "map" $arg) (hasKey $arg "pass") -}}
               {{- $file := joinPath $.chezmoi.homeDir $.path.personal.pass (printf "%s.gpg" $arg.pass.path) -}}
               {{- $hash := "missing" -}}
               {{- if stat $file -}}{{- $hash = include $file | sha256sum -}}{{- end -}}
@@ -42,6 +42,33 @@ os.environ["PATH"] = os.pathsep.join([
 ])
 
 
+def directory(entry):
+    if isinstance(entry, dict):
+        override = os.environ.get(entry["env"])
+        if override:
+            return Path(override)
+        entry = entry["default"]
+    if entry.startswith("{home}/"):
+        return HOME / entry.removeprefix("{home}/")
+    return Path(entry)
+
+
+def matches(when, dirs):
+    if "missing" in when and any((base / when["missing"]).exists() for base in dirs):
+        return False
+    if "json_equals" in when:
+        match = when["json_equals"]
+        path = directory(match["dir"]) / match["file"]
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+        except FileNotFoundError:
+            return False
+        if not isinstance(data, dict):
+            raise ValueError("expected a JSON object")
+        return data.get(match["key"]) == match["value"]
+    return True
+
+
 def initialize(spec):
     # Resolve every input before mutating this tool, so a missing field cannot
     # leave a partially configured account. Never print captured CLI output.
@@ -49,10 +76,27 @@ def initialize(spec):
     secrets = {}
     try:
         for step in spec["steps"]:
-            argv = []
-            for arg in step["command"]:
+            executable, *args = step["command"]
+            dirs = [directory(entry) for entry in step.get("search_dirs", [])]
+            if dirs:
+                if Path(executable).anchor or ".." in Path(executable).parts:
+                    raise ValueError("expected a relative executable under search_dirs")
+                for base in dirs:
+                    binary = shutil.which(str(base.absolute() / executable))
+                    if binary:
+                        break
+            else:
+                binary = shutil.which(executable)
+            if binary is None:
+                raise ValueError("missing executable")
+            argv = [binary]
+            for arg in args:
                 if isinstance(arg, str):
                     argv.append(arg)
+                    continue
+                if "when" in arg:
+                    if matches(arg["when"], dirs or [HOME]):
+                        argv.append(arg["arg"])
                     continue
                 ref = arg["pass"]
                 key = (ref["path"], ref["field"])
@@ -66,8 +110,6 @@ def initialize(spec):
                         raise ValueError("empty credential")
                     secrets[key] = value
                 argv.append(secrets[key])
-            if shutil.which(argv[0]) is None:
-                raise ValueError("missing executable")
             commands.append(argv)
         for argv in commands:
             subprocess.run(
@@ -75,7 +117,7 @@ def initialize(spec):
                 stderr=subprocess.DEVNULL, timeout=60,
             )
     except (OSError, ValueError, subprocess.SubprocessError):
-        print(f"Tool setup failed: {spec['tool']}; check its CLI and pass fields", file=sys.stderr)
+        print(f"Tool setup failed: {spec['tool']}. Check its executable and setup inputs.", file=sys.stderr)
         return False
     return True
 

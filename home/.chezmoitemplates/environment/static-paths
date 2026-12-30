@@ -1,18 +1,23 @@
-{{- /* environment/static-paths — Enabled static PATH entries, in data order.
-       Shells and GUI launchers that do not source zshenv both consume this
-       list. Input: root context. Output: JSON array of directory strings. */ -}}
+{{- /* Keep declaration order on each side of the inherited PATH. */ -}}
 {{- $host := includeTemplate "when/inputs" . | fromJson -}}
 {{- $ctx := pick . "path" "chezmoi" -}}
-{{- $paths := list -}}
+{{- $paths := dict "prepend" (list) "append" (list) -}}
 {{- range $tool := .environment.static -}}
   {{- $enabled := includeTemplate "tool/item-enabled" (merge (dict "item" $tool) $host) | fromJson -}}
   {{- if and $enabled (hasKey $tool "when") -}}
     {{- $enabled = includeTemplate "when/context" (merge (dict "item" $tool) $host) | fromJson -}}
   {{- end -}}
-  {{- if $enabled -}}
-    {{- range dig "path" (list) $tool -}}
-      {{- $paths = append $paths (includeTemplate "environment/value" (dict "ctx" $ctx "item" .)) -}}
+  {{- if and $enabled (hasKey $tool "path") -}}
+    {{- $position := dig "pathPosition" "prepend" $tool -}}
+    {{- $dirs := index $paths $position -}}
+    {{- range $tool.path -}}
+      {{- $dir := includeTemplate "environment/value" (dict "ctx" $ctx "item" .) -}}
+      {{- if eq $ctx.chezmoi.os "windows" -}}
+        {{- $dir = output "cygpath" "-u" (replace "\\" "/" $dir) | trim -}}
+      {{- end -}}
+      {{- $dirs = append $dirs $dir -}}
     {{- end -}}
+    {{- $_ := set $paths $position $dirs -}}
   {{- end -}}
 {{- end -}}
 {{- $paths | toJson -}}

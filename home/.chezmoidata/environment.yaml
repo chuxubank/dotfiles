@@ -136,13 +136,20 @@ environment:
       path:
         - home: [Library, "Application Support", JetBrains, Toolbox, scripts]
 
-    # Last of the static paths: a language toolchain's own bin should win over
+    # Last of the prepended paths: a language toolchain's own bin should win over
     # the same name installed as a system package, while Homebrew still
     # precedes the inherited system paths.
     - tool: brew
       path:
         - path: usr
           suffix: [bin]
+
+    # Prefer any existing Docker CLI, including one in /usr/local/bin.
+    - tool: kiri
+      owner: kiri
+      pathPosition: append
+      path:
+        - home: [.kiri, bin]
 
     # Static Homebrew settings shared with non-login scripts, interactive
     # panes (e.g. zsh-autosuggestions in .zshrc), and GUI launchers.

@@ -432,6 +432,30 @@ tools:
       - ".local/share/inshellisense/**"
       - ".config/inshellisense/**"
 
+  kiri:
+    when:
+      enabled:
+        os: [darwin]
+        host_env: [personal, iv]
+    setup:
+      - search_dirs:
+          - {env: KIRI_APPLICATIONS_DIR, default: /Applications}
+          - "{home}/Applications"
+        command:
+          - Kiri.app/Contents/MacOS/kiri
+          - setup
+          - --no-profiles
+          - --no-domains
+          # Kiri preserves named contexts, even after their engine is gone.
+          - arg: --use
+            when:
+              missing: OrbStack.app
+              json_equals:
+                dir: {env: DOCKER_CONFIG, default: "{home}/.docker"}
+                file: config.json
+                key: currentContext
+                value: orbstack
+
   # Amazon Kiro CLI (ex-CodeWhisperer). Shell pre/post hooks live in the
   # shared zshrc/zprofile templates and are gated there, not in remove.
   # The input-method symlink and ~/.local/bin shims sit in shared trees;

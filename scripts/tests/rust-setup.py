@@ -134,7 +134,7 @@ darwin_paths = json.loads(
             '{{- $_ := set .path "usr" "/opt/homebrew" -}}'
         ),
     )
-)
+)["prepend"]
 cargo_bin_idx = next(i for i, p in enumerate(darwin_paths) if p.endswith("/.local/share/cargo/bin"))
 rustup_bin_idx = darwin_paths.index("/opt/homebrew/opt/rustup/bin")
 brew_bin_idx = darwin_paths.index("/opt/homebrew/bin")
@@ -151,6 +151,8 @@ linux_paths = json.loads(
         ),
     )
 )
-assert not any(p.endswith("/opt/rustup/bin") for p in linux_paths), linux_paths
+assert not any(
+    p.endswith("/opt/rustup/bin") for group in linux_paths.values() for p in group
+), linux_paths
 
 print("ok rust setup: branch reinstall, missing cargo guard, and darwin rustup PATH")

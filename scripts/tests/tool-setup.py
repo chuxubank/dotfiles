@@ -21,6 +21,7 @@ offline = {"CI": "false", "GITHUB_ACTIONS": "false"}
 def ctx(home):
     return (
         '{{- $_ := set . "host_env" "personal" -}}'
+        '{{- $_ := set . "tools" (pick .tools "ncm-cli") -}}'
         '{{- $_ := set .chezmoi "os" "darwin" -}}'
         '{{- $_ := set .chezmoi "homeDir" ' + json.dumps(str(home)) + " -}}"
     )

@@ -42,6 +42,7 @@
           "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
           "additionalProperties": { "$ref": "#/$defs/value" }
         },
+        "pathPosition": { "enum": ["prepend", "append"], "default": "prepend" },
         "path": {
           "type": "array",
           "items": { "$ref": "#/$defs/value" }

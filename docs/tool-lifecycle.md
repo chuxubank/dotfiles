@@ -22,9 +22,21 @@ tools:
           - pass: {path: "<pass-entry>", field: "<field>"}
 ```
 
-`command` is literal argv, never shell syntax. Its executable must be a string;
-remaining arguments are strings or `pass: {path, field}` references. Do not put
-secret values in literal arguments. The shared executor resolves references
+`command` is literal argv. The first string names an executable on `PATH`.
+With `search_dirs`, the executable must be a relative path. The executor
+searches only those directories in order, including paths inside app bundles.
+A directory can start with `{home}/` or
+use `{env: NAME, default: path}` to honor a nonempty environment override.
+
+Arguments can be strings, `pass: {path, field}` references or `{arg, when}`
+entries. The executor includes `arg` only when all its runtime checks pass.
+`missing` checks that a relative path is absent from every search directory
+(or the home directory if none were specified). `json_equals` reads `file`
+under `dir` and compares a top-level `key` with a string `value`. A missing
+file or key skips the argument. Invalid JSON or a read error fails setup before
+any command for that tool runs.
+
+Do not put secret values in literal arguments. The shared executor resolves references
 through `~/bin/pass-field` at runtime and rejects missing or empty fields.
 Rendered scripts contain declarations and encrypted-entry hashes, not plaintext
 credentials. Command output and exception details are suppressed because CLIs
@@ -51,6 +63,14 @@ credentials; cleanup requires an explicit declaration below.
 
 `scripts/tests/tool-setup.py` exercises the shared executor with offline secret
 readers and CLI stubs. Validation must not configure real accounts.
+
+On macOS, [Kiri setup](../home/.chezmoidata/tools.yaml)
+checks the selected Docker context after package installation. It switches an
+orphaned `orbstack` selection to `kiri` and leaves other selections to Kiri's
+normal setup rules. Kiri manages its login agent and CLI links. The shared
+[environment](../home/.chezmoidata/environment.yaml) puts those links after
+inherited commands. Setup skips shell profile edits and privileged DNS and
+socket configuration.
 
 ## Skills
 
