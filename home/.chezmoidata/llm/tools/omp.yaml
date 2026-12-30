@@ -23,14 +23,14 @@ llm:
           - iv-codex/${gpt.astra}:high
           - magpie/codex/${gpt.astra}:high
         task:
-          - iv-codex/${gpt.terra}:medium
+          - iv-codex/${gpt.sol}:medium
           - magpie/grok/${grok}-build-fast
         # Different family from the sol primary.
         advisor:
           - iv-cc/${claude.sonnet}:medium
           - magpie/cursor/${muse.ember}@300k
         smol:
-          - iv-codex/${gpt.luna}:medium
+          - iv-codex/${gpt.terra}:medium
           - magpie/cursor/${composer}
         # gemini-web codename, not ${gemini.neon} (that is gemini-4). IV cannot
         # select magpie, so the role is omitted there.
@@ -39,7 +39,7 @@ llm:
         tiny:
           - mlx/LiquidAI/LFM3-1.7B-MLX-4bit
           - iv/${qwen}
-          - iv-codex/${gpt.luna}:low
+          - iv-codex/${gpt.terra}:low
           - magpie/grok/${grok}:low
         # Unset roles use native fallbacks; see docs/llm/model-roles.md.
       # Bundled model aliases. null means the agent names no model.
