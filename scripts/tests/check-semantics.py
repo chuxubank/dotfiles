@@ -188,6 +188,38 @@ def check_skills():
         if norm_dir in seen_dirs:
             fail(scope, f"agent {name!r} shares dir {norm_dir!r} with another agent")
         seen_dirs.add(norm_dir)
+    for group_name, providers in (data["skills"].get("provider_groups") or {}).items():
+        for provider in providers:
+            overrides = provider.get("skills")
+            if not overrides:
+                continue
+            raw_names = provider.get("name")
+            patterns = raw_names if isinstance(raw_names, list) else [raw_names]
+            excluded = set(provider.get("except") or [])
+            has_wildcard = any(ch in pat for pat in patterns for ch in "*?[")
+            source = provider.get("source", "")
+            for skill_name, rule in overrides.items():
+                if skill_name in excluded:
+                    fail(
+                        scope,
+                        f"provider {source!r} ({group_name}) overrides excluded skill {skill_name!r}",
+                    )
+                if not has_wildcard and skill_name not in patterns:
+                    fail(
+                        scope,
+                        f"provider {source!r} ({group_name}) overrides undeclared skill {skill_name!r}",
+                    )
+                for mode in ("enabled", "disabled"):
+                    if mode not in rule:
+                        continue
+                    targets = rule[mode]
+                    target_list = targets if isinstance(targets, list) else [targets]
+                    for agent_name in target_list:
+                        if agent_name not in seen_names:
+                            fail(
+                                scope,
+                                f"provider {source!r} ({group_name}) skill {skill_name!r} {mode} references unknown agent {agent_name!r}",
+                            )
     print("ok skills semantics")
 
 

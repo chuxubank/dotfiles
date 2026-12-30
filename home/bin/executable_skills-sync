@@ -547,6 +547,23 @@ def validate_prefix(prefix: object) -> str:
     return prefix
 
 
+def validate_skill_agents(raw: object) -> dict[str, list[str]]:
+    if raw is None or raw == {}:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError(f"Invalid skill_agents value {raw!r}: expected an object")
+    out: dict[str, list[str]] = {}
+    for skill_name, agents in raw.items():
+        if not isinstance(skill_name, str) or not skill_name:
+            raise ValueError(f"Invalid skill_agents key {skill_name!r}")
+        if not isinstance(agents, list) or not all(isinstance(a, str) for a in agents):
+            raise ValueError(
+                f"Invalid skill_agents entry for {skill_name!r}: expected a list of agent names"
+            )
+        out[skill_name] = list(agents)
+    return out
+
+
 def source_origin_key(source: str, resolved_local: Path | None = None) -> tuple:
     if source == "xcrun://agent-plugin/codex/skills":
         return ("snapshot", "xcode")
@@ -1092,7 +1109,9 @@ def run_sync(
     active_urls: set[str] = set()
     active_snapshots: set[str] = set()
     active_prefixed: set[str] = set()
-    resolved_providers: list[tuple[str, tuple, str, list[str], dict[str, Path]]] = []
+    resolved_providers: list[
+        tuple[str, tuple, str, list[str], dict[str, Path], dict[str, list[str]]]
+    ] = []
 
     filter_set = set(filter_names or [])
     matched_filter_skills: set[str] = set()
@@ -1141,6 +1160,7 @@ def run_sync(
 
         try:
             prefix = validate_prefix(provider.get("prefix"))
+            skill_agents = validate_skill_agents(provider.get("skill_agents"))
             resolved_local: Path | None = None
             if source == "xcrun://agent-plugin/codex/skills":
                 active_snapshots.add("xcode")
@@ -1209,6 +1229,11 @@ def run_sync(
                     available = discover_skills(search_root, full_depth=True)
                 selected = match_patterns(available, patterns, excluded)
 
+            unknown_overrides = sorted(set(skill_agents) - set(selected))
+            if unknown_overrides:
+                raise ValueError(
+                    f"Unknown skill_agents override(s): {', '.join(unknown_overrides)}"
+                )
             origin_key = source_origin_key(source, resolved_local=resolved_local)
             if filter_set:
                 for orig_name in selected:
@@ -1217,7 +1242,9 @@ def run_sync(
                         matched_filter_skills.add(orig_name)
                     if installed_name in filter_set:
                         matched_filter_skills.add(installed_name)
-            resolved_providers.append((source, origin_key, prefix, target_agents, selected))
+            resolved_providers.append(
+                (source, origin_key, prefix, target_agents, selected, skill_agents)
+            )
         except Exception as exc:
             eprint(f"Could not reconcile skills from {source}: {exc}")
             cleanup_enabled = False
@@ -1231,12 +1258,20 @@ def run_sync(
     candidates: dict[str, dict[str, list[tuple[str, tuple, str, str, Path, dict[str, Path]]]]] = {
         a["name"]: {} for a in agents
     }
-    for source, origin_key, prefix, target_agents, selected in resolved_providers:
-        for agent_name in target_agents:
-            if agent_name not in candidates:
-                continue
-            for orig_name, src_dir in selected.items():
-                installed_name = f"{prefix}{orig_name}" if prefix else orig_name
+    for (
+        source,
+        origin_key,
+        prefix,
+        target_agents,
+        selected,
+        skill_agents,
+    ) in resolved_providers:
+        for orig_name, src_dir in selected.items():
+            per_skill_targets = skill_agents.get(orig_name, target_agents)
+            installed_name = f"{prefix}{orig_name}" if prefix else orig_name
+            for agent_name in per_skill_targets:
+                if agent_name not in candidates:
+                    continue
                 candidates[agent_name].setdefault(installed_name, []).append(
                     (source, origin_key, prefix, orig_name, src_dir, selected)
                 )

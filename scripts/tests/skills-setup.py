@@ -961,6 +961,60 @@ with tempfile.TemporaryDirectory() as tmp:
         assert res.returncode == 0, res.stderr
         assert (dir_a / "skill-a").resolve().is_relative_to(repos_store)
         assert not any(prefixed_store.iterdir()), f"stale prefixed dirs left: {list(prefixed_store.iterdir())}"
+
+        # 7. Per-skill agent gating via `skill_agents`.
+        src_per_skill = sandbox / "src-per-skill"
+        make_skill(src_per_skill, "shared-ok", body="shared")
+        make_skill(src_per_skill, "handoff", body="handoff-only-a")
+        make_skill(src_per_skill, "muted", body="disabled-everywhere")
+        make_skill(src_per_skill, "tdd", body="narrowed-tdd")
+        src_per_skill_2 = sandbox / "src-per-skill-2"
+        make_skill(src_per_skill_2, "tdd", body="other-tdd")
+        per_skill_manifest = {
+            "store": ".local/share/skills-store",
+            "agents": [
+                {"name": "agent-a", "dir": ".agent-a/skills", "enabled": True},
+                {"name": "agent-b", "dir": ".agent-b/skills", "enabled": True},
+            ],
+            "external": [],
+            "providers": [
+                {
+                    "source": str(src_per_skill),
+                    "patterns": ["*"],
+                    "except": [],
+                    "full_depth": False,
+                    "agents": ["agent-a", "agent-b"],
+                    "skill_agents": {
+                        "handoff": ["agent-a"],
+                        "muted": [],
+                        "tdd": ["agent-a"],
+                    },
+                },
+                {
+                    "source": str(src_per_skill_2),
+                    "patterns": ["tdd"],
+                    "except": [],
+                    "full_depth": False,
+                    "agents": ["agent-b"],
+                },
+            ],
+        }
+        res = run_sync("apply", manifest_obj=per_skill_manifest)
+        assert res.returncode == 0, res.stderr
+        assert (dir_a / "shared-ok").is_symlink() and (dir_b / "shared-ok").is_symlink()
+        assert (dir_a / "handoff").is_symlink() and not os.path.lexists(dir_b / "handoff")
+        assert not os.path.lexists(dir_a / "muted") and not os.path.lexists(dir_b / "muted")
+        assert "narrowed-tdd" in (dir_a / "tdd" / "SKILL.md").read_text(encoding="utf-8")
+        assert "other-tdd" in (dir_b / "tdd" / "SKILL.md").read_text(encoding="utf-8")
+
+        make_skill(dir_a, "keep-on-bad-override")
+        bad_override = json.loads(json.dumps(per_skill_manifest))
+        bad_override["providers"][0]["skill_agents"]["missing"] = ["agent-a"]
+        res = run_sync("apply", manifest_obj=bad_override)
+        assert res.returncode != 0
+        assert "Unknown skill_agents override(s): missing" in res.stderr, res.stderr
+        assert (dir_a / "keep-on-bad-override").is_dir(), "cleanup must not run on bad override"
+        shutil.rmtree(dir_a / "keep-on-bad-override")
     finally:
         server.shutdown()
         server.server_close()
@@ -1010,6 +1064,41 @@ rendered_prefix = json.loads(render(manifest_template, prefix=prefix_tmpl_ctx))
 by_src = {row["source"]: row for row in rendered_prefix["providers"]}
 assert by_src["o/r"]["prefix"] == "matt-", by_src["o/r"]
 assert "prefix" not in by_src["o/r2"], by_src["o/r2"]
+
+# skills/manifest emits `skill_agents` intersected with provider agents only when configured.
+skill_agents_ctx = (
+    '{{- $_ := set .skills "provider_groups" (dict "test" (list '
+    '(dict "name" (list "handoff" "only-pi" "all") "source" "o/per" '
+    '"when" (dict "disabled" (dict "tool" "codex")) '
+    '"skills" (dict "handoff" (dict "disabled" "omp") "only-pi" (dict "enabled" "pi"))) '
+    '(dict "name" "plain" "source" "o/plain"))) -}}'
+    '{{- $_ := set .skills "agents" (list '
+    '(dict "name" "pi" "dir" ".pi-test/skills") '
+    '(dict "name" "omp" "dir" ".omp-test/skills") '
+    '(dict "name" "codex" "dir" ".codex-test/skills")) -}}'
+    '{{- $_ := set .tools "pi" (dict) -}}{{- $_ := set .tools "omp" (dict) -}}{{- $_ := set .tools "codex" (dict) -}}'
+)
+rendered_sa = json.loads(render(manifest_template, prefix=skill_agents_ctx))
+sa_by_src = {row["source"]: row for row in rendered_sa["providers"]}
+assert sa_by_src["o/per"]["agents"] == ["pi", "omp"], sa_by_src["o/per"]
+assert sa_by_src["o/per"]["skill_agents"] == {
+    "handoff": ["pi"],
+    "only-pi": ["pi"],
+}, sa_by_src["o/per"]
+assert "skill_agents" not in sa_by_src["o/plain"], sa_by_src["o/plain"]
+
+# Live manifest merges mattpocock productivity using per-skill gating for handoff.
+matt_rows = [p for p in live_manifest["providers"] if p["source"].startswith("mattpocock/")]
+assert len(matt_rows) == 2, matt_rows
+matt_by_src = {p["source"]: p for p in matt_rows}
+assert matt_by_src["mattpocock/skills/skills/productivity"]["patterns"] == [
+    "grill-me",
+    "grilling",
+    "handoff",
+    "to-questionnaire",
+], matt_rows
+assert "omp" not in matt_by_src["mattpocock/skills/skills/productivity"]["skill_agents"]["handoff"]
+assert "omp" in matt_by_src["mattpocock/skills/skills/productivity"]["agents"]
 
 print(
     "ok skills: private store, per-agent isolation, legacy cleanup, snapshots, prefixing, conflicts, selective update and contracts"

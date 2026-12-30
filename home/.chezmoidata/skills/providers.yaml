@@ -90,23 +90,25 @@ skills:
         source: stablyai/orca
         owner: orca
 
-      # pstack replaces this set. The sources stay declared so they remain off.
-      # handoff is the one skill still installed, and not on omp.
-      - name: "*"
+      # pstack replaces most of mattpocock/skills; only non-overlapping
+      # planning, architecture-review, and helper skills are enabled here.
+      - name:
+          - grill-me
+          - grilling
+          - handoff
+          - to-questionnaire
         source: mattpocock/skills/skills/productivity
-        when:
-          enabled: false
+        skills:
+          handoff:
+            disabled: omp
 
-      - name: handoff
-        source: mattpocock/skills/skills/productivity
-        when:
-          disabled:
-            tool: omp
-
-      - name: "*"
+      - name:
+          - codebase-design
+          - domain-modeling
+          - improve-codebase-architecture
+          - research
+          - wizard
         source: mattpocock/skills/skills/engineering
-        when:
-          enabled: false
 
       - name: sim-use
         source: lycorp-jp/sim-use/skills

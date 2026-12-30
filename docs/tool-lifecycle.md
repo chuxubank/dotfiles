@@ -28,13 +28,25 @@ searches only those directories in order, including paths inside app bundles.
 A directory can start with `{home}/` or
 use `{env: NAME, default: path}` to honor a nonempty environment override.
 
-Arguments can be strings, `pass: {path, field}` references or `{arg, when}`
-entries. The executor includes `arg` only when all its runtime checks pass.
+Arguments can be strings, `pass: {path, field}` references, `{arg, when}`
+entries, or `source` paths. The executor includes `arg` only when all its runtime checks pass.
 `missing` checks that a relative path is absent from every search directory
 (or the home directory if none were specified). `json_equals` reads `file`
 under `dir` and compares a top-level `key` with a string `value`. A missing
 file or key skips the argument. Invalid JSON or a read error fails setup before
 any command for that tool runs.
+
+`source` is a path relative to the chezmoi source directory. It must stay
+inside that directory: absolute paths, `..`, and symlink targets outside the
+tree are rejected. The rendered script stores a content hash only, so editing
+the file triggers setup without copying its body into the script or the
+destination. At runtime the executor passes the resolved absolute path.
+
+A step `when` uses the shared host conditions and is decided while rendering.
+Steps that do not match are omitted. The tool's own `when` still decides
+whether any of its setup is included. `optional: true` skips that step when
+its executable is missing; a command that runs and fails still fails the tool.
+Other inputs are still checked before the first command runs.
 
 Do not put secret values in literal arguments. The shared executor resolves references
 through `~/bin/pass-field` at runtime and rejects missing or empty fields.
@@ -52,8 +64,8 @@ a bounded execution time and must be noninteractive and idempotent. Interactive
 account authorization is a separate manual step.
 
 All declared setup shares one chezmoi success/retry unit, with no custom receipt
-or checkpoint. Declaration or encrypted pass-entry changes trigger setup. A
-failure returns nonzero, so the next apply retries all enabled setup commands,
+or checkpoint. Declaration, encrypted pass-entry, or source-file content changes
+trigger setup. A failure returns nonzero, so the next apply retries all enabled setup commands,
 including commands that previously succeeded. This is not an ongoing drift
 repair mechanism: manually deleted configuration does not itself trigger setup.
 Keep independently retryable package installation and downloads outside this
@@ -71,6 +83,18 @@ normal setup rules. Kiri manages its login agent and CLI links. The shared
 [environment](../home/.chezmoidata/environment.yaml) puts those links after
 inherited commands. Setup skips shell profile edits and privileged DNS and
 socket configuration.
+
+OpenSpec is iv-only, and its bun package owner follows that switch. Setup runs
+`openspec completion install` only on iv. The step is optional, so a missing
+binary does not fail the other tools.
+
+Infat is darwin-only. Setup runs `infat --config` with the ignored source file
+`dot_config/infat/config.toml`. Chezmoi does not install that file into
+`~/.config`.
+
+Kiro CLI stays disabled. Its input-method install is a darwin-only setup step,
+so it runs only on macOS and only after the tool is enabled. The shared
+executor does not special-case these CLIs.
 
 ## Skills
 
@@ -97,7 +121,8 @@ or pruning undeclared entries. A provider may set `prefix` (kebab-case ending
 in `-`) to namespace its skills; `skills-sync` materializes prefixed copies
 under `~/.local/share/skills-store/prefixed/`, updates each `SKILL.md`
 frontmatter `name:`, and rewrites cross-skill references among skills from the
-same source repository or provider.
+same source repository or provider. Individual skills within a provider can
+narrow target agents with `skills.<name>.enabled` or `disabled`.
 
 On macOS, `skills-sync` follows the Homebrew `terminal-browser` launcher to
 snapshot the installed skills. Codex gets its own variant. Other enabled agents
@@ -190,7 +215,10 @@ tools:
   not inline shell assignments. Do not put credentials in these declarations.
   Omit `command` when moving `paths` to Trash is the whole cleanup.
 - `when` uses the shared host-condition schema. The command runs only when its
-  tool is disabled, its own condition matches, and the purge policy is on.
+  tool is disabled and its own condition matches. It also requires
+  `policies.purge_disabled_tools`, unless the entry sets `always: true`.
+  `always` does not ignore the tool switch or `when`, and it does not widen
+  the path list.
 - `paths` is a nonempty list of narrow home-relative cleanup targets. A trailing
   `/**` denotes a tree; its root must be absent after the command. Other globs
   and parent traversal are forbidden. Dangling symlinks count as leftovers.
@@ -216,6 +244,14 @@ tools:
 - `remove` retains its normal managed-file semantics. Use a command object's
   `paths` for shared-tree files; string `remove`/`purge` entries still derive
   their parent ignore and must be under tool-owned directories.
+  `.chezmoiremove` does not remove an exact path that source-state ignore also
+  covers, so shared-tree files are trashed instead of listed there.
+
+Kiro CLI's input-method bundle and two `~/.local/bin` shims are exact paths
+with `always: true` and a darwin `when`. Disabling Kiro trashes those three
+paths on macOS even when the purge policy is off. `Library/Input Methods` and
+`.local/bin` stay in place, including their other children. The paths are not
+string purges and are not sent to `.chezmoiremove`.
 
 Hermes declares `hermes uninstall --full --yes` inside `purge`; there is no
 parallel `uninstall` field or tool-specific script.

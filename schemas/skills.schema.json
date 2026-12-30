@@ -78,6 +78,15 @@
         "when": { "$ref": "#/$defs/when" }
       }
     },
+    "skill_agents": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "enabled": { "$ref": "tools.schema.json#/$defs/match" },
+        "disabled": { "$ref": "tools.schema.json#/$defs/match" }
+      }
+    },
     "provider": {
       "type": "object",
       "additionalProperties": false,
@@ -100,6 +109,11 @@
           "type": "array",
           "minItems": 1,
           "items": { "$ref": "#/$defs/string" }
+        },
+        "skills": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "$ref": "#/$defs/skill_agents" }
         },
         "when": { "$ref": "#/$defs/when" }
       }

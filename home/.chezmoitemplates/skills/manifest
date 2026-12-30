@@ -34,6 +34,34 @@
   {{- if $prefix -}}
     {{- $_ := set $entry "prefix" $prefix -}}
   {{- end -}}
+  {{- $overrides := dig "skills" (dict) $skill -}}
+  {{- if gt (len $overrides) 0 -}}
+    {{- $skillAgents := dict -}}
+    {{- range $skillName := keys $overrides | sortAlpha -}}
+      {{- $rule := index $overrides $skillName -}}
+      {{- $allowed := $targetAgents -}}
+      {{- if hasKey $rule "enabled" -}}
+        {{- $enabledList := index $rule "enabled" -}}
+        {{- if not (kindIs "slice" $enabledList) -}}{{- $enabledList = list $enabledList -}}{{- end -}}
+        {{- $next := list -}}
+        {{- range $agentName := $allowed -}}
+          {{- if has $agentName $enabledList -}}{{- $next = append $next $agentName -}}{{- end -}}
+        {{- end -}}
+        {{- $allowed = $next -}}
+      {{- end -}}
+      {{- if hasKey $rule "disabled" -}}
+        {{- $disabledList := index $rule "disabled" -}}
+        {{- if not (kindIs "slice" $disabledList) -}}{{- $disabledList = list $disabledList -}}{{- end -}}
+        {{- $next := list -}}
+        {{- range $agentName := $allowed -}}
+          {{- if not (has $agentName $disabledList) -}}{{- $next = append $next $agentName -}}{{- end -}}
+        {{- end -}}
+        {{- $allowed = $next -}}
+      {{- end -}}
+      {{- $_ := set $skillAgents $skillName $allowed -}}
+    {{- end -}}
+    {{- $_ := set $entry "skill_agents" $skillAgents -}}
+  {{- end -}}
   {{- if eq $source "xcrun://agent-plugin/codex/skills" -}}
     {{- $plugin := includeTemplate "xcode/plugin-path" (merge (dict "format" "codex") $) -}}
     {{- $skillsDir := "" -}}
