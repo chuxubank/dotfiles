@@ -30,6 +30,10 @@
         "except" (dig "except" (list) $skill)
         "full_depth" (dig "full_depth" false $skill)
         "agents" $targetAgents -}}
+  {{- $prefix := dig "prefix" "" $skill -}}
+  {{- if $prefix -}}
+    {{- $_ := set $entry "prefix" $prefix -}}
+  {{- end -}}
   {{- if eq $source "xcrun://agent-plugin/codex/skills" -}}
     {{- $plugin := includeTemplate "xcode/plugin-path" (merge (dict "format" "codex") $) -}}
     {{- $skillsDir := "" -}}

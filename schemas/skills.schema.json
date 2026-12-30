@@ -92,6 +92,10 @@
         "source": { "$ref": "#/$defs/string" },
         "owner": { "$ref": "#/$defs/string" },
         "full_depth": { "type": "boolean" },
+        "prefix": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*-$"
+        },
         "except": {
           "type": "array",
           "minItems": 1,

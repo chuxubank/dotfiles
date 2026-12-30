@@ -32,7 +32,16 @@ REX_TIMEOUT = 60
 MAX_FETCH_WORKERS = 8
 
 FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", re.DOTALL)
+FRONTMATTER_SPLIT_RE = re.compile(r"\A(---\r?\n)(.*?)(\r?\n---(?:\r?\n|\Z))", re.DOTALL)
 NAME_LINE_RE = re.compile(r"^[ \t]*name[ \t]*:[ \t]*(.+?)[ \t]*$", re.MULTILINE)
+NAME_LINE_FULL_RE = re.compile(r"^([ \t]*name[ \t]*:[ \t]*)(.+?)([ \t]*)(\r?)$", re.MULTILINE)
+FM_SKIP_REWRITE_KEY_RE = re.compile(
+    r"^[ \t]*(?:name|url|homepage|repository|source)[ \t]*:", re.IGNORECASE
+)
+FENCE_RE = re.compile(r"^\s*(?:```|~~~)")
+URL_RE = re.compile(r"""https?://[^\s)>\]"'`]+""")
+MD_LINK_TARGET_RE = re.compile(r"\]\([^)\n]+\)")
+PREFIX_RE = re.compile(r"^[a-z0-9][a-z0-9-]*-$")
 
 
 def eprint(*args: object) -> None:
@@ -114,8 +123,9 @@ def parse_skill_name(skill_md: Path, fallback: str) -> str | None:
         m = NAME_LINE_RE.search(fm.group(1))
         if m:
             raw = m.group(1).strip()
-            if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in {"'", '"'}:
-                raw = raw[1:-1].strip()
+            quoted = re.match(r"""^(["'])(.*?)\1(?:[ \t]+#.*)?$""", raw)
+            if quoted:
+                raw = quoted.group(2).strip()
             elif " #" in raw:
                 raw = raw.split(" #", 1)[0].strip()
             if raw:
@@ -527,7 +537,233 @@ def cleanup_shared_agents_dir(home: Path, external: set[str]) -> int:
     return removed
 
 
-REFRESH_STATE_NAME = ".refresh.json"
+def validate_prefix(prefix: object) -> str:
+    if prefix is None or prefix == "":
+        return ""
+    if not isinstance(prefix, str) or not PREFIX_RE.match(prefix):
+        raise ValueError(
+            f"Invalid skill prefix {prefix!r}: must match ^[a-z0-9][a-z0-9-]*-$"
+        )
+    return prefix
+
+
+def source_origin_key(source: str, resolved_local: Path | None = None) -> tuple:
+    if source == "xcrun://agent-plugin/codex/skills":
+        return ("snapshot", "xcode")
+    if source == "rex://skill":
+        return ("snapshot", "rex")
+    if source.startswith(("http://", "https://")):
+        return ("url", url_slug(source))
+    if source.startswith(("file://", "/", "terminal-browser://")):
+        if resolved_local is not None:
+            return ("local", str(resolved_local.resolve()))
+        return ("local", source)
+    gh = parse_github_source(source)
+    if gh:
+        owner, repo, _subpath = gh
+        return ("repo", owner, repo)
+    return ("raw", source)
+
+
+def bundle_slug(origin_key: tuple) -> str:
+    kind = origin_key[0]
+    if kind == "repo":
+        raw = f"{origin_key[1]}-{origin_key[2]}"
+    elif kind == "url":
+        raw = origin_key[1]
+    elif kind == "snapshot":
+        raw = f"snap-{origin_key[1]}"
+    elif kind == "local":
+        raw = "local"
+    else:
+        raw = kind
+    return re.sub(r"[^a-zA-Z0-9.-]+", "-", raw).strip("-").lower() or "bundle"
+
+
+def compute_bundle_key(origin_key: tuple, rename_map: dict[str, str]) -> str:
+    payload = json.dumps(
+        [list(origin_key), sorted(rename_map.items())],
+        separators=(",", ":"),
+    ).encode("utf-8")
+    digest = hashlib.sha256(payload).hexdigest()[:12]
+    return f"{bundle_slug(origin_key)}-{digest}"
+
+
+def rewrite_frontmatter_name(fm_body: str, new_name: str) -> str:
+    def repl(match: re.Match[str]) -> str:
+        prefix, raw, trailing_ws, cr = match.groups()
+        quoted = re.match(r"""^(["'])(.*?)\1([ \t]+#.*)?$""", raw)
+        if quoted:
+            quote, _old, comment = quoted.groups()
+            new_raw = f"{quote}{new_name}{quote}{comment or ''}"
+        elif " #" in raw:
+            _old, comment = raw.split(" #", 1)
+            new_raw = f"{new_name} #{comment}"
+        else:
+            new_raw = new_name
+        return f"{prefix}{new_raw}{trailing_ws}{cr}"
+
+    updated, count = NAME_LINE_FULL_RE.subn(repl, fm_body, count=1)
+    if count == 0:
+        return f"name: {new_name}\n{fm_body}" if fm_body else f"name: {new_name}"
+    return updated
+
+
+def rewrite_markdown_line(line: str, rename_map: dict[str, str], alt: str) -> str:
+    tokens: list[str] = []
+
+    def hold(value: str) -> str:
+        idx = len(tokens)
+        tokens.append(value)
+        return f"\x00SKILLREF{idx}\x00"
+
+    out = URL_RE.sub(lambda m: hold(m.group(0)), line)
+    out = re.sub(
+        rf"(\]\(\.\./)({alt})(?=/)",
+        lambda m: m.group(1) + hold(rename_map[m.group(2)]),
+        out,
+    )
+    out = MD_LINK_TARGET_RE.sub(lambda m: hold(m.group(0)), out)
+    out = re.sub(
+        rf"(?<![A-Za-z0-9_.:/-])([/$])({alt})(?![A-Za-z0-9_/-])",
+        lambda m: hold(m.group(1) + rename_map[m.group(2)]),
+        out,
+    )
+    quoted_re = re.compile(rf"""(["'`])({alt})\1""")
+    out = re.sub(
+        r"(?i:\bskill\s+tool\b)[^.\n;]*",
+        lambda m: quoted_re.sub(
+            lambda q: hold(f"{q.group(1)}{rename_map[q.group(2)]}{q.group(1)}"),
+            m.group(0),
+        ),
+        out,
+    )
+    out = re.sub(
+        rf"""(["'`]|\*\*)({alt})\1(?=\s+(?i:skills?(?:'s)?)\b)""",
+        lambda m: hold(f"{m.group(1)}{rename_map[m.group(2)]}{m.group(1)}"),
+        out,
+    )
+    out = re.sub(
+        rf"""((?i:\bskill)\s+)(["'`]|\*\*)({alt})\2""",
+        lambda m: m.group(1) + hold(f"{m.group(2)}{rename_map[m.group(3)]}{m.group(2)}"),
+        out,
+    )
+    out = re.sub(
+        rf"((?:→|(?i:\b(?:per|via)))\s+)(\*\*)({alt})\2",
+        lambda m: m.group(1) + hold(f"**{rename_map[m.group(3)]}**"),
+        out,
+    )
+    for idx in range(len(tokens) - 1, -1, -1):
+        out = out.replace(f"\x00SKILLREF{idx}\x00", tokens[idx])
+    return out
+
+
+def rewrite_markdown_body(text: str, rename_map: dict[str, str], alt: str) -> str:
+    in_fence = False
+    out_lines: list[str] = []
+    for line in text.splitlines(keepends=True):
+        if FENCE_RE.match(line):
+            in_fence = not in_fence
+            out_lines.append(line)
+            continue
+        if in_fence:
+            out_lines.append(line)
+            continue
+        out_lines.append(rewrite_markdown_line(line, rename_map, alt))
+    return "".join(out_lines)
+
+
+def rewrite_skill_text(
+    text: str,
+    rename_map: dict[str, str],
+    is_skill_md: bool = False,
+    new_name: str | None = None,
+) -> str:
+    alt = (
+        "|".join(re.escape(k) for k in sorted(rename_map, key=len, reverse=True))
+        if rename_map
+        else ""
+    )
+    if is_skill_md:
+        fm = FRONTMATTER_SPLIT_RE.match(text)
+        if fm:
+            start, fm_body, end = fm.groups()
+            body = text[fm.end() :]
+            if new_name is not None:
+                fm_body = rewrite_frontmatter_name(fm_body, new_name)
+            if rename_map:
+                fm_lines = [
+                    line
+                    if FM_SKIP_REWRITE_KEY_RE.match(line)
+                    else rewrite_markdown_line(line, rename_map, alt)
+                    for line in fm_body.splitlines(keepends=True)
+                ]
+                fm_body = "".join(fm_lines)
+                body = rewrite_markdown_body(body, rename_map, alt)
+            return f"{start}{fm_body}{end}{body}"
+        new_body = rewrite_markdown_body(text, rename_map, alt) if rename_map else text
+        if new_name is not None:
+            return f"---\nname: {new_name}\n---\n{new_body}"
+        return new_body
+    if rename_map:
+        return rewrite_markdown_body(text, rename_map, alt)
+    return text
+
+
+def compute_rewritten_md_files(
+    src_dir: Path,
+    rename_map: dict[str, str],
+    new_name: str | None = None,
+) -> dict[Path, str]:
+    changed: dict[Path, str] = {}
+    primary_md = find_skill_md(src_dir)
+    primary_real = primary_md.resolve() if primary_md else None
+    for dirpath, dirnames, filenames in os.walk(src_dir):
+        current = Path(dirpath)
+        dirnames[:] = sorted(
+            d for d in dirnames if d not in SKIP_WALK_DIRS and not (current / d).is_symlink()
+        )
+        for filename in sorted(filenames):
+            if not filename.lower().endswith(".md"):
+                continue
+            md_path = current / filename
+            if md_path.is_symlink():
+                continue
+            try:
+                raw = md_path.read_bytes().decode("utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            is_skill_md = primary_real is not None and md_path.resolve() == primary_real
+            rewritten = rewrite_skill_text(
+                raw,
+                rename_map,
+                is_skill_md=is_skill_md,
+                new_name=new_name if is_skill_md else None,
+            )
+            if rewritten != raw:
+                changed[md_path.relative_to(src_dir)] = rewritten
+    return changed
+
+
+def materialize_bundle(
+    store: Path,
+    bundle_key: str,
+    items: dict[str, tuple[Path, dict[Path, str]]],
+) -> Path:
+    dest = store / "prefixed" / bundle_key
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=f".{bundle_key}-", dir=dest.parent))
+    try:
+        for installed_name, (src_dir, overrides) in sorted(items.items()):
+            target = tmp / installed_name
+            shutil.copytree(src_dir, target, symlinks=False)
+            for rel_path, content in overrides.items():
+                (target / rel_path).write_text(content, encoding="utf-8")
+        atomic_replace_dir(tmp, dest)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    return dest
 
 
 REFRESH_STATE_NAME = ".refresh.json"
@@ -595,6 +831,7 @@ def gc_store(
     active_repos: set[tuple[str, str]],
     active_urls: set[str],
     active_snapshots: set[str],
+    active_prefixed: set[str],
 ) -> None:
     repos_root = store / "repos"
     if repos_root.is_dir():
@@ -626,6 +863,14 @@ def gc_store(
             if entry.name.startswith("."):
                 continue
             if entry.name not in active_snapshots:
+                shutil.rmtree(entry, ignore_errors=True)
+
+    prefixed_root = store / "prefixed"
+    if prefixed_root.is_dir():
+        for entry in list(prefixed_root.iterdir()):
+            if entry.name.startswith("."):
+                continue
+            if entry.name not in active_prefixed:
                 shutil.rmtree(entry, ignore_errors=True)
 
 
@@ -688,23 +933,29 @@ def reconcile_links(
 def provider_matches_filter(provider: dict, store: Path, names: set[str]) -> bool:
     patterns = provider.get("patterns") or []
     excluded = set(provider.get("except") or [])
-    for target in names:
-        if target in excluded:
-            continue
-        if any(fnmatch.fnmatchcase(target, pat) for pat in patterns):
-            # For wildcards, prefer checking cached discovery if present so a
-            # `*` provider doesn't needlessly refresh on an unrelated name.
-            if any(ch in pat for pat in patterns for ch in "*?["):
-                source = provider["source"]
-                cached_root = cached_source_dir(store, source)
-                if cached_root and cached_root.is_dir():
-                    discovered = discover_skills(
-                        cached_root, full_depth=bool(provider.get("full_depth"))
-                    )
-                    if target in discovered:
-                        return True
-                    continue
-            return True
+    raw_prefix = provider.get("prefix") or ""
+    prefix = raw_prefix if isinstance(raw_prefix, str) and PREFIX_RE.match(raw_prefix) else ""
+    for raw_target in names:
+        targets = [raw_target]
+        if prefix and raw_target.startswith(prefix) and len(raw_target) > len(prefix):
+            targets.append(raw_target.removeprefix(prefix))
+        for target in targets:
+            if target in excluded:
+                continue
+            if any(fnmatch.fnmatchcase(target, pat) for pat in patterns):
+                # For wildcards, prefer checking cached discovery if present so a
+                # `*` provider doesn't needlessly refresh on an unrelated name.
+                if any(ch in pat for pat in patterns for ch in "*?["):
+                    source = provider["source"]
+                    cached_root = cached_source_dir(store, source)
+                    if cached_root and cached_root.is_dir():
+                        discovered = discover_skills(
+                            cached_root, full_depth=bool(provider.get("full_depth"))
+                        )
+                        if target in discovered:
+                            return True
+                        continue
+                return True
     return False
 
 
@@ -840,6 +1091,8 @@ def run_sync(
     active_repos: set[tuple[str, str]] = set()
     active_urls: set[str] = set()
     active_snapshots: set[str] = set()
+    active_prefixed: set[str] = set()
+    resolved_providers: list[tuple[str, tuple, str, list[str], dict[str, Path]]] = []
 
     filter_set = set(filter_names or [])
     matched_filter_skills: set[str] = set()
@@ -887,6 +1140,8 @@ def run_sync(
                 should_update = False
 
         try:
+            prefix = validate_prefix(provider.get("prefix"))
+            resolved_local: Path | None = None
             if source == "xcrun://agent-plugin/codex/skills":
                 active_snapshots.add("xcode")
                 snap_dir = store / "snapshots" / "xcode"
@@ -925,6 +1180,7 @@ def run_sync(
                     raise FileNotFoundError("terminal-browser not found on PATH")
                 if not local_dir.is_dir():
                     raise ValueError(f"Local skill source does not exist: {local_dir}")
+                resolved_local = local_dir
                 snap_key = f"local-{hashlib.sha256(str(local_dir.resolve()).encode()).hexdigest()[:12]}"
                 active_snapshots.add(snap_key)
                 snap_dir = store / "snapshots" / snap_key
@@ -953,11 +1209,15 @@ def run_sync(
                     available = discover_skills(search_root, full_depth=True)
                 selected = match_patterns(available, patterns, excluded)
 
+            origin_key = source_origin_key(source, resolved_local=resolved_local)
             if filter_set:
-                matched_filter_skills.update(filter_set.intersection(selected))
-            for agent_name in target_agents:
-                if agent_name in desired_by_agent:
-                    desired_by_agent[agent_name].update(selected)
+                for orig_name in selected:
+                    installed_name = f"{prefix}{orig_name}" if prefix else orig_name
+                    if orig_name in filter_set:
+                        matched_filter_skills.add(orig_name)
+                    if installed_name in filter_set:
+                        matched_filter_skills.add(installed_name)
+            resolved_providers.append((source, origin_key, prefix, target_agents, selected))
         except Exception as exc:
             eprint(f"Could not reconcile skills from {source}: {exc}")
             cleanup_enabled = False
@@ -965,6 +1225,89 @@ def run_sync(
             task_key = remote_task_key(source)
             if task_key is not None:
                 failed_keys.add(refresh_state_key(task_key))
+
+    # Pass 2: detect per-agent name collisions, compute origin-wide rename maps,
+    # and materialize prefixed / reference-rewritten bundles once per key.
+    candidates: dict[str, dict[str, list[tuple[str, tuple, str, str, Path, dict[str, Path]]]]] = {
+        a["name"]: {} for a in agents
+    }
+    for source, origin_key, prefix, target_agents, selected in resolved_providers:
+        for agent_name in target_agents:
+            if agent_name not in candidates:
+                continue
+            for orig_name, src_dir in selected.items():
+                installed_name = f"{prefix}{orig_name}" if prefix else orig_name
+                candidates[agent_name].setdefault(installed_name, []).append(
+                    (source, origin_key, prefix, orig_name, src_dir, selected)
+                )
+
+    non_conflicted: dict[
+        str, dict[tuple, list[tuple[str, str, str, Path, dict[str, Path]]]]
+    ] = {a["name"]: {} for a in agents}
+    for agent_name, skills_map in candidates.items():
+        for installed_name, entries in sorted(skills_map.items()):
+            if len(entries) > 1:
+                sources = ", ".join(entry[0] for entry in entries)
+                eprint(
+                    f"Skill name conflict for agent {agent_name!r}: {installed_name!r} "
+                    f"provided by {sources} (use `prefix` or `except` to resolve)"
+                )
+                had_errors = True
+                cleanup_enabled = False
+                continue
+            _source, origin_key, prefix, orig_name, src_dir, selected = entries[0]
+            non_conflicted[agent_name].setdefault(origin_key, []).append(
+                (installed_name, prefix, orig_name, src_dir, selected)
+            )
+
+    bundle_items: dict[str, dict[str, tuple[Path, dict[Path, str]]]] = {}
+    planned_paths: list[tuple[str, str, str | None, str, Path]] = []
+    for agent_name, by_origin in non_conflicted.items():
+        for origin_key, entries in by_origin.items():
+            repo_targets: dict[str, set[str]] = {}
+            for installed_name, _prefix, orig_name, _src_dir, _selected in entries:
+                repo_targets.setdefault(orig_name, set()).add(installed_name)
+            base_rename_map = {
+                orig: next(iter(vals))
+                for orig, vals in repo_targets.items()
+                if len(vals) == 1 and next(iter(vals)) != orig
+            }
+            for installed_name, prefix, orig_name, src_dir, selected in entries:
+                effective_rename = dict(base_rename_map)
+                if prefix:
+                    for sel_orig in selected:
+                        if len(repo_targets.get(sel_orig, set())) > 1:
+                            effective_rename[sel_orig] = f"{prefix}{sel_orig}"
+                needs_rename = installed_name != orig_name
+                overrides: dict[Path, str] = {}
+                if needs_rename or effective_rename:
+                    overrides = compute_rewritten_md_files(
+                        src_dir,
+                        effective_rename,
+                        new_name=installed_name if needs_rename else None,
+                    )
+                if needs_rename or overrides:
+                    bkey = compute_bundle_key(origin_key, effective_rename)
+                    active_prefixed.add(bkey)
+                    bundle_items.setdefault(bkey, {})[installed_name] = (src_dir, overrides)
+                    planned_paths.append((agent_name, installed_name, bkey, installed_name, src_dir))
+                else:
+                    planned_paths.append((agent_name, installed_name, None, installed_name, src_dir))
+
+    materialized_roots: dict[str, Path] = {}
+    for bkey, items in bundle_items.items():
+        try:
+            materialized_roots[bkey] = materialize_bundle(store, bkey, items)
+        except Exception as exc:
+            eprint(f"Could not materialize prefixed bundle {bkey}: {exc}")
+            cleanup_enabled = False
+            had_errors = True
+
+    for agent_name, installed_name, bkey, rel_name, src_dir in planned_paths:
+        if bkey is None:
+            desired_by_agent[agent_name][installed_name] = src_dir
+        elif bkey in materialized_roots:
+            desired_by_agent[agent_name][installed_name] = materialized_roots[bkey] / rel_name
 
     state_to_save: dict[str, str] | None = None
     if period:
@@ -1001,7 +1344,7 @@ def run_sync(
 
     if cleanup_enabled:
         removed += cleanup_shared_agents_dir(home, external)
-        gc_store(store, active_repos, active_urls, active_snapshots)
+        gc_store(store, active_repos, active_urls, active_snapshots, active_prefixed)
 
     enabled_agents = [a["name"] for a in agents if a.get("enabled")]
     unique_skills = {

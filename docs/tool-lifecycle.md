@@ -91,6 +91,14 @@ is removed (unlinking symlinks without following them into external targets),
 while dot-prefixed built-in directories such as `~/.codex/skills/.system` stay
 untouched.
 
+If two providers resolve the same installed skill name for one agent,
+`skills-sync` reports the conflict and exits nonzero without overwriting links
+or pruning undeclared entries. A provider may set `prefix` (kebab-case ending
+in `-`) to namespace its skills; `skills-sync` materializes prefixed copies
+under `~/.local/share/skills-store/prefixed/`, updates each `SKILL.md`
+frontmatter `name:`, and rewrites cross-skill references among skills from the
+same source repository or provider.
+
 On macOS, `skills-sync` follows the Homebrew `terminal-browser` launcher to
 snapshot the installed skills. Codex gets its own variant. Other enabled agents
 get the default. The snapshot survives a cask upgrade until the next sync.

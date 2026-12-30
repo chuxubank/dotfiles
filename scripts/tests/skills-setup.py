@@ -716,6 +716,251 @@ with tempfile.TemporaryDirectory() as tmp:
         assert res.returncode == 0, res.stderr + res.stdout
         assert res.stdout.count("update fixtureowner/fixturerepo") == 1
         assert "ga2" in (dir_a / "skill-a" / "SKILL.md").read_text(encoding="utf-8")
+
+        # 1. Conflict detection: same installed name from two providers for one agent fails
+        # without overwriting existing links or running cleanup; disjoint agents succeed.
+        src_conflict_1 = sandbox / "src-conflict-1"
+        src_conflict_2 = sandbox / "src-conflict-2"
+        make_skill(src_conflict_1, "tdd", body="from-1")
+        make_skill(src_conflict_2, "tdd", body="from-2")
+        disjoint_manifest = {
+            "store": ".local/share/skills-store",
+            "agents": [
+                {"name": "agent-a", "dir": ".agent-a/skills", "enabled": True},
+                {"name": "agent-b", "dir": ".agent-b/skills", "enabled": True},
+            ],
+            "external": [],
+            "providers": [
+                {
+                    "source": str(src_conflict_1),
+                    "patterns": ["tdd"],
+                    "except": [],
+                    "full_depth": False,
+                    "agents": ["agent-a"],
+                },
+                {
+                    "source": str(src_conflict_2),
+                    "patterns": ["tdd"],
+                    "except": [],
+                    "full_depth": False,
+                    "agents": ["agent-b"],
+                },
+            ],
+        }
+        res = run_sync("apply", manifest_obj=disjoint_manifest)
+        assert res.returncode == 0, res.stderr
+        assert "from-1" in (dir_a / "tdd" / "SKILL.md").read_text(encoding="utf-8")
+        assert "from-2" in (dir_b / "tdd" / "SKILL.md").read_text(encoding="utf-8")
+
+        orig_tdd_target = os.readlink(dir_a / "tdd")
+        make_skill(dir_a, "keep-on-conflict")
+        conflict_manifest = json.loads(json.dumps(disjoint_manifest))
+        conflict_manifest["providers"][1]["agents"] = ["agent-a", "agent-b"]
+        res = run_sync("apply", manifest_obj=conflict_manifest)
+        assert res.returncode != 0
+        assert "agent-a" in res.stderr and "tdd" in res.stderr, res.stderr
+        assert str(src_conflict_1) in res.stderr and str(src_conflict_2) in res.stderr, res.stderr
+        assert os.readlink(dir_a / "tdd") == orig_tdd_target
+        assert (dir_a / "keep-on-conflict").is_dir(), "cleanup must not run on conflict"
+        remove_target = dir_a / "keep-on-conflict"
+        shutil.rmtree(remove_target)
+
+        # 2. Invalid prefix values fail cleanly.
+        for bad_prefix in ("matt", "matt:", "Matt-", "-matt-"):
+            bad_manifest = json.loads(json.dumps(conflict_manifest))
+            bad_manifest["providers"][1]["prefix"] = bad_prefix
+            res = run_sync("apply", manifest_obj=bad_manifest)
+            assert res.returncode != 0, f"expected failure for prefix={bad_prefix!r}"
+            assert "Invalid skill prefix" in res.stderr, res.stderr
+
+        # 3. Explicit prefix resolves conflict and rewrites bare, quoted, commented,
+        # and missing-name SKILL.md frontmatters without modifying upstream sources.
+        src_fm = sandbox / "src-fm"
+        (src_fm / "bare").mkdir(parents=True)
+        (src_fm / "bare" / "SKILL.md").write_text(
+            "---\nname: bare\ndescription: bare\n---\nbody\n", encoding="utf-8"
+        )
+        (src_fm / "quoted").mkdir(parents=True)
+        (src_fm / "quoted" / "SKILL.md").write_text(
+            '---\nname: "quoted"\ndescription: quoted\n---\nbody\n', encoding="utf-8"
+        )
+        (src_fm / "commented").mkdir(parents=True)
+        (src_fm / "commented" / "SKILL.md").write_text(
+            "---\nname: 'commented' # keep comment\ndescription: commented\n---\nbody\n",
+            encoding="utf-8",
+        )
+        (src_fm / "noname").mkdir(parents=True)
+        (src_fm / "noname" / "SKILL.md").write_text(
+            "---\ndescription: no name line\n---\nbody\n", encoding="utf-8"
+        )
+        prefixed_manifest = json.loads(json.dumps(conflict_manifest))
+        prefixed_manifest["providers"][1]["prefix"] = "matt-"
+        prefixed_manifest["providers"].append(
+            {
+                "source": str(src_fm),
+                "patterns": ["*"],
+                "except": [],
+                "full_depth": False,
+                "prefix": "matt-",
+                "agents": ["agent-a"],
+            }
+        )
+        res = run_sync("apply", manifest_obj=prefixed_manifest)
+        assert res.returncode == 0, res.stderr
+        assert "from-1" in (dir_a / "tdd" / "SKILL.md").read_text(encoding="utf-8")
+        assert "name: matt-tdd" in (dir_a / "matt-tdd" / "SKILL.md").read_text(encoding="utf-8")
+        assert "from-2" in (dir_a / "matt-tdd" / "SKILL.md").read_text(encoding="utf-8")
+        assert "name: matt-bare\n" in (dir_a / "matt-bare" / "SKILL.md").read_text(encoding="utf-8")
+        assert 'name: "matt-quoted"\n' in (dir_a / "matt-quoted" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        assert "name: 'matt-commented' # keep comment\n" in (
+            dir_a / "matt-commented" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        assert "name: matt-noname\n" in (dir_a / "matt-noname" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        # Upstream sources remain unmodified.
+        assert "name: tdd\n" in (src_conflict_2 / "tdd" / "SKILL.md").read_text(encoding="utf-8")
+        assert "name: bare\n" in (src_fm / "bare" / "SKILL.md").read_text(encoding="utf-8")
+        res = run_sync("list", "--agent", "agent-a", "--json", manifest_obj=prefixed_manifest)
+        assert res.returncode == 0, res.stderr
+        listed_a = json.loads(res.stdout)[0]["skills"]
+        assert "tdd" in listed_a and "matt-tdd" in listed_a, listed_a
+
+        # 4. Cross-skill reference rewriting within and across subpath providers of one repo.
+        xref_repo = sandbox / "xref-src"
+        (xref_repo / "skills-a" / "skill-a").mkdir(parents=True)
+        (xref_repo / "skills-a" / "skill-a" / "SKILL.md").write_text(
+            "---\n"
+            "name: skill-a\n"
+            'description: "Use /skill-b and $skill-b after setup"\n'
+            "url: https://example.com/skill-b\n"
+            "---\n"
+            "Try /skill-b, $skill-b, and [b](../skill-b/SKILL.md).\n"
+            'Call the Skill tool with "skill-b".\n'
+            'Call the Skill tool twice, for "skill-a" and "skill-b".\n'
+            "Use the `skill-b` skill, **skill-b** skill, and skill `skill-b`.\n"
+            "Next → **skill-b**, per **skill-b**, via **skill-b**.\n"
+            "Keep /handoff, /other-skill, https://example.com/skill-b, /skill-b/<id>,\n"
+            "and plain prose: we implement skill-b manually.\n"
+            "```\n/skill-b\n```\n",
+            encoding="utf-8",
+        )
+        (xref_repo / "skills-a" / "skill-a" / "GUIDE.md").write_text(
+            "Companion guide calls /skill-b and [b](../skill-b/SKILL.md).\n",
+            encoding="utf-8",
+        )
+        make_skill(xref_repo / "skills-b", "skill-b", body="b-v1")
+        make_skill(xref_repo / "skills-c", "handoff", body="handoff-plain")
+        make_skill(xref_repo / "skills-c", "caller", body="Delegate to /skill-a first.")
+        make_skill(xref_repo / "skills-c", "other-skill", body="unselected")
+
+        subprocess.run(["git", "-C", str(xref_repo), "init", "-b", "main"], check=True, env=git_env, capture_output=True)
+        subprocess.run(["git", "-C", str(xref_repo), "config", "user.email", "t@example.com"], check=True, env=git_env)
+        subprocess.run(["git", "-C", str(xref_repo), "config", "user.name", "t"], check=True, env=git_env)
+        subprocess.run(["git", "-C", str(xref_repo), "config", "commit.gpgsign", "false"], check=True, env=git_env)
+        subprocess.run(["git", "-C", str(xref_repo), "add", "."], check=True, env=git_env)
+        subprocess.run(["git", "-C", str(xref_repo), "commit", "-m", "init"], check=True, env=git_env, capture_output=True)
+
+        env["GIT_CONFIG_COUNT"] = "2"
+        env["GIT_CONFIG_KEY_1"] = f"url.{xref_repo.resolve().as_uri()}/.insteadOf"
+        env["GIT_CONFIG_VALUE_1"] = "https://github.com/xrefowner/xrefrepo.git"
+
+        xref_manifest = {
+            "store": ".local/share/skills-store",
+            "agents": [{"name": "agent-a", "dir": ".agent-a/skills", "enabled": True}],
+            "external": [],
+            "providers": [
+                {
+                    "source": "xrefowner/xrefrepo/skills-a",
+                    "patterns": ["skill-a"],
+                    "except": [],
+                    "full_depth": False,
+                    "prefix": "matt-",
+                    "agents": ["agent-a"],
+                },
+                {
+                    "source": "xrefowner/xrefrepo/skills-b",
+                    "patterns": ["skill-b"],
+                    "except": [],
+                    "full_depth": False,
+                    "prefix": "matt-",
+                    "agents": ["agent-a"],
+                },
+                {
+                    "source": "xrefowner/xrefrepo/skills-c",
+                    "patterns": ["handoff", "caller"],
+                    "except": [],
+                    "full_depth": False,
+                    "agents": ["agent-a"],
+                },
+            ],
+        }
+        res = run_sync("apply", "--update", manifest_obj=xref_manifest)
+        assert res.returncode == 0, res.stderr + res.stdout
+
+        skill_a_md = (dir_a / "matt-skill-a" / "SKILL.md").read_text(encoding="utf-8")
+        assert "name: matt-skill-a\n" in skill_a_md, skill_a_md
+        assert 'description: "Use /matt-skill-b and $matt-skill-b after setup"' in skill_a_md, skill_a_md
+        assert "url: https://example.com/skill-b" in skill_a_md, skill_a_md
+        assert "Try /matt-skill-b, $matt-skill-b, and [b](../matt-skill-b/SKILL.md)." in skill_a_md, skill_a_md
+        assert 'Call the Skill tool with "matt-skill-b".' in skill_a_md, skill_a_md
+        assert 'Call the Skill tool twice, for "matt-skill-a" and "matt-skill-b".' in skill_a_md, skill_a_md
+        assert "Use the `matt-skill-b` skill, **matt-skill-b** skill, and skill `matt-skill-b`." in skill_a_md, skill_a_md
+        assert "Next → **matt-skill-b**, per **matt-skill-b**, via **matt-skill-b**." in skill_a_md, skill_a_md
+        assert "Keep /handoff, /other-skill, https://example.com/skill-b, /skill-b/<id>," in skill_a_md, skill_a_md
+        assert "we implement skill-b manually." in skill_a_md, skill_a_md
+        assert "```\n/skill-b\n```" in skill_a_md, skill_a_md
+
+        # Relative sibling link resolves on disk inside the materialized bundle.
+        linked_sibling = (dir_a / "matt-skill-a").resolve() / "../matt-skill-b/SKILL.md"
+        assert linked_sibling.resolve().is_file(), linked_sibling
+        guide_md = (dir_a / "matt-skill-a" / "GUIDE.md").read_text(encoding="utf-8")
+        assert "Companion guide calls /matt-skill-b and [b](../matt-skill-b/SKILL.md)." in guide_md, guide_md
+
+        # Unprefixed sibling referencing a prefixed skill is materialized & rewritten;
+        # unprefixed sibling without matching refs stays a direct symlink into repos/.
+        prefixed_store = home.resolve() / ".local/share/skills-store/prefixed"
+        repos_store = home.resolve() / ".local/share/skills-store/repos"
+        assert (dir_a / "caller").resolve().is_relative_to(prefixed_store)
+        assert "Delegate to /matt-skill-a first." in (dir_a / "caller" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        assert (dir_a / "handoff").resolve().is_relative_to(repos_store)
+
+        # 5. Selective update works by both installed name and original name.
+        (xref_repo / "skills-a" / "skill-a" / "GUIDE.md").write_text(
+            "Updated guide v2 calls /skill-b.\n", encoding="utf-8"
+        )
+        subprocess.run(["git", "-C", str(xref_repo), "add", "."], check=True, env=git_env)
+        subprocess.run(["git", "-C", str(xref_repo), "commit", "-m", "v2"], check=True, env=git_env, capture_output=True)
+        res = run_sync("update", "matt-skill-a", manifest_obj=xref_manifest)
+        assert res.returncode == 0, res.stderr + res.stdout
+        assert "Updated guide v2 calls /matt-skill-b." in (
+            dir_a / "matt-skill-a" / "GUIDE.md"
+        ).read_text(encoding="utf-8")
+
+        (xref_repo / "skills-a" / "skill-a" / "GUIDE.md").write_text(
+            "Updated guide v3 calls /skill-b.\n", encoding="utf-8"
+        )
+        subprocess.run(["git", "-C", str(xref_repo), "add", "."], check=True, env=git_env)
+        subprocess.run(["git", "-C", str(xref_repo), "commit", "-m", "v3"], check=True, env=git_env, capture_output=True)
+        res = run_sync("update", "skill-a", manifest_obj=xref_manifest)
+        assert res.returncode == 0, res.stderr + res.stdout
+        assert "Updated guide v3 calls /matt-skill-b." in (
+            dir_a / "matt-skill-a" / "GUIDE.md"
+        ).read_text(encoding="utf-8")
+
+        # 6. GC prunes stale bundles from store/prefixed when prefix is removed.
+        assert any(prefixed_store.iterdir()), "expected materialized bundle in prefixed store"
+        unprefixed_xref = json.loads(json.dumps(xref_manifest))
+        del unprefixed_xref["providers"][0]["prefix"]
+        del unprefixed_xref["providers"][1]["prefix"]
+        res = run_sync("apply", manifest_obj=unprefixed_xref)
+        assert res.returncode == 0, res.stderr
+        assert (dir_a / "skill-a").resolve().is_relative_to(repos_store)
+        assert not any(prefixed_store.iterdir()), f"stale prefixed dirs left: {list(prefixed_store.iterdir())}"
     finally:
         server.shutdown()
         server.server_close()
@@ -753,6 +998,19 @@ prefix = context_overlay(batch, clear=("tools",))
 result = capture(root, ["execute-template"], stdin=prefix + resolve)
 assert result.returncode and 'unknown tool "missing"' in result.stderr
 
+# skills/manifest emits `prefix` only when configured.
+prefix_tmpl_ctx = (
+    '{{- $_ := set .skills "provider_groups" (dict "test" (list '
+    '(dict "name" "a" "source" "o/r" "prefix" "matt-") '
+    '(dict "name" "b" "source" "o/r2"))) -}}'
+    '{{- $_ := set .skills "agents" (list (dict "name" "pi" "dir" ".pi-test/skills")) -}}'
+    '{{- $_ := set .tools "pi" (dict) -}}'
+)
+rendered_prefix = json.loads(render(manifest_template, prefix=prefix_tmpl_ctx))
+by_src = {row["source"]: row for row in rendered_prefix["providers"]}
+assert by_src["o/r"]["prefix"] == "matt-", by_src["o/r"]
+assert "prefix" not in by_src["o/r2"], by_src["o/r2"]
+
 print(
-    "ok skills: private store, per-agent isolation, legacy cleanup, snapshots, selective update and contracts"
+    "ok skills: private store, per-agent isolation, legacy cleanup, snapshots, prefixing, conflicts, selective update and contracts"
 )
