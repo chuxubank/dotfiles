@@ -1,0 +1,16 @@
+{{- /*
+mergeOverwrite that lets an explicit empty list replace an existing list.
+
+Sprig mergeOverwrite still overwrites scalars, maps, and non-empty lists.
+On chezmoi 2.75.1 an empty source list no longer clears a populated list,
+so this restores those keys after the merge. Compatible with 2.75.0.
+
+Input: dict "dst" <map> "src" <map>
+Output: merged map as JSON
+*/ -}}
+{{- $dst := dict -}}
+{{- if kindIs "map" .dst -}}{{- $dst = deepCopy .dst -}}{{- end -}}
+{{- $src := dict -}}
+{{- if kindIs "map" .src -}}{{- $src = .src -}}{{- end -}}
+{{- $dst = mergeOverwrite $dst (deepCopy $src) -}}
+{{- includeTemplate "config/restore-empty-lists" (dict "dst" $dst "src" $src) -}}

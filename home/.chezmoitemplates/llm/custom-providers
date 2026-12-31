@@ -97,14 +97,14 @@
              and model-config/pi falls back to the id if neither has one. */ -}}
       {{- if ne $name $id -}}{{- $_ := set $model "name" $name -}}{{- end -}}
       {{- if hasKey $metadata $id -}}
-        {{- $model = mergeOverwrite (deepCopy (index $metadata $id)) $model -}}
+        {{- $model = includeTemplate "config/merge-overwrite" (dict "dst" (index $metadata $id) "src" $model) | fromJson -}}
       {{- end -}}
       {{- /* The serving endpoint outranks vendor metadata; explicit overrides win last. */ -}}
       {{- if hasKey $discovered $id -}}
-        {{- $model = mergeOverwrite $model (deepCopy (index $discovered $id)) -}}
+        {{- $model = includeTemplate "config/merge-overwrite" (dict "dst" $model "src" (index $discovered $id)) | fromJson -}}
       {{- end -}}
       {{- if hasKey $overrides $id -}}
-        {{- $model = mergeOverwrite $model (deepCopy (index $overrides $id)) -}}
+        {{- $model = includeTemplate "config/merge-overwrite" (dict "dst" $model "src" (index $overrides $id)) | fromJson -}}
       {{- end -}}
       {{- /* Pi and Pen keep the discovered protocol. Other tools stamp the
              provider protocol on every model. */ -}}
@@ -192,10 +192,10 @@
         {{- end -}}
       {{- end -}}
       {{- if and $piModel (hasKey $overrides $id) (hasKey (index $overrides $id) "compat") -}}
-        {{- $_ := set $entry "compat" (mergeOverwrite (default dict (index $entry "compat")) (deepCopy (index (index $overrides $id) "compat"))) -}}
+        {{- $_ := set $entry "compat" (includeTemplate "config/merge-overwrite" (dict "dst" (default dict (index $entry "compat")) "src" (index (index $overrides $id) "compat")) | fromJson) -}}
       {{- end -}}
       {{- if and (not $piModel) (hasKey $overrides $id) (hasKey (index $overrides $id) "thinking") -}}
-        {{- $_ := set $entry "thinking" (mergeOverwrite (default dict (index $entry "thinking")) (deepCopy (index (index $overrides $id) "thinking"))) -}}
+        {{- $_ := set $entry "thinking" (includeTemplate "config/merge-overwrite" (dict "dst" (default dict (index $entry "thinking")) "src" (index (index $overrides $id) "thinking")) | fromJson) -}}
       {{- end -}}
       {{- $models = append $models $entry -}}
     {{- end -}}
@@ -205,7 +205,7 @@
     {{- $piCatalog := and (eq $tool "pi") (hasKey $ep "catalog_models") -}}
     {{- $explicit := $overrides -}}
     {{- if hasKey $ep "rates" -}}
-      {{- $explicit = mergeOverwrite (deepCopy $ep.rates) $explicit -}}
+      {{- $explicit = includeTemplate "config/merge-overwrite" (dict "dst" $ep.rates "src" $explicit) | fromJson -}}
     {{- end -}}
     {{- $stem := $explicit -}}
     {{- if or (eq $tool "omp") $piCatalog -}}
@@ -214,7 +214,7 @@
         {{- $full := includeTemplate "model-config/omp" $m | fromJson -}}
         {{- if gt (len $full) 0 -}}{{- $_ := set $fromMeta $id $full -}}{{- end -}}
       {{- end -}}
-      {{- $stem = mergeOverwrite $fromMeta $explicit -}}
+      {{- $stem = includeTemplate "config/merge-overwrite" (dict "dst" $fromMeta "src" $explicit) | fromJson -}}
     {{- end -}}
     {{- if $piCatalog -}}
       {{- $overrides = includeTemplate "llm/pi-cursor-costs" (dict "overrides" $stem "models" $ep.catalog_models) | fromJson -}}

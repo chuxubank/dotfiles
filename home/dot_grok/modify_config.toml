@@ -169,8 +169,8 @@
       {{- end -}}
     {{- end -}}
     {{- range $id, $discovered := $source -}}
-      {{- $card := mergeOverwrite (deepCopy (default dict (index $metadata $id))) $discovered -}}
-      {{- $card = mergeOverwrite $card (deepCopy (dig "model_overrides" $id (dict) $ep)) -}}
+      {{- $card := includeTemplate "config/merge-overwrite" (dict "dst" (default dict (index $metadata $id)) "src" $discovered) | fromJson -}}
+      {{- $card = includeTemplate "config/merge-overwrite" (dict "dst" $card "src" (dig "model_overrides" $id (dict) $ep)) | fromJson -}}
       {{- $entry := dict "model" $id "model_provider" $alias "name" (printf "%s/%s" $alias (default $id (index $card "name"))) -}}
       {{- if $usesHelper -}}{{- $_ := set $entry "auth_provider" $alias -}}{{- end -}}
       {{- $context := dig "limit" "context" 0 $card -}}

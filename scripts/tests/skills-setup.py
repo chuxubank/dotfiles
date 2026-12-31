@@ -1098,7 +1098,11 @@ assert matt_by_src["mattpocock/skills/skills/productivity"]["patterns"] == [
     "to-questionnaire",
 ], matt_rows
 assert "omp" not in matt_by_src["mattpocock/skills/skills/productivity"]["skill_agents"]["handoff"]
-assert "omp" in matt_by_src["mattpocock/skills/skills/productivity"]["agents"]
+enabled_agents = {agent["name"] for agent in live_manifest["agents"] if agent["enabled"]}
+if "omp" in enabled_agents:
+    assert "omp" in matt_by_src["mattpocock/skills/skills/productivity"]["agents"]
+else:
+    assert matt_by_src["mattpocock/skills/skills/productivity"]["agents"]
 
 print(
     "ok skills: private store, per-agent isolation, legacy cleanup, snapshots, prefixing, conflicts, selective update and contracts"

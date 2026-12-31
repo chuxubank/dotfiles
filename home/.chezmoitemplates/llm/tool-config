@@ -106,7 +106,7 @@
     {{- fail (printf "llm provider_sets: unknown set %q" $setName) -}}
   {{- end -}}
   {{- range $alias, $ref := $set -}}
-    {{- $_ := set $refs $alias (mergeOverwrite (deepCopy (default dict (index $refs $alias))) (deepCopy $ref)) -}}
+    {{- $_ := set $refs $alias (includeTemplate "config/merge-overwrite" (dict "dst" (default dict (index $refs $alias)) "src" $ref) | fromJson) -}}
   {{- end -}}
 {{- end -}}
 {{- if hasKey $toolCfg "providers" }}
@@ -114,13 +114,13 @@
   {{- if eq (kindOf $raw) "slice" }}
     {{- /* Short form: ["iv", "ollama"] → alias = provider name */ -}}
     {{- range $name := $raw }}
-      {{- $_ := set $refs $name (mergeOverwrite (deepCopy (default dict (index $refs $name))) (dict "provider" $name)) -}}
+      {{- $_ := set $refs $name (includeTemplate "config/merge-overwrite" (dict "dst" (default dict (index $refs $name)) "src" (dict "provider" $name)) | fromJson) -}}
     {{- end }}
   {{- else }}
     {{- /* Map form: { alias: { provider: ..., auth_field: ... } } */ -}}
     {{- range $alias, $ref := $raw }}
       {{- if hasKey $refs $alias -}}
-        {{- $ref = mergeOverwrite (index $refs $alias) (deepCopy $ref) -}}
+        {{- $ref = includeTemplate "config/merge-overwrite" (dict "dst" (index $refs $alias) "src" $ref) | fromJson -}}
       {{- end -}}
       {{- $_ := set $refs $alias $ref -}}
     {{- end }}
@@ -283,17 +283,17 @@
   {{- if hasKey $ref "timeout" -}}{{- $_ := set $resolved "timeout" $ref.timeout -}}{{- end -}}
   {{- $headers := dict -}}
   {{- if hasKey $prov "headers" -}}{{- $headers = deepCopy $prov.headers -}}{{- end -}}
-  {{- if hasKey $ref "headers" -}}{{- $headers = mergeOverwrite $headers (deepCopy $ref.headers) -}}{{- end -}}
+  {{- if hasKey $ref "headers" -}}{{- $headers = includeTemplate "config/merge-overwrite" (dict "dst" $headers "src" $ref.headers) | fromJson -}}{{- end -}}
   {{- if gt (len $headers) 0 -}}{{- $_ := set $resolved "headers" $headers -}}{{- end -}}
   {{- if hasKey $prov "disable_strict_tools" -}}{{- $_ := set $resolved "disable_strict_tools" $prov.disable_strict_tools -}}{{- end -}}
   {{- if hasKey $ref "disable_strict_tools" -}}{{- $_ := set $resolved "disable_strict_tools" $ref.disable_strict_tools -}}{{- end -}}
   {{- $compat := dict -}}
   {{- if hasKey $prov "compat" -}}{{- $compat = deepCopy $prov.compat -}}{{- end -}}
-  {{- if hasKey $ref "compat" -}}{{- $compat = mergeOverwrite $compat (deepCopy $ref.compat) -}}{{- end -}}
+  {{- if hasKey $ref "compat" -}}{{- $compat = includeTemplate "config/merge-overwrite" (dict "dst" $compat "src" $ref.compat) | fromJson -}}{{- end -}}
   {{- if gt (len $compat) 0 -}}{{- $_ := set $resolved "compat" $compat -}}{{- end -}}
   {{- $modelOverrides := dict -}}
   {{- if hasKey $prov "model_overrides" -}}{{- $modelOverrides = deepCopy $prov.model_overrides -}}{{- end -}}
-  {{- if hasKey $ref "model_overrides" -}}{{- $modelOverrides = mergeOverwrite $modelOverrides (deepCopy $ref.model_overrides) -}}{{- end -}}
+  {{- if hasKey $ref "model_overrides" -}}{{- $modelOverrides = includeTemplate "config/merge-overwrite" (dict "dst" $modelOverrides "src" $ref.model_overrides) | fromJson -}}{{- end -}}
   {{- if gt (len $modelOverrides) 0 -}}
     {{- $resolvedModelOverrides := dict -}}
     {{- range $model, $override := $modelOverrides -}}

@@ -139,7 +139,7 @@
     {{- end -}}
     {{- $model := $sourceModel -}}
     {{- if and (hasKey $metadata $id) (eq (kindOf (index $metadata $id)) "map") -}}
-      {{- $model = mergeOverwrite (deepCopy $sourceModel) (deepCopy (index $metadata $id)) -}}
+      {{- $model = includeTemplate "config/merge-overwrite" (dict "dst" $sourceModel "src" (index $metadata $id)) | fromJson -}}
     {{- end -}}
 
     {{- $name := $id -}}

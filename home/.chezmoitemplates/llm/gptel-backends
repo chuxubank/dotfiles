@@ -38,19 +38,19 @@
     {{- fail (printf "llm provider_sets: unknown set %q" $setName) -}}
   {{- end -}}
   {{- range $alias, $ref := $set -}}
-    {{- $_ := set $refs $alias (mergeOverwrite (deepCopy (default dict (index $refs $alias))) (deepCopy $ref)) -}}
+    {{- $_ := set $refs $alias (includeTemplate "config/merge-overwrite" (dict "dst" (default dict (index $refs $alias)) "src" $ref) | fromJson) -}}
   {{- end -}}
 {{- end -}}
 {{- if hasKey $toolCfg "providers" -}}
   {{- $raw := $toolCfg.providers -}}
   {{- if eq (kindOf $raw) "slice" -}}
     {{- range $name := $raw -}}
-      {{- $_ := set $refs $name (mergeOverwrite (deepCopy (default dict (index $refs $name))) (dict "provider" $name)) -}}
+      {{- $_ := set $refs $name (includeTemplate "config/merge-overwrite" (dict "dst" (default dict (index $refs $name)) "src" (dict "provider" $name)) | fromJson) -}}
     {{- end -}}
   {{- else -}}
     {{- range $alias, $ref := $raw -}}
       {{- if hasKey $refs $alias -}}
-        {{- $ref = mergeOverwrite (deepCopy (index $refs $alias)) (deepCopy $ref) -}}
+        {{- $ref = includeTemplate "config/merge-overwrite" (dict "dst" (index $refs $alias) "src" $ref) | fromJson -}}
       {{- end -}}
       {{- $_ := set $refs $alias $ref -}}
     {{- end -}}

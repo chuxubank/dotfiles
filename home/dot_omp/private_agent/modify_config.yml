@@ -92,7 +92,7 @@
   "cycleOrder" (default (list "smol" "default" "slow") (index $cfg "cycle_order"))
   "enabledModels" (default (list) (index $cfg "enabled_models"))
 -}}
-{{- $managed = mergeOverwrite $managed $derived -}}
+{{- $managed = includeTemplate "config/merge-overwrite" (dict "dst" $managed "src" $derived) | fromJson -}}
 {{- includeTemplate "config/merge" (dict
   "format" "yaml"
   "input" (dig "stdin" "" .chezmoi)

@@ -14,14 +14,14 @@
   {{- end -}}
 {{- end -}}
 {{- $vicinae := default dict .vicinae -}}
-{{- $managed := mergeOverwrite (dict) (deepCopy (dig "settings" (dict) $vicinae)) -}}
+{{- $managed := includeTemplate "config/merge-overwrite" (dict "dst" (dict) "src" (dig "settings" (dict) $vicinae)) | fromJson -}}
 {{- $providers := dig "providers" (dict) $vicinae -}}
 {{- if gt (len $providers) 0 -}}
-  {{- $managed = mergeOverwrite $managed (dict "providers" (deepCopy $providers)) -}}
+  {{- $managed = includeTemplate "config/merge-overwrite" (dict "dst" $managed "src" (dict "providers" $providers)) | fromJson -}}
 {{- end -}}
 {{- $osOverlay := dig "os" .chezmoi.os (dict) $vicinae -}}
 {{- if gt (len $osOverlay) 0 -}}
-  {{- $managed = mergeOverwrite $managed (deepCopy $osOverlay) -}}
+  {{- $managed = includeTemplate "config/merge-overwrite" (dict "dst" $managed "src" $osOverlay) | fromJson -}}
 {{- end -}}
 {{- $scriptsDir := joinPath .chezmoi.homeDir .path.tool.scripts -}}
 {{- $customDirs := list -}}
@@ -39,16 +39,19 @@
 {{- if not (has $scriptsDir $customDirs) -}}
   {{- $customDirs = append $customDirs $scriptsDir -}}
 {{- end -}}
-{{- $managed = mergeOverwrite $managed (dict
-      "providers" (dict
-        "scripts" (dict
-          "preferences" (dict
-            "customDirs" $customDirs
+{{- $managed = includeTemplate "config/merge-overwrite" (dict
+      "dst" $managed
+      "src" (dict
+        "providers" (dict
+          "scripts" (dict
+            "preferences" (dict
+              "customDirs" $customDirs
+            )
           )
         )
       )
-    ) -}}
-{{- $merged := mergeOverwrite (deepCopy $existing) $managed -}}
+    ) | fromJson -}}
+{{- $merged := includeTemplate "config/merge-overwrite" (dict "dst" $existing "src" $managed) | fromJson -}}
 {{- $normalized := fromJson ($merged | toJson) -}}
 {{- if and (gt (len (trim $stdin)) 0) (deepEqual $existing $normalized) -}}
 {{ $stdin }}

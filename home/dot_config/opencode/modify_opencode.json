@@ -96,7 +96,7 @@
   {{- end -}}
   {{- range $id, $name := $source -}}
     {{- $model := dict "name" $name -}}
-    {{- if hasKey $modelMetadata $id -}}{{- $model = mergeOverwrite (deepCopy (index $modelMetadata $id)) $model -}}{{- end -}}
+    {{- if hasKey $modelMetadata $id -}}{{- $model = includeTemplate "config/merge-overwrite" (dict "dst" (index $modelMetadata $id) "src" $model) | fromJson -}}{{- end -}}
     {{- if not (hasKey $model "variants") -}}
       {{- $meta := $model -}}
       {{- if hasKey $reasoningMeta $id -}}{{- $meta = index $reasoningMeta $id -}}{{- end -}}

@@ -400,6 +400,18 @@
 {{- if ne (int (index $mergeEdit "a")) 3 -}}
   {{- fail (printf "config/merge: expected updated a=3, got %s" ($mergeEdit | toJson)) -}}
 {{- end -}}
+{{- $mergeEmpty := includeTemplate "config/merge" (dict "format" "json" "input" "{\"items\":[\"old\"],\"keep\":1,\"nested\":{\"items\":[\"x\"],\"n\":1}}" "managed" (dict "items" (list) "nested" (dict "items" (list)))) | fromJson -}}
+{{- if or (ne (index $mergeEmpty "items" | toJson) "[]") (ne (index $mergeEmpty "nested" "items" | toJson) "[]") (ne (int (index $mergeEmpty "keep")) 1) (ne (int (index $mergeEmpty "nested" "n")) 1) -}}
+  {{- fail (printf "config/merge: expected empty lists to replace existing lists, got %s" ($mergeEmpty | toJson)) -}}
+{{- end -}}
+{{- $mergeList := includeTemplate "config/merge" (dict "format" "json" "input" "{\"items\":[\"old\"]}" "managed" (dict "items" (list "new"))) | fromJson -}}
+{{- if ne (index $mergeList "items" | toJson) "[\"new\"]" -}}
+  {{- fail (printf "config/merge: expected non-empty list replace, got %s" ($mergeList | toJson)) -}}
+{{- end -}}
+{{- $overwriteEmpty := includeTemplate "config/merge-overwrite" (dict "dst" (dict "keep" (list "a" "b") "nested" (dict "items" (list "x") "n" 1) "flag" true) "src" (dict "keep" (list) "nested" (dict "items" (list)) "flag" false)) | fromJson -}}
+{{- if or (ne (index $overwriteEmpty "keep" | toJson) "[]") (ne (index $overwriteEmpty "nested" "items" | toJson) "[]") (ne (int (index $overwriteEmpty "nested" "n")) 1) (index $overwriteEmpty "flag") -}}
+  {{- fail (printf "config/merge-overwrite: expected empty-list overwrite, got %s" ($overwriteEmpty | toJson)) -}}
+{{- end -}}
 
 {{- /* disabled-ignore uses dirname, not the first path segment */ -}}
 {{- $ignoreCtx := merge (dict) $base (dict
@@ -631,7 +643,7 @@
 
 {{- /* llm/tool-config: a provider_sets alias merges with the tool's own entry,
       its catalog resolves to rates, and the provider's picker globs are appended. */ -}}
-{{- $catalogCfg := includeTemplate "llm/tool-config" (mergeOverwrite (deepCopy .) (dict
+{{- $catalogOverlay := dict
       "tool" "fixture"
       "host_env" "personal"
       "llm" (dict
@@ -647,7 +659,8 @@
         "tools" (dict "fixture" (dict
           "enabled_models" (list "first")
           "provider_sets" (list "fixture")
-          "providers" (dict "c" (dict "catalog" "fixture"))))))) | fromJson -}}
+          "providers" (dict "c" (dict "catalog" "fixture"))))) -}}
+{{- $catalogCfg := includeTemplate "llm/tool-config" (includeTemplate "config/merge-overwrite" (dict "dst" . "src" $catalogOverlay) | fromJson) | fromJson -}}
 {{- $catalogProv := index $catalogCfg.providers "c" -}}
 {{- if or (ne (float64 (index $catalogProv.rates "m").cost.input) 1.0) (ne (float64 (index $catalogProv.rates "m-fast").cost.input) 2.0) (ne (index (index $catalogProv.catalog_models "m") "pi_contexts" | toJson) "[\"300k\"]") (hasKey (index $catalogProv.catalog_models "m") "cost") -}}
   {{- fail (printf "tool-config: catalog resolution %s" ($catalogProv | toJson)) -}}

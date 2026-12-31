@@ -6,5 +6,5 @@
 {{- $profile := deepCopy (default dict (dig "llm" "tools" "omp" "profiles" .profile "settings" dict .)) -}}
 {{- $derived := dict "modelRoles" $roles "task" (dict "agentModelOverrides" $agents) -}}
 {{- if eq .profile "personal" -}}{{- $_ := set $derived "enabledModels" $cfg.enabled_models -}}{{- end -}}
-{{- $profile = mergeOverwrite $profile $derived -}}
+{{- $profile = includeTemplate "config/merge-overwrite" (dict "dst" $profile "src" $derived) | fromJson -}}
 {{- $profile | toYaml -}}

@@ -1,0 +1,22 @@
+{{- /*
+Copy explicit empty lists from src onto dst after mergeOverwrite.
+
+chezmoi 2.75.1 / mergo 1.1.0 keep a populated map slice when the source
+slice is empty. mergeOverwrite still replaces every other value.
+
+Input: dict "dst" <map> "src" <map>
+Output: dst as JSON
+*/ -}}
+{{- $dst := dict -}}
+{{- if kindIs "map" .dst -}}{{- $dst = .dst -}}{{- end -}}
+{{- $src := dict -}}
+{{- if kindIs "map" .src -}}{{- $src = .src -}}{{- end -}}
+{{- range $key, $value := $src -}}
+  {{- if and (kindIs "slice" $value) (eq (len $value) 0) -}}
+    {{- $_ := set $dst $key (list) -}}
+  {{- else if and (kindIs "map" $value) (hasKey $dst $key) (kindIs "map" (index $dst $key)) -}}
+    {{- $nested := includeTemplate "config/restore-empty-lists" (dict "dst" (index $dst $key) "src" $value) | fromJson -}}
+    {{- $_ := set $dst $key $nested -}}
+  {{- end -}}
+{{- end -}}
+{{- $dst | toJson -}}

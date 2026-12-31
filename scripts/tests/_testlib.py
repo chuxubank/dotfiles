@@ -49,7 +49,9 @@ def context_overlay(patch=None, *, expr=None, clear=()):
 
     clear names top-level keys emptied before the merge. mergeOverwrite keeps
     sibling entries, so a partial tools, llm, or mcp map would otherwise
-    retain the live declarations.
+    retain the live declarations. Empty lists in the patch also need that
+    clear on chezmoi 2.75.1, which no longer lets mergeOverwrite replace a
+    populated list with [].
     """
     if (patch is None) == (expr is None):
         raise ValueError("pass exactly one of patch or expr")
