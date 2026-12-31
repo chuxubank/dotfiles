@@ -125,6 +125,10 @@
                 "items": { "type": "string", "minLength": 1 },
                 "uniqueItems": true
               },
+              "role_only_providers": {
+                "type": "object",
+                "additionalProperties": { "type": "string", "minLength": 1 }
+              },
               "settings": { "$ref": "#/$defs/ompSettings" }
             }
           }

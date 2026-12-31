@@ -137,12 +137,15 @@ for host in ("iv", "personal"):
     assert all(not model.startswith(("iv/", "iv-")) for model in personal_overlay["enabledModels"]), (host, personal_overlay)
     assert iv_overlay.get("modelRoles"), (host, iv_overlay)
     assert personal_overlay.get("modelRoles"), (host, personal_overlay)
-    iv_roles = list(iv_overlay["modelRoles"].values())
+    iv_roles = [model for role, model in iv_overlay["modelRoles"].items() if role != "judge"]
     personal_roles = list(personal_overlay["modelRoles"].values())
     assert all(split_qualified(model.rsplit(":", 1)[0])[0].startswith(("iv", "mlx")) for model in iv_roles), (host, iv_roles)
     assert all(not split_qualified(model.rsplit(":", 1)[0])[0].startswith("iv") for model in personal_roles), (host, personal_roles)
     assert "spark" not in iv_overlay["modelRoles"], (host, iv_overlay["modelRoles"])
     assert "spark" in personal_overlay["modelRoles"], (host, personal_overlay["modelRoles"])
+    judge = personal_overlay["modelRoles"]["judge"]
+    assert iv_overlay["modelRoles"]["judge"] == judge, (host, iv_overlay["modelRoles"])
+    assert judge in enabled_models and judge in personal_overlay["enabledModels"], judge
 
 # Profile-local settings merge beneath derived roles, agent overrides, and picker.
 profile_settings = json.loads(run(
@@ -174,6 +177,8 @@ unavailable = json.loads(run(
 ))
 assert "spark" not in unavailable["personal"], unavailable["personal"]
 assert "spark" not in unavailable["global"], unavailable["global"]
+# A chat-only list must not suppress the separately registered System One judge.
+assert unavailable["personal"]["judge"] == unavailable["global"]["judge"], unavailable
 
 # The same candidate, taken from omp.yaml, is selected when the list contains it.
 available = json.loads(run(

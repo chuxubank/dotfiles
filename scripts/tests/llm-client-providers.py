@@ -150,6 +150,21 @@ def check_pi_omp(home, discovered):
         assert model["contextWindow"] == 300000 and model["maxTokens"] == 32000, model
         assert model["reasoning"] is False and "thinkingLevelMap" not in model and "thinking" not in model
 
+    # System One uses the origin even when chat uses /v1 on the same provider.
+    mixed = copy.deepcopy(discovered)
+    mixed["tools"]["omp"]["providers"] = {"magpie": {
+        "extra_models": ["vendor/decision"],
+        "model_overrides": {"vendor/decision": {"api": "typesafe"}},
+    }}
+    cfg = json.loads(render("home/dot_omp/private_agent/models.yml.tmpl", mixed, home, yaml=True))
+    gateway = cfg["providers"]["magpie"]
+    models = {m["id"]: m for m in gateway["models"]}
+    judge = models["vendor/decision"]
+    assert judge["kind"] == "judge" and judge["api"] == "typesafe", judge
+    assert judge["baseUrl"] == "https://offline.invalid" and judge["supportsTools"] is False, judge
+    assert gateway["baseUrl"] == "https://offline.invalid/v1"
+    assert models["vendor/bare"]["api"] == "openai-completions"
+
 def check_pen(home, discovered):
     # Pen is its own agent and uses Pi's per-model projection: discovered
     # protocol, base URL when it differs, and thinkingLevelMap.

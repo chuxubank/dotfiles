@@ -425,8 +425,10 @@
        and only runs floor checks on candidate ids. No HTTP. */ -}}
 {{- $aliasSet := dict -}}
 {{- $defaultAliases := dict -}}
+{{- $roleOnly := default dict (index $toolCfg "role_only_providers") -}}
 {{- range $alias, $provider := $providers -}}
   {{- $_ := set $aliasSet $alias true -}}
+  {{- if hasKey $roleOnly $alias -}}{{- continue -}}{{- end -}}
   {{- if not (and (eq $.host_env "personal") (ne $profile "iv") (eq $provider.name "iv")) -}}
     {{- $_ := set $defaultAliases $alias true -}}
   {{- end -}}
@@ -640,7 +642,13 @@
   {{- range $role, $spec := $toolCfg.default_models -}}
     {{- $picked := "" -}}
     {{- if eq (kindOf $spec) "slice" -}}
-      {{- $picked = includeTemplate "llm/pick-model" (dict "models" (index $roleCandidates $role) "providers" $defaultAliases "catalogs" $modelLists "strict" true) -}}
+      {{- $aliases := $defaultAliases -}}
+      {{- range $alias, $onlyRole := $roleOnly -}}
+        {{- if and (eq $onlyRole $role) (hasKey $aliasSet $alias) -}}
+          {{- $aliases = merge (dict $alias true) $aliases -}}
+        {{- end -}}
+      {{- end -}}
+      {{- $picked = includeTemplate "llm/pick-model" (dict "models" (index $roleCandidates $role) "providers" $aliases "catalogs" $modelLists "strict" true) -}}
     {{- else -}}
       {{- $cands := index $bareRoleCandidates $role -}}
       {{- $picked = index $cands 0 -}}

@@ -32,10 +32,11 @@ llm:
         smol:
           - iv-codex/${gpt.terra}:medium
           - magpie/cursor/${composer}
-        # gemini-web codename, not ${gemini.neon} (that is gemini-4). IV cannot
-        # select magpie, so the role is omitted there.
+        # gemini-web codename, not ${gemini.neon} (that is gemini-4).
         spark:
           - magpie/gemini-web/gemini-neon
+        judge:
+          - &jev magpie/typesafe/jev-latest
         tiny:
           - mlx/LiquidAI/LFM3-1.7B-MLX-4bit
           - iv/${qwen}
@@ -66,6 +67,7 @@ llm:
         - openai-codex/gpt-*
         # Codenames, not gemini-4. A star glob is rewritten to that floor.
         - magpie/gemini-web/gemini-{auto,helium,neon}
+        - *jev
         # cursor/* globs come from llm.providers.cursor.
       # Bundled providers disabled everywhere; modify_config.yml also appends
       # openai-codex and ollama when their providers/backends are inactive.
@@ -161,13 +163,22 @@ llm:
             - iv-cc
             - iv-anthropic
         iv:
+          role_only_providers:
+            magpie: judge
           exclude_providers:
-            - magpie
             - xai-oauth
             - openai-codex
             - cursor
             - mlx
       providers:
+        # Magpie lists System One models only with X-Magpie-Deciders: 1.
+        # Keep the shared /v1/models cache chat-only.
+        magpie:
+          extra_models:
+            - typesafe/jev-latest
+          model_overrides:
+            typesafe/jev-latest:
+              api: typesafe
         # The default token's Anthropic front is stricter than the cc-auth
         # one: it rejects the `strict` tool field, and rejects the oauth,
         # prompt-caching-scope, and advanced-tool-use betas OMP sends by

@@ -139,11 +139,15 @@ OMP's wrapper matches the longest `paths.yaml` prefix against the startup workin
 | `task` | Subagent execution | Balance capability against high output volume |
 | `advisor` | Review the primary's changes | Prefer a different model family; avoid paying for unnecessary speed |
 | `tiny` | Titles, memory and classification | Use only the effort the task needs |
+| `judge` | Structured decisions such as automatic effort selection | Use a native System One model when Magpie is enabled. Otherwise leave the role to OMP. |
 | `plan` | Architectural planning | Favor reasoning quality over price for infrequent calls |
 
 The global role lists lead with company-funded IV candidates and retain
 personal subscription candidates for hosts without IV. The personal directory
-profile excludes IV aliases regardless of host. Effort support is per model.
+profile excludes IV aliases regardless of host. In the IV profile,
+`role_only_providers` limits Magpie to `judge` during automatic selection.
+Judgment inputs go through Magpie even in IV directories. A missing IV chat
+model cannot trigger a switch to Magpie. Effort support is per model.
 See [ADR 0006](../adr/0006-omp-model-role-tiers.md) for the global tier.
 
 Leave a role unset when its native fallback already gives the intended model
