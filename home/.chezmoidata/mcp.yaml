@@ -110,8 +110,7 @@ mcp:
         uri: http://localhost:3845/mcp
         timeout: 20
       when:
-        enabled:
-          host_env: iv
+        disabled: true
     - name: Context7
       description: Up-to-date Docs for LLMs and AI code editors
       # Cursor uses the context7 plugin. Other agents keep this API-key server.
@@ -158,7 +157,8 @@ mcp:
         uri: https://mcp.figma.com/mcp
         timeout: 20
       when:
-        disabled: true
+        enabled:
+          host_env: iv
     - name: GitHub
       owner: github-mcp-server
       description: >
