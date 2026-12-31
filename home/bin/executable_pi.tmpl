@@ -4,7 +4,7 @@
     {{- $piSessionControl = true -}}
   {{- end -}}
 {{- end -}}
-{{- includeTemplate "llm/path-model-wrapper" (mergeOverwrite (deepCopy .) (dict "tool" "pi" "defer_main" true)) }}
+{{- includeTemplate "llm/path-model-wrapper" (merge (dict "tool" "pi" "defer_main" true) .) }}
 
 typeset -r PI_SESSION_CONTROL={{ if $piSessionControl }}1{{ else }}0{{ end }}
 

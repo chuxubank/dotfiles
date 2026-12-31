@@ -1,0 +1,33 @@
+{{- /* Return alias → reference before host and protocol filtering. GPTel
+       needs the declared names even for unavailable backends. The tool
+       fields must come from the selected profile. */ -}}
+{{- $refs := dict -}}
+{{- $defaults := default dict (index .llm "default_providers") -}}
+{{- if kindIs "slice" $defaults -}}
+  {{- range $name := $defaults -}}
+    {{- $_ := set $refs $name (dict "provider" $name) -}}
+  {{- end -}}
+{{- else -}}
+  {{- $refs = $defaults -}}
+{{- end -}}
+{{- $sets := concat (default (list) (index .llm "default_provider_sets")) (default (list) (index .tool "provider_sets")) | uniq -}}
+{{- $declared := default dict (index .llm "provider_sets") -}}
+{{- range $name := $sets -}}
+  {{- $set := index $declared $name -}}
+  {{- if not $set -}}{{- fail (printf "llm provider_sets: unknown set %q" $name) -}}{{- end -}}
+  {{- $refs = list $refs $set | jq ".[0] * .[1]" | first -}}
+{{- end -}}
+{{- with index .tool "providers" -}}
+  {{- if kindIs "slice" . -}}
+    {{- range $name := . -}}
+      {{- $ref := default dict (index $refs $name) -}}
+      {{- $_ := set $refs $name (set $ref "provider" $name) -}}
+    {{- end -}}
+  {{- else -}}
+    {{- $refs = list $refs . | jq ".[0] * .[1]" | first -}}
+  {{- end -}}
+{{- end -}}
+{{- range $alias := default (list) (index .tool "exclude_providers") -}}
+  {{- $_ := unset $refs $alias -}}
+{{- end -}}
+{{- $refs | toJson -}}

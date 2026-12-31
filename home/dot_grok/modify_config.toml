@@ -62,11 +62,11 @@
   "ui" (dict "theme" "terminal")
   "memory" (dict "enabled" true)
   "models" (dict "default" (printf "%s[fast=true]" $grokStem))
+  "plugins" (dict "enabled" $enabledPlugins)
+  "marketplace" (dict "sources" $sources)
 -}}
 {{- $replace := dict
   "mcp_servers" $servers
-  "plugins.enabled" $enabledPlugins
-  "marketplace.sources" $sources
 -}}
 {{- $remove := list -}}
 {{- /* A global authenticated models endpoint hides local model tables.

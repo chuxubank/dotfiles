@@ -157,17 +157,14 @@
   "autoupdate" true
   "formatter" true
   "lsp" true
-  "mcp" $mcpServers
   "model" $cfg.model
   "plugin" $plugins
-  "provider" $provider
-  "references" $references
   "server" (dict "port" 4096)
   "small_model" $cfg.small_model
 -}}
+{{- /* plugin is a list, so managed replaces it. Maps stay atomic in replace. */ -}}
 {{- $replace := dict
   "mcp" $mcpServers
-  "plugin" $plugins
   "provider" $provider
   "references" $references
 -}}

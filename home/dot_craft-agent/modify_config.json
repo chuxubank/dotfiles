@@ -94,9 +94,9 @@
 {{- if not (hasKey $existing "workspaces") -}}{{- $_ := set $managed "workspaces" list -}}{{- end -}}
 {{- if not (hasKey $existing "activeWorkspaceId") -}}{{- $_ := set $managed "activeWorkspaceId" nil -}}{{- end -}}
 {{- if not (hasKey $existing "activeSessionId") -}}{{- $_ := set $managed "activeSessionId" nil -}}{{- end -}}
+{{- $_ := set $managed "llmConnections" $connections -}}
 {{ includeTemplate "config/merge" (dict
   "format" "json"
   "input" $input
   "managed" $managed
-  "replace" (dict "llmConnections" $connections)
 ) }}

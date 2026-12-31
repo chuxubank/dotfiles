@@ -1072,6 +1072,13 @@ def check_gptel(home):
     off = render(custom, gptel_llm, home, tools={"magpie": {"when": {"enabled": False}}})
     assert "gptel--magpie" not in off and "secret-sentinel" not in off, off
     assert "Magpie:grok/kept" in off and "gptel--gateway" in off, off
+    # A disabled backend keeps the menu name from the last declaration.
+    renamed = copy.deepcopy(gptel_llm)
+    renamed["default_provider_sets"] = ["shared"]
+    renamed["provider_sets"] = {"shared": {"magpie": {"name": "Shared"}}}
+    renamed["tools"]["gptel"]["providers"] = {"magpie": {"name": "Personal"}}
+    off = render(custom, renamed, home, tools={"magpie": {"when": {"enabled": False}}})
+    assert "Personal:grok/kept" in off and "gptel--magpie" not in off, off
     bad = copy.deepcopy(gptel_llm)
     bad["providers"]["gateway"]["headers"] = {"X-Test": "1"}
     render(custom, bad, home, tools=magpie_on, error="request headers")

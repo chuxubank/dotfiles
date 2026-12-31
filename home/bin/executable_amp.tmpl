@@ -1,1 +1,1 @@
-{{- includeTemplate "llm/path-model-wrapper" (mergeOverwrite (deepCopy .) (dict "tool" "amp")) -}}
+{{- includeTemplate "llm/path-model-wrapper" (merge (dict "tool" "amp") .) -}}

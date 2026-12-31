@@ -1,1 +1,1 @@
-{{- includeTemplate "llm/codex-model-catalog" (mergeOverwrite (deepCopy .) (dict "catalogProvider" "magpie")) -}}
+{{- includeTemplate "llm/codex-model-catalog" (merge (dict "catalogProvider" "magpie") .) -}}
