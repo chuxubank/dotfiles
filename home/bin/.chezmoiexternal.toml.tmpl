@@ -20,17 +20,12 @@
     path = "md-babel"
 {{- end }}
 
-{{- /* Fork release, not the upstream formula: the tag catalogs differ.
-       The asset name includes the version, so resolve the fork's latest
-       release. A fixed /latest/download URL would never change. */ -}}
-{{- if and (eq .chezmoi.os "darwin") (ne .host_env "ci") (includeTemplate "tool/enabled" (merge (dict "tool" "luvus" "require" true) .) | fromJson) }}
-{{- $triples := dict
-    "arm64" "aarch64-apple-darwin"
-    "amd64" "x86_64-apple-darwin" -}}
-{{- with index $triples .chezmoi.arch }}
-["luvus"]
+{{- /* Resolve the two release tags independently. */ -}}
+{{- with $target := includeTemplate "luvus/release-target" . }}
+{{- range $channel, $repo := dict "fork" "chuxubank/luvus" "upstream" "RizRiyz/luvus" }}
+["luvus-{{ $channel }}"]
     type = "archive-file"
-    url = {{ gitHubLatestReleaseAssetURL "chuxubank/luvus" (printf "luvus-v*-%s.tar.gz" .) | quote }}
+    url = {{ gitHubLatestReleaseAssetURL $repo (printf "luvus-v*-%s.tar.gz" $target) | quote }}
     path = "luvus"
     executable = true
 {{- end }}

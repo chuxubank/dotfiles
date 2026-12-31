@@ -1,3 +1,7 @@
 {{- if ne .chezmoi.os "darwin" }}
 immersive-translate-config
 {{- end }}
+
+{{- if not (includeTemplate "luvus/release-target" .) }}
+luvus
+{{- end }}

@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+
+# A single marker keeps switching atomic without changing Luvus session state.
+marker=$HOME/.local/state/luvus/use-upstream
+channel=fork
+if [ -f "$marker" ]; then
+	channel=upstream
+fi
+
+if [ "${1-}" != use ]; then
+	exec "$0-$channel" "$@"
+fi
+
+case $#:${2-} in
+1:) ;;
+2:fork|2:upstream)
+	channel=$2
+	if [ ! -f "$0-$channel" ] || [ ! -x "$0-$channel" ]; then
+		echo "luvus: $0-$channel is missing or not executable" >&2
+		exit 1
+	fi
+	if [ "$channel" = upstream ]; then
+		mkdir -p "${marker%/*}"
+		: >>"$marker"
+	else
+		rm -f "$marker"
+	fi
+	;;
+*)
+	echo 'usage: luvus use [fork|upstream]' >&2
+	exit 2
+	;;
+esac
+printf '%s\n' "$channel"

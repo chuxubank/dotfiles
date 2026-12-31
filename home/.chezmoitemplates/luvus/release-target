@@ -1,0 +1,5 @@
+{{- /* Install the launcher only where both release binaries are managed. */ -}}
+{{- if and (eq .chezmoi.os "darwin") (ne .host_env "ci") (includeTemplate "tool/enabled" (merge (dict "tool" "luvus" "require" true) .) | fromJson) -}}
+  {{- $triples := dict "arm64" "aarch64-apple-darwin" "amd64" "x86_64-apple-darwin" -}}
+  {{- get $triples .chezmoi.arch -}}
+{{- end -}}

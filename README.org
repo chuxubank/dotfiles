@@ -98,6 +98,12 @@ Shared workspace, tab, pane, command, and agent declarations live in
 Both runtime commands leave existing named workspaces untouched and focus the
 workspace marked with =focus: true= after applying missing entries.
 
+On macOS, [[file:home/bin/executable_luvus][=luvus use=]] shows the selected build. Run =luvus use upstream= or
+=luvus use fork= (the default) to switch future invocations on this host.
+Both builds share configuration and workspaces. A running server keeps its
+build until restarted. Save work in all affected panes before running
+=luvus server restart= for the selected session.
+
 ** Browser automation
 
 [[https://github.com/vercel-labs/agent-browser][agent-browser]] is installed globally through Bun. Its switch in

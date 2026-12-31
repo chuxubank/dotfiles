@@ -542,6 +542,7 @@ tools:
       # unmerged work in them. Remove them through Luvus, which also deletes
       # the now-empty parent.
       - ".luvus/reviews/**"
+      - ".local/state/luvus/use-upstream"
 
   lody:
     when: *disabled

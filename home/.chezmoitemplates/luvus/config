@@ -1,4 +1,4 @@
-{{- /* The fork release manages binary updates. Module policy stays with Luvus.
+{{- /* chezmoi manages both binaries. Module policy stays with Luvus.
        The terminal palette is the fallback when appearance tracking is off
        or the requested theme is unavailable. */ -}}
 {{- dict
