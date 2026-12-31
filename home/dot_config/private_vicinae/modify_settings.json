@@ -14,15 +14,10 @@
   {{- end -}}
 {{- end -}}
 {{- $vicinae := default dict .vicinae -}}
-{{- $managed := mergeOverwrite (dict) (deepCopy (dig "settings" (dict) $vicinae)) -}}
-{{- $providers := dig "providers" (dict) $vicinae -}}
-{{- if gt (len $providers) 0 -}}
-  {{- $managed = mergeOverwrite $managed (dict "providers" (deepCopy $providers)) -}}
-{{- end -}}
+{{- $settings := dig "settings" (dict) $vicinae -}}
+{{- $providers := pick $vicinae "providers" -}}
 {{- $osOverlay := dig "os" .chezmoi.os (dict) $vicinae -}}
-{{- if gt (len $osOverlay) 0 -}}
-  {{- $managed = mergeOverwrite $managed (deepCopy $osOverlay) -}}
-{{- end -}}
+{{- $managed := list $settings $providers $osOverlay | jq ".[0] * .[1] * .[2]" | first -}}
 {{- $scriptsDir := joinPath .chezmoi.homeDir .path.tool.scripts -}}
 {{- $customDirs := list -}}
 {{- range $dirs := list
@@ -39,16 +34,8 @@
 {{- if not (has $scriptsDir $customDirs) -}}
   {{- $customDirs = append $customDirs $scriptsDir -}}
 {{- end -}}
-{{- $managed = mergeOverwrite $managed (dict
-      "providers" (dict
-        "scripts" (dict
-          "preferences" (dict
-            "customDirs" $customDirs
-          )
-        )
-      )
-    ) -}}
-{{- $merged := mergeOverwrite (deepCopy $existing) $managed -}}
+{{- $dirsOverlay := setValueAtPath "providers.scripts.preferences.customDirs" $customDirs (dict) -}}
+{{- $merged := list $existing $managed $dirsOverlay | jq ".[0] * .[1] * .[2]" | first -}}
 {{- $normalized := fromJson ($merged | toJson) -}}
 {{- if and (gt (len (trim $stdin)) 0) (deepEqual $existing $normalized) -}}
 {{ $stdin }}

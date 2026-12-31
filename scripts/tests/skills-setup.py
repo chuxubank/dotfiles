@@ -1091,14 +1091,16 @@ assert "skill_agents" not in sa_by_src["o/plain"], sa_by_src["o/plain"]
 matt_rows = [p for p in live_manifest["providers"] if p["source"].startswith("mattpocock/")]
 assert len(matt_rows) == 2, matt_rows
 matt_by_src = {p["source"]: p for p in matt_rows}
-assert matt_by_src["mattpocock/skills/skills/productivity"]["patterns"] == [
+productivity = matt_by_src["mattpocock/skills/skills/productivity"]
+assert productivity["patterns"] == [
     "grill-me",
     "grilling",
     "handoff",
     "to-questionnaire",
 ], matt_rows
-assert "omp" not in matt_by_src["mattpocock/skills/skills/productivity"]["skill_agents"]["handoff"]
-assert "omp" in matt_by_src["mattpocock/skills/skills/productivity"]["agents"]
+enabled_agents = {agent["name"] for agent in live_manifest["agents"] if agent["enabled"]}
+assert set(productivity["agents"]) == enabled_agents
+assert set(productivity["skill_agents"]["handoff"]) == enabled_agents - {"omp"}
 
 print(
     "ok skills: private store, per-agent isolation, legacy cleanup, snapshots, prefixing, conflicts, selective update and contracts"

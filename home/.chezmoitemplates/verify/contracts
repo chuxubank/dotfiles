@@ -401,6 +401,20 @@
   {{- fail (printf "config/merge: expected updated a=3, got %s" ($mergeEdit | toJson)) -}}
 {{- end -}}
 
+{{- $mergeLists := includeTemplate "config/merge" (dict
+      "format" "json"
+      "input" `{"items":[1],"nested":{"items":[2],"keep":3},"replace":[1,2],"flag":true,"nullable":1}`
+      "managed" (dict "items" (list) "nested" (dict "items" (list)) "replace" (list 4) "flag" false "nullable" nil)) | fromJson -}}
+{{- if not (deepEqual $mergeLists (fromJson `{"items":[],"nested":{"items":[],"keep":3},"replace":[4],"flag":false,"nullable":null}`)) -}}
+  {{- fail (printf "config/merge: list and scalar overwrite %s" ($mergeLists | toJson)) -}}
+{{- end -}}
+{{- $tomlInput := "[nested]\ncreated = 1979-05-27T07:32:00Z\nid = 9007199254740993\nitems = [1]" -}}
+{{- $mergeToml := includeTemplate "config/merge" (dict "format" "toml" "input" $tomlInput
+      "managed" (dict "nested" (dict "items" (list)))) | fromToml -}}
+{{- if or (ne ($mergeToml.nested.items | toJson) "[]") (not (deepEqual (omit $mergeToml.nested "items") (omit (fromToml $tomlInput).nested "items"))) -}}
+  {{- fail (printf "config/merge: expected native TOML datetime and integer, got %s" ($mergeToml | toToml)) -}}
+{{- end -}}
+
 {{- /* disabled-ignore uses dirname, not the first path segment */ -}}
 {{- $ignoreCtx := merge (dict) $base (dict
       "host_env" "ci"
@@ -631,7 +645,7 @@
 
 {{- /* llm/tool-config: a provider_sets alias merges with the tool's own entry,
       its catalog resolves to rates, and the provider's picker globs are appended. */ -}}
-{{- $catalogCfg := includeTemplate "llm/tool-config" (mergeOverwrite (deepCopy .) (dict
+{{- $catalogOverlay := dict
       "tool" "fixture"
       "host_env" "personal"
       "llm" (dict
@@ -647,7 +661,8 @@
         "tools" (dict "fixture" (dict
           "enabled_models" (list "first")
           "provider_sets" (list "fixture")
-          "providers" (dict "c" (dict "catalog" "fixture"))))))) | fromJson -}}
+          "providers" (dict "c" (dict "catalog" "fixture"))))) -}}
+{{- $catalogCfg := includeTemplate "llm/tool-config" (list . $catalogOverlay | jq ".[0] * .[1]" | first) | fromJson -}}
 {{- $catalogProv := index $catalogCfg.providers "c" -}}
 {{- if or (ne (float64 (index $catalogProv.rates "m").cost.input) 1.0) (ne (float64 (index $catalogProv.rates "m-fast").cost.input) 2.0) (ne (index (index $catalogProv.catalog_models "m") "pi_contexts" | toJson) "[\"300k\"]") (hasKey (index $catalogProv.catalog_models "m") "cost") -}}
   {{- fail (printf "tool-config: catalog resolution %s" ($catalogProv | toJson)) -}}

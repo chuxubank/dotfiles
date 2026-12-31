@@ -83,7 +83,7 @@
 {{- end -}}
 {{- /* update.auto installs through the PATH launcher and would replace the
        ~/bin/omp wrapper. docs/llm/model-roles.md */ -}}
-{{- $managed := deepCopy (default dict (index $ompData "settings")) -}}
+{{- $managed := default dict (index $ompData "settings") -}}
 {{- $derived := dict
   "update" (dict "auto" false)
   "disabledProviders" $disabledProviders
@@ -92,7 +92,7 @@
   "cycleOrder" (default (list "smol" "default" "slow") (index $cfg "cycle_order"))
   "enabledModels" (default (list) (index $cfg "enabled_models"))
 -}}
-{{- $managed = mergeOverwrite $managed $derived -}}
+{{- $managed = list $managed $derived | jq ".[0] * .[1]" | first -}}
 {{- includeTemplate "config/merge" (dict
   "format" "yaml"
   "input" (dig "stdin" "" .chezmoi)

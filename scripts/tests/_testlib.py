@@ -47,7 +47,7 @@ def render(root, template, *, prefix="", env=None):
 def context_overlay(patch=None, *, expr=None, clear=()):
     """Template text that binds $ctx to a copy of the dot with patch merged in.
 
-    clear names top-level keys emptied before the merge. mergeOverwrite keeps
+    clear names top-level keys emptied before the merge. Nested maps keep
     sibling entries, so a partial tools, llm, or mcp map would otherwise
     retain the live declarations.
     """
@@ -58,5 +58,5 @@ def context_overlay(patch=None, *, expr=None, clear=()):
     text = "{{- $ctx := deepCopy . -}}"
     for key in clear:
         text += "{{- $_ := set $ctx %s (dict) -}}" % json.dumps(key)
-    text += "{{- $ctx = mergeOverwrite $ctx (" + expr + ") -}}"
+    text += '{{- $ctx = list $ctx (' + expr + ') | jq ".[0] * .[1]" | first -}}'
     return text

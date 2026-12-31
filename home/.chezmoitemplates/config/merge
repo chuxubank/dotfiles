@@ -4,7 +4,8 @@ Merge managed configuration into an existing JSON, TOML, or YAML document.
 Interface:
   format:  "json", "toml", or "yaml"
   input:   existing serialized document (empty is allowed)
-  managed: map of values to deep-merge over the existing document
+  managed: map of values to deep-merge over the existing document.
+           Lists replace existing values, including when empty.
   replace: optional map of dotted paths to replace atomically
   remove:  optional list of dotted paths to delete after merging
 */ -}}
@@ -27,7 +28,9 @@ Interface:
 {{- end -}}
 {{- if not (kindIs "map" $config) -}}{{- $config = dict -}}{{- end -}}
 
-{{- $config = mergeOverwrite (deepCopy $config) (deepCopy .managed) -}}
+{{- /* jq's * recurses only into maps. It replaces even empty lists, which
+       mergeOverwrite skips on chezmoi 2.75.1, without a JSON round trip. */ -}}
+{{- $config = list $config .managed | jq ".[0] * .[1]" | first -}}
 {{- if hasKey . "replace" -}}
   {{- range $path, $value := .replace -}}
     {{- $config = setValueAtPath $path $value $config -}}

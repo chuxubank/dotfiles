@@ -94,25 +94,37 @@ assert matched_models(render(data)["enabled_models"], catalog) == [gateway_gpt]
 data["model_floors"] = [{"stem": "gpt-", "min": "6.21"}]
 render(data, error="model floor")
 
-# Defaults < ordered sets < tool, preserving nested fields and explicit false.
+# Defaults < ordered sets < tool, preserving nested fields, false and empty lists.
 data = copy.deepcopy(fixture)
+data["providers"]["gateway"]["model_overrides"] = {
+    "m": {"thinking": {"mode": "effort", "efforts": ["low", "high"]}},
+}
 data["default_providers"] = {
     "shared": {"provider": "gateway", "headers": {"default": "kept", "winner": "default"}},
     "off": {"provider": "off"},
 }
 data["provider_sets"] = {
-    "first": {"shared": {"name": "From set", "headers": {"winner": "first"}}},
+    "first": {"shared": {
+        "name": "From set",
+        "headers": {"winner": "first"},
+        "model_overrides": {"m": {"thinking": {"efforts": ["high"]}}},
+    }},
     "second": {"shared": {"headers": {"winner": "second", "second": "kept"}}},
 }
 data["tools"]["fixture"] = {
     "provider_sets": ["first", "second"],
-    "providers": {"shared": {"models": False, "headers": {"winner": "tool"}}},
+    "providers": {"shared": {
+        "models": False,
+        "headers": {"winner": "tool"},
+        "model_overrides": {"m": {"thinking": {"efforts": []}}},
+    }},
 }
 result = render(data)
 shared = result["providers"]["shared"]
 assert shared["name"] == "gateway" and shared["display_name"] == "From set"
 assert shared["models"] is False
 assert shared["headers"] == {"default": "kept", "second": "kept", "winner": "tool"}
+assert shared["model_overrides"]["m"]["thinking"] == {"mode": "effort", "efforts": []}
 assert "off" not in result["providers"]
 
 # Short tool refs also preserve inherited settings; map refs may remap an alias.

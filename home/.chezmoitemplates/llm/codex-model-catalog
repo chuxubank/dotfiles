@@ -138,8 +138,9 @@
       {{- continue -}}
     {{- end -}}
     {{- $model := $sourceModel -}}
-    {{- if and (hasKey $metadata $id) (eq (kindOf (index $metadata $id)) "map") -}}
-      {{- $model = mergeOverwrite (deepCopy $sourceModel) (deepCopy (index $metadata $id)) -}}
+    {{- /* Without a cache, source is already the metadata map. */ -}}
+    {{- if and $loadedCache (hasKey $metadata $id) (eq (kindOf (index $metadata $id)) "map") -}}
+      {{- $model = list $sourceModel (index $metadata $id) | jq ".[0] * .[1]" | first -}}
     {{- end -}}
 
     {{- $name := $id -}}

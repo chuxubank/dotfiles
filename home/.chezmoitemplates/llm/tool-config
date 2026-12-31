@@ -105,9 +105,7 @@
   {{- if not $set -}}
     {{- fail (printf "llm provider_sets: unknown set %q" $setName) -}}
   {{- end -}}
-  {{- range $alias, $ref := $set -}}
-    {{- $_ := set $refs $alias (mergeOverwrite (deepCopy (default dict (index $refs $alias))) (deepCopy $ref)) -}}
-  {{- end -}}
+  {{- $refs = list $refs $set | jq ".[0] * .[1]" | first -}}
 {{- end -}}
 {{- if hasKey $toolCfg "providers" }}
   {{- $raw := $toolCfg.providers -}}
@@ -118,12 +116,7 @@
     {{- end }}
   {{- else }}
     {{- /* Map form: { alias: { provider: ..., auth_field: ... } } */ -}}
-    {{- range $alias, $ref := $raw }}
-      {{- if hasKey $refs $alias -}}
-        {{- $ref = mergeOverwrite (index $refs $alias) (deepCopy $ref) -}}
-      {{- end -}}
-      {{- $_ := set $refs $alias $ref -}}
-    {{- end }}
+    {{- $refs = list $refs $raw | jq ".[0] * .[1]" | first -}}
   {{- end }}
 {{- end }}
 
@@ -287,13 +280,11 @@
   {{- if gt (len $headers) 0 -}}{{- $_ := set $resolved "headers" $headers -}}{{- end -}}
   {{- if hasKey $prov "disable_strict_tools" -}}{{- $_ := set $resolved "disable_strict_tools" $prov.disable_strict_tools -}}{{- end -}}
   {{- if hasKey $ref "disable_strict_tools" -}}{{- $_ := set $resolved "disable_strict_tools" $ref.disable_strict_tools -}}{{- end -}}
-  {{- $compat := dict -}}
-  {{- if hasKey $prov "compat" -}}{{- $compat = deepCopy $prov.compat -}}{{- end -}}
-  {{- if hasKey $ref "compat" -}}{{- $compat = mergeOverwrite $compat (deepCopy $ref.compat) -}}{{- end -}}
+  {{- $compat := default dict (index $prov "compat") -}}
+  {{- if hasKey $ref "compat" -}}{{- $compat = list $compat $ref.compat | jq ".[0] * .[1]" | first -}}{{- end -}}
   {{- if gt (len $compat) 0 -}}{{- $_ := set $resolved "compat" $compat -}}{{- end -}}
-  {{- $modelOverrides := dict -}}
-  {{- if hasKey $prov "model_overrides" -}}{{- $modelOverrides = deepCopy $prov.model_overrides -}}{{- end -}}
-  {{- if hasKey $ref "model_overrides" -}}{{- $modelOverrides = mergeOverwrite $modelOverrides (deepCopy $ref.model_overrides) -}}{{- end -}}
+  {{- $modelOverrides := default dict (index $prov "model_overrides") -}}
+  {{- if hasKey $ref "model_overrides" -}}{{- $modelOverrides = list $modelOverrides $ref.model_overrides | jq ".[0] * .[1]" | first -}}{{- end -}}
   {{- if gt (len $modelOverrides) 0 -}}
     {{- $resolvedModelOverrides := dict -}}
     {{- range $model, $override := $modelOverrides -}}

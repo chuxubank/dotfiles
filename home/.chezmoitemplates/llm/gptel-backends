@@ -37,9 +37,7 @@
   {{- if not $set -}}
     {{- fail (printf "llm provider_sets: unknown set %q" $setName) -}}
   {{- end -}}
-  {{- range $alias, $ref := $set -}}
-    {{- $_ := set $refs $alias (mergeOverwrite (deepCopy (default dict (index $refs $alias))) (deepCopy $ref)) -}}
-  {{- end -}}
+  {{- $refs = list $refs $set | jq ".[0] * .[1]" | first -}}
 {{- end -}}
 {{- if hasKey $toolCfg "providers" -}}
   {{- $raw := $toolCfg.providers -}}
@@ -48,12 +46,7 @@
       {{- $_ := set $refs $name (mergeOverwrite (deepCopy (default dict (index $refs $name))) (dict "provider" $name)) -}}
     {{- end -}}
   {{- else -}}
-    {{- range $alias, $ref := $raw -}}
-      {{- if hasKey $refs $alias -}}
-        {{- $ref = mergeOverwrite (deepCopy (index $refs $alias)) (deepCopy $ref) -}}
-      {{- end -}}
-      {{- $_ := set $refs $alias $ref -}}
-    {{- end -}}
+    {{- $refs = list $refs $raw | jq ".[0] * .[1]" | first -}}
   {{- end -}}
 {{- end -}}
 {{- range $alias := default (list) (index $toolCfg "exclude_providers") -}}

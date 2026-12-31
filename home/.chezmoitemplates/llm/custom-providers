@@ -101,10 +101,10 @@
       {{- end -}}
       {{- /* The serving endpoint outranks vendor metadata; explicit overrides win last. */ -}}
       {{- if hasKey $discovered $id -}}
-        {{- $model = mergeOverwrite $model (deepCopy (index $discovered $id)) -}}
+        {{- $model = list $model (index $discovered $id) | jq ".[0] * .[1]" | first -}}
       {{- end -}}
       {{- if hasKey $overrides $id -}}
-        {{- $model = mergeOverwrite $model (deepCopy (index $overrides $id)) -}}
+        {{- $model = list $model (index $overrides $id) | jq ".[0] * .[1]" | first -}}
       {{- end -}}
       {{- /* Pi and Pen keep the discovered protocol. Other tools stamp the
              provider protocol on every model. */ -}}
@@ -192,10 +192,12 @@
         {{- end -}}
       {{- end -}}
       {{- if and $piModel (hasKey $overrides $id) (hasKey (index $overrides $id) "compat") -}}
-        {{- $_ := set $entry "compat" (mergeOverwrite (default dict (index $entry "compat")) (deepCopy (index (index $overrides $id) "compat"))) -}}
+        {{- $compat := default dict (index $entry "compat") -}}
+        {{- $_ := set $entry "compat" (list $compat (index $overrides $id "compat") | jq ".[0] * .[1]" | first) -}}
       {{- end -}}
       {{- if and (not $piModel) (hasKey $overrides $id) (hasKey (index $overrides $id) "thinking") -}}
-        {{- $_ := set $entry "thinking" (mergeOverwrite (default dict (index $entry "thinking")) (deepCopy (index (index $overrides $id) "thinking"))) -}}
+        {{- $thinking := default dict (index $entry "thinking") -}}
+        {{- $_ := set $entry "thinking" (list $thinking (index $overrides $id "thinking") | jq ".[0] * .[1]" | first) -}}
       {{- end -}}
       {{- $models = append $models $entry -}}
     {{- end -}}
@@ -205,7 +207,7 @@
     {{- $piCatalog := and (eq $tool "pi") (hasKey $ep "catalog_models") -}}
     {{- $explicit := $overrides -}}
     {{- if hasKey $ep "rates" -}}
-      {{- $explicit = mergeOverwrite (deepCopy $ep.rates) $explicit -}}
+      {{- $explicit = list $ep.rates $overrides | jq ".[0] * .[1]" | first -}}
     {{- end -}}
     {{- $stem := $explicit -}}
     {{- if or (eq $tool "omp") $piCatalog -}}
@@ -214,7 +216,7 @@
         {{- $full := includeTemplate "model-config/omp" $m | fromJson -}}
         {{- if gt (len $full) 0 -}}{{- $_ := set $fromMeta $id $full -}}{{- end -}}
       {{- end -}}
-      {{- $stem = mergeOverwrite $fromMeta $explicit -}}
+      {{- $stem = list $fromMeta $explicit | jq ".[0] * .[1]" | first -}}
     {{- end -}}
     {{- if $piCatalog -}}
       {{- $overrides = includeTemplate "llm/pi-cursor-costs" (dict "overrides" $stem "models" $ep.catalog_models) | fromJson -}}
