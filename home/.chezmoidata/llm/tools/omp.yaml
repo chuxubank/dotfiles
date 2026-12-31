@@ -132,6 +132,10 @@ llm:
             - cache_hit
             - cost
             - context_pct
+          # Same display name can come from more than one provider.
+          segmentOptions:
+            model:
+              showProvider: true
         task:
           batch: true
           eager: preferred
