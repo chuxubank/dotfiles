@@ -41,6 +41,9 @@ vicinae:
           entrypoints:
             com.openai.codex:
               alias: codex
+            # WezTerm.app bundle id (stable across the nightly cask).
+            com.github.wez.wezterm:
+              alias: ter
 
   # Provider and entrypoint overrides (merged into settings.providers).
   # scripts.preferences.customDirs always includes ~/.local/share/scripts

@@ -47,7 +47,10 @@ assert darwin_empty["providers"]["clipboard"] == {
     "entrypoints": {"history": {"shortcut": "control+shift+V"}}
 }
 assert darwin_empty["providers"]["applications"] == {
-    "entrypoints": {"com.openai.codex": {"alias": "codex"}}
+    "entrypoints": {
+        "com.github.wez.wezterm": {"alias": "ter"},
+        "com.openai.codex": {"alias": "codex"},
+    }
 }
 assert darwin_empty["providers"]["scripts"]["preferences"]["customDirs"] == [SCRIPTS_DIR]
 assert darwin_empty["providers"]["scripts"]["entrypoints"] == {"emacs-client": {"alias": "e"}}
@@ -92,7 +95,10 @@ assert merged["providers"]["clipboard"] == {
     "entrypoints": {"history": {"shortcut": "control+shift+V"}},
 }
 assert merged["providers"]["applications"] == {
-    "entrypoints": {"com.openai.codex": {"alias": "codex"}}
+    "entrypoints": {
+        "com.github.wez.wezterm": {"alias": "ter"},
+        "com.openai.codex": {"alias": "codex"},
+    }
 }
 assert merged["providers"]["scripts"]["preferences"]["customDirs"] == ["/custom/scripts", SCRIPTS_DIR]
 assert merged["providers"]["scripts"]["entrypoints"] == {
@@ -126,6 +132,7 @@ converged_darwin = f"""// This configuration is merged with the default vicinae 
     "applications": {{
       "enabled": true,
       "entrypoints": {{
+        "com.github.wez.wezterm": {{ "alias": "ter" }},
         "com.openai.codex": {{ "alias": "codex" }}
       }}
     }},
