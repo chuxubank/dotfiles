@@ -22,6 +22,10 @@ llm:
             host_env: [ci]
         serve:
           model: LiquidAI/LFM3-1.7B-MLX-4bit
+          # Release GPU weights after 15 idle minutes. The endpoint stays up.
+          args:
+            - --idle-unload-seconds
+            - "900"
         models:
           - LiquidAI/LFM3-1.7B-MLX-4bit
 

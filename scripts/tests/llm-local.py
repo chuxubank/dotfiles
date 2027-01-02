@@ -57,6 +57,7 @@ def eval_template(expr, **host_kwargs):
 resolved_llm = eval_template('{{ includeTemplate "llm/local-resolve" $ctx }}')
 assert resolved_llm["backends"]["rapid-mlx"]["enabled"] is True
 assert resolved_llm["backends"]["rapid-mlx"]["serve"]["model"] == "LiquidAI/LFM3-1.7B-MLX-4bit"
+assert resolved_llm["backends"]["rapid-mlx"]["serve"]["args"] == ["--idle-unload-seconds", "900"]
 assert "handy-computer/*" in resolved_llm["hf_external"]
 for inactive in ("mlx-lm", "mlx-vlm", "ollama", "llama-cpp"):
     assert resolved_llm["backends"][inactive]["enabled"] is False, inactive
