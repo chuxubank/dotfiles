@@ -104,6 +104,8 @@ llm:
         composer:
           shape: claude
           tokenRate: true
+          # One prediction request offers up to four next messages.
+          predictionAlternatives: true
         display:
           cacheMissMarker: true
           showTokenUsage: true
