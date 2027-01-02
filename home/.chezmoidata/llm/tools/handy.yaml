@@ -6,11 +6,14 @@ llm:
       # hold_threshold_ms is push-to-talk. Handy owns that threshold.
       shortcut_activation: hold_or_toggle
       providers:
+        llama:
+          provider: llama
         mlx:
           provider: mlx
       # Candidates tried in order; first enabled provider wins. The speech model
       # stays whatever the app already has. Gemini 3.5 Flash Lite is below the
       # gemini line because Gemini 3.8 Flash did not return, so it stays literal.
       post_process:
+        - llama/DictionLabs/Raccoon-0.6B:q5_k_m
         - mlx/LiquidAI/LFM3-1.7B-MLX-4bit
         - magpie/google/models/gemini-3.5-flash-lite

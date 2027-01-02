@@ -53,13 +53,26 @@ def eval_template(expr, **host_kwargs):
     return json.loads(render(root, overlay + expr, env={"CI": "true", "GITHUB_ACTIONS": "true"}))
 
 
-# 1. Live llm/local.yaml: only rapid-mlx has a declared model -> only rapid-mlx is active.
+# 1. Live llm/local.yaml: rapid-mlx and llama-cpp have declared models.
 resolved_llm = eval_template('{{ includeTemplate "llm/local-resolve" $ctx }}')
 assert resolved_llm["backends"]["rapid-mlx"]["enabled"] is True
 assert resolved_llm["backends"]["rapid-mlx"]["serve"]["model"] == "LiquidAI/LFM3-1.7B-MLX-4bit"
 assert resolved_llm["backends"]["rapid-mlx"]["serve"]["args"] == ["--idle-unload-seconds", "900"]
+llama_cpp = resolved_llm["backends"]["llama-cpp"]
+assert llama_cpp["enabled"] is True
+assert llama_cpp["serve"]["model"] == "DictionLabs/Raccoon-0.6B:q5_k_m"
+assert llama_cpp["serve"]["args"] == [
+    "--host", "127.0.0.1", "--port", "8080", "-c", "4096",
+    "--jinja", "--reasoning", "off", "--temp", "0",
+]
+assert {
+    "backend": "llama-cpp",
+    "id": "DictionLabs/Raccoon-0.6B:q5_k_m",
+    "repo": "DictionLabs/Raccoon-0.6B",
+    "include": ["*q5_k_m*.gguf"],
+} in resolved_llm["hf_models"]
 assert "handy-computer/*" in resolved_llm["hf_external"]
-for inactive in ("mlx-lm", "mlx-vlm", "ollama", "llama-cpp"):
+for inactive in ("mlx-lm", "mlx-vlm", "ollama"):
     assert resolved_llm["backends"][inactive]["enabled"] is False, inactive
     assert resolved_llm["backends"][inactive]["host_enabled"] is True, inactive
 
@@ -100,7 +113,7 @@ brews_llm = eval_template(
 )
 brew_names = {item["name"] if isinstance(item, dict) else item for item in brews_llm}
 assert "ollama" not in brew_names
-assert "llama.cpp" not in brew_names
+assert "llama.cpp" in brew_names
 
 py_work = eval_template(
     '{{ includeTemplate "package/items" (dict "ctx" $ctx "path" (list "python" "tools")) }}',
@@ -176,7 +189,7 @@ assert {"uv.rapid-mlx", "llama-cpp.server"} <= disabled_targets
 gptel_live = eval_template('{{ includeTemplate "llm/tool-config" (merge (dict "tool" "gptel") $ctx) }}')
 assert "mlx" in gptel_live["providers"]
 assert "ollama" not in gptel_live["providers"]
-assert "llama" not in gptel_live["providers"]
+assert "llama" in gptel_live["providers"]
 
 gptel_custom = eval_template(
     '{{ includeTemplate "llm/tool-config" (merge (dict "tool" "gptel") $ctx) }}',
@@ -461,11 +474,11 @@ handy_tmpl = (
 ).read_text()
 handy_llm = json.loads(render(root, handy_tmpl, prefix=pi_prefix_llm, env={"CI": "true"}))
 handy_settings = handy_llm["settings"]
-assert handy_settings["post_process_models"]["custom"] == "LiquidAI/LFM3-1.7B-MLX-4bit"
+assert handy_settings["post_process_models"]["custom"] == "DictionLabs/Raccoon-0.6B:q5_k_m"
 assert handy_settings["post_process_api_keys"]["custom"] == "local"
 assert handy_settings["post_process_selected_prompt_id"] == "default_improve_transcriptions"
 custom_prov = next(p for p in handy_settings["post_process_providers"] if p["id"] == "custom")
-assert custom_prov["base_url"] == "http://localhost:8000/v1"
+assert custom_prov["base_url"] == "http://localhost:8080/v1"
 
 # Handy preserves an explicit user-selected prompt id and fills in null ones.
 handy_with_prompt = json.dumps({"settings": {"post_process_selected_prompt_id": "custom_prompt"}})

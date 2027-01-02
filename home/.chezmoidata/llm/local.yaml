@@ -63,4 +63,21 @@ llm:
             roles: [llm]
           disabled:
             host_env: [ci]
-        models: []
+        serve:
+          model: DictionLabs/Raccoon-0.6B:q5_k_m
+          # Greedy and no thinking: this model cleans dictated text and stops.
+          # The llama provider URL is http://localhost:8080.
+          args:
+            - --host
+            - 127.0.0.1
+            - --port
+            - "8080"
+            - -c
+            - "4096"
+            - --jinja
+            - --reasoning
+            - "off"
+            - --temp
+            - "0"
+        models:
+          - DictionLabs/Raccoon-0.6B:q5_k_m
