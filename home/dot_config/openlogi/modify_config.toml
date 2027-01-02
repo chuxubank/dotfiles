@@ -1,0 +1,23 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- /* Own the M720 gesture button only. OpenLogi rewrites identity,
+       capabilities, and link state; config/merge keeps those. Left and
+       right are swapped from the app's example: a left swipe goes to the
+       next desktop. */ -}}
+{{- $gesture := dict
+  "Click" "MissionControl"
+  "Up" "MissionControl"
+  "Down" "AppExpose"
+  "Left" "NextDesktop"
+  "Right" "PreviousDesktop"
+-}}
+{{- $prior := trim (dig "stdin" "" .chezmoi) -}}
+{{- $managed := dict -}}
+{{- if not $prior -}}
+  {{- $managed = dict "schema_version" 11 -}}
+{{- end -}}
+{{- includeTemplate "config/merge" (dict
+  "format" "toml"
+  "input" $prior
+  "managed" $managed
+  "replace" (dict "devices.unit:79c6e0e6.bindings.GestureButton" $gesture)
+) -}}

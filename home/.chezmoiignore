@@ -46,6 +46,10 @@ Library
 .sentryclirc
 {{- end }}
 
+{{- if or (ne .chezmoi.os "darwin") (not (or (eq .host_env "personal") (eq .host_env "iv"))) }}
+.config/openlogi
+{{- end }}
+
 {{- /* Use the existing Amp settings file. On a fresh install create settings.json. */ -}}
 {{- $ampDir := joinPath .chezmoi.destDir ".config/amp" }}
 {{- if and (stat (joinPath $ampDir "settings.jsonc")) (not (stat (joinPath $ampDir "settings.json"))) }}

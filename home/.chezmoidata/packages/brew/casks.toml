@@ -131,6 +131,7 @@ casks = [
   { name = "miro", when.enabled.host_env = ["aa"] },
   { name = "mongodb-compass", when.enabled.host_env = ["aa"] },
   { name = "mos", when.enabled.host_env = ["personal", "iv"] },
+  { name = "openlogi", when.enabled.host_env = ["personal", "iv"] },
   { name = "neovide-app", when.enabled.disk_gb.min = 256 },
   { name = "netnewswire", when.enabled.disk_gb.min = 256 },
   { name = "notion", when.enabled.disk_gb.min = 256 },
