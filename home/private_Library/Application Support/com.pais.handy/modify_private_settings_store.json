@@ -2,8 +2,8 @@
 {{- /* Handy owns the rest of this store, including the speech model
        and the hold threshold. Shortcut activation and the post-process id
        come from llm/tools/handy.yaml. The provider's key and origin come
-       from llm/tool-config. Do not replace post_process_providers; the
-       app owns that catalog. */ -}}
+       from llm/tool-config. Reliable paste and start hidden stay on.
+       Do not replace post_process_providers; the app owns that catalog. */ -}}
 {{- $stdin := dig "stdin" "" .chezmoi -}}
 {{- if not (includeTemplate "tool/enabled" (merge (dict "tool" "handy" "require" true) .) | fromJson) -}}
 {{- $stdin -}}
@@ -109,6 +109,8 @@
     (eq (dig "custom" "" (dig "post_process_models" (dict) $currentSettings)) $polishModel)
     (eq (dig "custom" "" (dig "post_process_api_keys" (dict) $currentSettings)) $key)
     (eq $currentURL $baseURL)
+    (eq (dig "reliable_paste" false $currentSettings) true)
+    (eq (dig "start_hidden" false $currentSettings) true)
   -}}
 {{- end -}}
 {{- if $unchanged -}}
@@ -125,6 +127,8 @@
     "post_process_selected_prompt_id" $desiredPromptID
     "post_process_models" (dict "custom" $polishModel)
     "post_process_api_keys" (dict "custom" $key)
+    "reliable_paste" true
+    "start_hidden" true
   ))
 ) | fromJson -}}
 {{- $settings := index $merged "settings" -}}
