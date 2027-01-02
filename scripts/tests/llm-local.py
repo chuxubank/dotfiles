@@ -231,15 +231,6 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     hf_mock.chmod(0o755)
 
-    # Mock rapid-mlx CLI
-    rapid_mock = bins / "rapid-mlx"
-    rapid_mock.write_text(
-        "#!/bin/sh\n"
-        'printf "rapid-mlx %s\\n" "$*" >> "$MOCK_LOG"\n'
-        '[ "${MOCK_RAPID_FAIL:-0}" = 0 ] || exit 5\n'
-    )
-    rapid_mock.chmod(0o755)
-
     # Mock ollama CLI
     ollama_mock = bins / "ollama"
     ollama_mock.write_text(
@@ -293,13 +284,13 @@ with tempfile.TemporaryDirectory() as tmp:
     lines = log.read_text().splitlines()
     assert lines == [
         "hf download org/gguf --include *Q4_K_M*.gguf",
-        "rapid-mlx pull org/small",
+        "hf download org/small",
         "hf cache rm model/org/stale-model --yes",
     ], lines
 
     # HF: failed pull must NOT prune stale model.
     log.unlink()
-    res = run_py(hf_script, {"MOCK_HF_INSTALLED": installed_json, "MOCK_RAPID_FAIL": "1"})
+    res = run_py(hf_script, {"MOCK_HF_INSTALLED": installed_json, "MOCK_HF_DL_FAIL": "1"})
     assert res.returncode == 1
     lines = log.read_text().splitlines()
     assert not any("cache rm" in line for line in lines), lines

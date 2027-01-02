@@ -77,7 +77,6 @@ def list_installed(hf_bin, cache_dir):
 def main():
     os.environ["PATH"] = build_path()
     hf_bin = shutil.which("hf")
-    rapid_mlx_bin = shutil.which("rapid-mlx")
     cache_dir = hf_hub_cache()
 
     installed, cleanup_enabled = list_installed(hf_bin, cache_dir)
@@ -97,16 +96,13 @@ def main():
         if repo in installed and not include:
             continue
 
-        if backend == "rapid-mlx" and rapid_mlx_bin:
-            cmd = [rapid_mlx_bin, "pull", model_id]
-        else:
-            if hf_bin is None:
-                print(f"hf CLI is required to pull {model_id}", file=sys.stderr)
-                had_errors = True
-                continue
-            cmd = [hf_bin, "download", repo]
-            for pattern in include:
-                cmd.extend(["--include", pattern])
+        if hf_bin is None:
+            print(f"hf CLI is required to pull {model_id}", file=sys.stderr)
+            had_errors = True
+            continue
+        cmd = [hf_bin, "download", repo]
+        for pattern in include:
+            cmd.extend(["--include", pattern])
 
         print(f"Pulling local model ({backend}): {model_id}")
         result = subprocess.run(cmd, check=False)
